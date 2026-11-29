@@ -8,11 +8,18 @@ describe("cover picker default candidate", () => {
   it("submits the first available candidate when no cover was selected", () => {
     assert.match(
       coverPickerSource,
-      /const submittedCandidateToken =\s*selectedCandidateToken \|\|\s*\(!previewUrl && !isCoverRemoved \? visibleCandidates\[0\]\?\.token \?\? "" : ""\)/,
+      /selectedCandidateToken \|\|\s*\(!previewUrl && !isCoverRemoved \? visibleCandidates\[0\]\?\.token \?\? "" : ""\)/,
     );
     assert.match(
       coverPickerSource,
       /name="coverCandidateToken" value=\{submittedCandidateToken\}/,
+    );
+  });
+
+  it("submits the candidate shown in the archive tile preview", () => {
+    assert.match(
+      coverPickerSource,
+      /const submittedCandidateToken = presentation === "archive-tile" && !previewUrl\s*\? previewCandidate\?\.token \?\? ""/,
     );
   });
 

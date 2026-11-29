@@ -224,15 +224,16 @@ export function CoverPicker({
     canSearchCandidates && hasSearchInput && candidatesSearchKey === coverSearchKey
       ? candidates
       : [];
-  const submittedCandidateToken =
-    selectedCandidateToken ||
-    (!previewUrl && !isCoverRemoved ? visibleCandidates[0]?.token ?? "" : "");
   const hasVisibleGoogleBooksCandidates = visibleCandidates.some(
     (candidate) => candidate.provider === "google-books",
   );
   const previewCandidate = visibleCandidates.find((candidate) => coverCandidateKey(candidate) === selectedCandidateKey)
     ?? visibleCandidates[0]
     ?? null;
+  const submittedCandidateToken = presentation === "archive-tile" && !previewUrl
+    ? previewCandidate?.token ?? ""
+    : selectedCandidateToken ||
+      (!previewUrl && !isCoverRemoved ? visibleCandidates[0]?.token ?? "" : "");
   const previewCandidateIndex = previewCandidate
     ? visibleCandidates.findIndex((candidate) => coverCandidateKey(candidate) === coverCandidateKey(previewCandidate))
     : -1;
@@ -255,19 +256,10 @@ export function CoverPicker({
     onArchiveTileChange?.(archivePreviewSettled);
   }, [archivePreviewSettled, onArchiveTileChange, presentation]);
 
-  useEffect(() => {
-    if (presentation !== "archive-tile" || previewUrl || !previewCandidate) return;
-    setIsCoverRemoved(false);
-    setSelectedCandidateToken((current) =>
-      current === previewCandidate.token ? current : previewCandidate.token,
-    );
-  }, [presentation, previewCandidate, previewUrl]);
-
   function showCoverAt(index: number) {
     const candidate = visibleCandidates[index];
     if (!candidate) return;
     setSelectedCandidateKey(coverCandidateKey(candidate));
-    setSelectedCandidateToken(candidate.token);
     setIsCoverRemoved(false);
   }
 
