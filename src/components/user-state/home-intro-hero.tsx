@@ -1,7 +1,16 @@
+import { ChartNoAxesColumn, CircleHelp, CirclePlus, PenLine, Star } from "lucide-react"
 import Link from "next/link"
 
 import type { AuthorResearchMessage } from "@/lib/main-page/author-research-message"
-import type { HomeHeroStatisticItem } from "@/lib/main-page/home-research-snapshot"
+import type { HomeHeroStatisticIcon, HomeHeroStatisticItem } from "@/lib/main-page/home-research-snapshot"
+
+const STATISTIC_ICONS = {
+  chart: ChartNoAxesColumn,
+  pen: PenLine,
+  plus: CirclePlus,
+  quiz: CircleHelp,
+  star: Star,
+} satisfies Record<HomeHeroStatisticIcon, typeof Star>
 
 export function HomeIntroHero({
   message,
@@ -29,19 +38,24 @@ export function HomeIntroHero({
       </Link>
       {statisticItems.length > 0 ? (
         <dl className={`mt-5 grid max-w-4xl grid-cols-3 ${statisticItems.length >= 5 ? "sm:grid-cols-5" : "sm:grid-cols-4"}`}>
-          {statisticItems.map((statistic, index) => (
-            <div
-              key={statistic.label}
-              className={`flex min-w-0 flex-col px-1 py-1 text-center sm:px-6 ${index % 3 !== 0 ? "border-l border-stone-400/30" : ""} ${index > 0 ? "sm:border-l sm:border-stone-400/30" : ""}`}
-            >
-              <dt className="order-2 mt-2 font-mono text-[8px] uppercase tracking-[0.08em] text-stone-600 sm:text-[9px] sm:tracking-[0.12em]">
-                {statistic.label}
-              </dt>
-              <dd className="media-carrier-font-pc-steam order-1 text-lg leading-none tabular-nums text-stone-950 sm:text-2xl">
-                {statistic.value}
-              </dd>
-            </div>
-          ))}
+          {statisticItems.map((statistic, index) => {
+            const Icon = STATISTIC_ICONS[statistic.icon]
+
+            return (
+              <div
+                key={statistic.label}
+                className={`flex min-w-0 flex-col items-center px-1 py-1 text-center sm:px-4 ${index % 3 !== 0 ? "border-l border-stone-400/30" : ""} ${index > 0 ? "sm:border-l sm:border-stone-400/30" : ""}`}
+              >
+                <Icon className="mb-2 size-5 text-stone-900 sm:size-6" strokeWidth={1.75} aria-hidden="true" />
+                <dd className="media-carrier-font-pc-steam text-2xl font-semibold leading-none tabular-nums text-stone-950 sm:text-3xl">
+                  {statistic.value}
+                </dd>
+                <dt className="mt-1.5 font-mono text-[8px] uppercase tracking-[0.08em] text-stone-600 sm:text-[9px] sm:tracking-[0.12em]">
+                  {statistic.label}
+                </dt>
+              </div>
+            )
+          })}
         </dl>
       ) : null}
     </div>

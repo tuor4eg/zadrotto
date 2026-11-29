@@ -13,10 +13,10 @@ import { resolveCoverUrl } from "@/lib/services/minio";
 import { resolveAchievementImageUrl } from "@/lib/achievements/images";
 import { resolveCollectionImageUrl } from "@/lib/collections/images";
 
-type FeedInput = { oldest?: boolean; publicOnly?: boolean; pageSize?: number; mineOnly?: boolean; friendsOnly?: boolean; friendId?: number; authorId?: number; mediaTypeCodes: readonly string[]; position?: FeedPosition };
+type FeedInput = { groupMedia?: boolean; oldest?: boolean; publicOnly?: boolean; pageSize?: number; mineOnly?: boolean; friendsOnly?: boolean; friendId?: number; authorId?: number; mediaTypeCodes: readonly string[]; position?: FeedPosition };
 type FeedRow = {
-  id: number; kind: number; at: string; title: string; original_title: string | null; aliases: string[];
-  code: string; cover: string | null; thumb: string | null; actor_name: string | null; actor_id: number | null;
+  group_id: number | null; id: number; kind: number; at: string; title: string; original_title: string | null; aliases: string[];
+  code: string; cover: string | null; thumb: string | null; actor_name: string | null; actor_id: number | null; actor_avatar_object_key: string | null;
   score: number | null; part_type: TitlePartType | null; part_number: number | null; part_name: string | null;
   media_type_name: string | null; release_year: number | null; media_id: number | null; review_title: string | null; actor_is_friend: boolean;
 };
@@ -44,10 +44,25 @@ export function buildFeedQuery(input: FeedInput): SQL {
   const pageSize = Number.isInteger(input.pageSize) && input.pageSize! > 0 ? Math.min(input.pageSize!, FEED_PAGE_SIZE) : FEED_PAGE_SIZE;
   const newer = input.position?.direction === "newer" || (!input.position && input.oldest === true);
   const order = sql.raw(newer ? "asc" : "desc");
-  const types = input.mediaTypeCodes.length
-    ? sql`media_items.media_type in (${sql.join(input.mediaTypeCodes.map(code => sql`${code}`), sql`, `)})`
-    : sql`false`;
-  const visibleMedia = sql`media_items.publication_status = 'published' and ${types}`;
+  const visibleMediaFor = (table: "media_items" | "earlier") => {
+    const type = sql.raw(`${table}.media_type`);
+    const status = sql.raw(`${table}.publication_status`);
+    return input.mediaTypeCodes.length
+      ? sql`${status} = 'published' and ${type} in (${sql.join(input.mediaTypeCodes.map(code => sql`${code}`), sql`, `)})`
+      : sql`false`;
+  };
+  const visibleMedia = visibleMediaFor("media_items");
+  const moscowDay = (time: SQL) => sql`date_trunc('day', ${time} at time zone 'Europe/Moscow')`;
+  const groupAnchor = input.groupMedia ? sql`and (
+    media_items.created_by_author_id is null or not exists (
+      select 1 from media_items earlier
+      join authors creator on creator.id=earlier.created_by_author_id and creator.blocked_at is null and not creator.is_system
+      where earlier.created_by_author_id = media_items.created_by_author_id
+        and ${visibleMediaFor("earlier")}
+        and earlier.created_at >= (${moscowDay(sql`media_items.created_at`)} at time zone 'Europe/Moscow')
+        and (earlier.created_at, earlier.id) < (media_items.created_at, media_items.id)
+    )
+  )` : sql``;
   const bound = (time: SQL, kind: number, id: SQL) => input.position
     ? sql`and (${time}, ${kind}::int, ${id}) ${sql.raw(newer ? ">" : "<")} (${input.position.cursor.at}::timestamptz, ${input.position.cursor.kind}::int, ${input.position.cursor.id}::int)`
     : sql``;
@@ -70,11 +85,20 @@ export function buildFeedQuery(input: FeedInput): SQL {
       sql`${sql.raw(`${table}.${authorColumn}`)}=f.id and ${where}`, time)} candidate
     order by occurred_at ${order}, id ${order} limit ${pageSize + 1}
   )`;
+  const wantedAnchor = input.groupMedia ? sql`and not exists (
+    select 1 from author_media_statuses earlier_status
+    join media_items earlier on earlier.id=earlier_status.media_item_id
+    where earlier_status.author_id=author_media_statuses.author_id
+      and earlier_status.status='wanted' and ${visibleMediaFor("earlier")}
+      and earlier_status.updated_at >= (${moscowDay(sql`author_media_statuses.updated_at`)} at time zone 'Europe/Moscow')
+      and (earlier_status.updated_at, earlier_status.id) < (author_media_statuses.updated_at, author_media_statuses.id)
+  )` : sql``;
   const personal = (table: "ratings" | "author_media_statuses", kind: number) => actorTop(table, kind,
     sql`join media_items on media_items.id=${sql.raw(`${table}.media_item_id`)}`,
-    sql`${visibleMedia} ${table === "author_media_statuses" ? sql`and author_media_statuses.status='wanted'` : sql``}`, "author_id", "updated_at");
+    sql`${visibleMedia} ${table === "author_media_statuses" ? sql`and author_media_statuses.status='wanted' ${wantedAnchor}` : sql``}`, "author_id", "updated_at");
   // Настройка видимости временно убрана из кабинета; проверка сохранена на будущее.
   const visibleActorId = sql`case when a.is_discoverable or a.id=${input.authorId ?? null} or exists(select 1 from friends where friends.id=a.id) then a.id else null end`;
+  const visibleActorAvatar = sql`case when (${visibleActorId}) is not null then a.avatar_object_key end`;
   const reviewJoins = sql`join media_items on media_items.id=contributions.primary_media_item_id
     join contribution_reviews on contribution_reviews.contribution_id=contributions.id`;
   const visibleReview = sql`contributions.type='review' and contributions.status='published' and ${visibleMedia}`;
@@ -85,12 +109,12 @@ export function buildFeedQuery(input: FeedInput): SQL {
     and not exists (select 1 from author_accounts account where account.author_id=tier_author.id and account.status <> 'active')`;
   const branches = [
     ...((!input.publicOnly && (input.mineOnly || input.friendsOnly || input.friendId !== undefined)) ? [
-      actorTop("media_items", 1, sql``, visibleMedia, "created_by_author_id"),
+      actorTop("media_items", 1, sql``, sql`${visibleMedia} ${groupAnchor}`, "created_by_author_id"),
       actorTop("franchises", 2, sql``, sql`franchises.publication_status='published'`, "created_by_author_id"),
       actorTop("contributions", 3, reviewJoins, visibleReview, "author_id"),
       actorTop("tier_lists", 8, tierListJoins, visibleTierList, "author_id", "first_published_at"),
     ] : [
-      top("media_items", 1, sql``, visibleMedia),
+      top("media_items", 1, sql``, sql`${visibleMedia} ${groupAnchor}`),
       top("franchises", 2, sql``, sql`franchises.publication_status='published'`),
       top("contributions", 3, reviewJoins, visibleReview),
       top("tier_lists", 8, tierListJoins, visibleTierList, "first_published_at"),
@@ -99,18 +123,48 @@ export function buildFeedQuery(input: FeedInput): SQL {
     ...(!input.publicOnly ? [personal("ratings", 5), personal("author_media_statuses", 6),
       actorTop("user_achievements", 7, sql``, sql`true`, "author_id", "awarded_at")] : []),
   ];
+  const groupedMembers = input.groupMedia ? sql`
+    union all
+    select member.id, e.kind, member.created_at, e.id
+    from selected e
+    join media_items anchor on e.kind=1 and anchor.id=e.id
+    join authors creator on creator.id=anchor.created_by_author_id and creator.blocked_at is null and not creator.is_system
+    cross join lateral (
+      select media_items.id, media_items.created_at
+      from media_items
+      where media_items.created_by_author_id=anchor.created_by_author_id
+        and ${visibleMedia}
+        and (media_items.created_at, media_items.id) > (anchor.created_at, anchor.id)
+        and media_items.created_at < ((${moscowDay(sql`anchor.created_at`)} + interval '1 day') at time zone 'Europe/Moscow')
+    ) member
+    union all
+    select member.id, e.kind, member.updated_at, e.id
+    from selected e
+    join author_media_statuses anchor_status on e.kind=6 and anchor_status.id=e.id
+    cross join lateral (
+      select author_media_statuses.id, author_media_statuses.updated_at
+      from author_media_statuses
+      join media_items on media_items.id=author_media_statuses.media_item_id
+      where author_media_statuses.author_id=anchor_status.author_id
+        and author_media_statuses.status='wanted' and ${visibleMedia}
+        and (author_media_statuses.updated_at, author_media_statuses.id) > (anchor_status.updated_at, anchor_status.id)
+        and author_media_statuses.updated_at < ((${moscowDay(sql`anchor_status.updated_at`)} + interval '1 day') at time zone 'Europe/Moscow')
+    ) member` : sql``;
   return sql`with friends as materialized (${friends}), actors as materialized (${actors}), candidates as materialized (
     select * from (${sql.join(branches, sql` union all `)}) sources
     order by occurred_at ${order}, kind ${order}, id ${order} limit ${pageSize + 1}
   ), selected as materialized (
     select * from candidates order by occurred_at ${order}, kind ${order}, id ${order} limit ${pageSize}
+  ), media_events as (
+    select selected.*, null::integer group_id from selected where kind in (1,3,5,6)
+    ${groupedMembers}
   ), details as (
-    select e.id,e.kind,e.occurred_at,media_items.title,media_items.original_title,media_items.code,
-      media_items.cover_url cover,media_items.cover_thumb_url thumb,a.name actor_name,${visibleActorId} actor_id,r.score,
+    select e.group_id,e.id,e.kind,e.occurred_at,media_items.title,media_items.original_title,media_items.code,
+      media_items.cover_url cover,media_items.cover_thumb_url thumb,a.name actor_name,${visibleActorId} actor_id,${visibleActorAvatar} actor_avatar_object_key,r.score,
       p.type part_type,p.number part_number,p.name part_name,cr.title review_title,
       coalesce((select jsonb_agg(value order by id) from media_item_title_aliases where media_item_id=media_items.id),'[]'::jsonb) aliases,media_items.id media_id,media_items.release_year release_year,
       (select name from media_types where code=media_items.media_type) media_type_name
-    from selected e
+    from media_events e
     left join contributions c on e.kind=3 and c.id=e.id
     left join contribution_reviews cr on cr.contribution_id=c.id
     left join ratings r on e.kind=5 and r.id=e.id
@@ -121,7 +175,7 @@ export function buildFeedQuery(input: FeedInput): SQL {
     left join title_parts p on p.id=case e.kind when 3 then c.part_id when 5 then r.part_id end
     where e.kind in (1,3,5,6)
     union all
-    select e.id,e.kind,e.occurred_at,f.title,f.original_title,f.code,cover.cover_url,cover.cover_thumb_url,a.name,${visibleActorId},
+    select null::integer,e.id,e.kind,e.occurred_at,f.title,f.original_title,f.code,cover.cover_url,cover.cover_thumb_url,a.name,${visibleActorId},${visibleActorAvatar},
       null::int,null::text,null::int,null::text,null::text,'[]'::jsonb,null::int,null::int,null::text
     from selected e join franchises f on e.kind=2 and f.id=e.id
     left join authors a on a.id=f.created_by_author_id and a.blocked_at is null and not a.is_system
@@ -132,17 +186,17 @@ export function buildFeedQuery(input: FeedInput): SQL {
       order by mf.media_item_id desc limit 1
     ) cover on true
     union all
-    select e.id,e.kind,e.occurred_at,c.title,null::text,c.slug,c.cover_object_key,null::text,null::text,null::int,
+    select null::integer,e.id,e.kind,e.occurred_at,c.title,null::text,c.slug,c.cover_object_key,null::text,null::text,null::int,null::text,
       null::int,null::text,null::int,null::text,null::text,'[]'::jsonb,null::int,null::int,null::text
     from selected e join editorial_collections c on e.kind=4 and c.id=e.id
     union all
-    select e.id,e.kind,e.occurred_at,t.title,null::text,t.public_id::text,case when t.preview_version=t.version then t.preview_object_key else null end,null::text,a.name,${visibleActorId},
+    select null::integer,e.id,e.kind,e.occurred_at,t.title,null::text,t.public_id::text,case when t.preview_version=t.version then t.preview_object_key else null end,null::text,a.name,${visibleActorId},${visibleActorAvatar},
       null::int,null::text,null::int,null::text,null::text,'[]'::jsonb,null::int,null::int,null::text
     from selected e join tier_lists t on e.kind=8 and t.id=e.id
     join authors a on a.id=t.author_id
     union all
-    select e.id,e.kind,e.occurred_at,coalesce(al.name,ac.name),null::text,ua.author_id::text,
-      al.image_object_key,null::text,a.name,${visibleActorId},null::int,null::text,
+    select null::integer,e.id,e.kind,e.occurred_at,coalesce(al.name,ac.name),null::text,ua.author_id::text,
+      al.image_object_key,null::text,a.name,${visibleActorId},${visibleActorAvatar},null::int,null::text,
       case when exists(select 1 from achievement_levels other where other.achievement_id=al.achievement_id and other.level>1) then al.level else null end,
       null::text,null::text,'[]'::jsonb,null::int,null::int,null::text
     from selected e join user_achievements ua on e.kind=7 and ua.id=e.id
@@ -157,25 +211,35 @@ export function buildFeedQuery(input: FeedInput): SQL {
 
 export async function getFeedPage(input: FeedInput) {
   const [result] = await db.execute<{ items: FeedRow[]; has_more: boolean }>(buildFeedQuery(input));
-  const items: FeedItem[] = (result?.items ?? []).map(row => {
+  const members = new Map<string, FeedItem[]>();
+  const items: FeedItem[] = [];
+  for (const row of result?.items ?? []) {
     const kind = FEED_KINDS[row.kind - 1];
-    return {
+    const item: FeedItem = {
       key: `${kind}-${row.id}`, kind, mediaItemId: row.media_id, mediaTypeName: row.media_type_name, releaseYear: row.release_year, cursor: { at: row.at, kind: row.kind, id: row.id },
       title: resolveMediaItemDisplayTitles({ title: row.title, originalTitle: row.original_title, aliases: row.aliases }).displayTitle,
       href: kind === "tier-list" ? `/tier-lists/${row.code}` : kind === "series" ? `/archive?series=${encodeURIComponent(row.code)}`
         : kind === "achievement" ? `/users/${row.code}/achievements` : kind === "collection" ? `/collections/${row.code}` : kind === "review" ? `/reviews/${row.id}` : `/media/${row.code}`,
       imageUrl: kind === "tier-list" ? resolveTierPreviewUrl(row.cover) : kind === "achievement" ? resolveAchievementImageUrl(row.cover) : kind === "collection" ? resolveCollectionImageUrl(row.cover) : resolveCoverUrl(row.thumb) ?? resolveCoverUrl(row.cover),
-      actorName: row.actor_name, actorId: row.actor_id, actorIsFriend: row.actor_is_friend, score: row.score,
+      actorName: row.actor_name, actorId: row.actor_id, actorAvatarObjectKey: row.actor_avatar_object_key, actorIsFriend: row.actor_is_friend, score: row.score,
       partLabel: kind === "achievement" ? (row.part_number === null ? null : `Ур. ${row.part_number}`) : row.part_type !== null && row.part_number !== null ? getTitlePartLabel({ type: row.part_type, number: row.part_number, name: row.part_name }) : null,
       reviewTitle: row.review_title,
     };
-  });
+    if (row.group_id === null) {
+      const group = (kind === "media" || kind === "wanted") ? members.get(`${kind}-${row.id}`) : undefined;
+      items.push(group ? { ...item, groupedMedia: [...group, item] } : item);
+    } else {
+      const group = members.get(`${kind}-${row.group_id}`);
+      if (group) group.push(item);
+      else members.set(`${kind}-${row.group_id}`, [item]);
+    }
+  }
   return { items, ...getFeedNavigation(items, input.position, result?.has_more ?? false, input.oldest) };
 }
 
 /** Hydrate only the current page, deduplicated across events, using bounded batch reads. */
 export async function getFeedMediaTiles(items: readonly FeedItem[], authorId?: number): Promise<EditorialCollectionGroupItem[]> {
-  const ids = [...new Set(items.flatMap(item => item.mediaItemId ? [item.mediaItemId] : []))];
+  const ids = [...new Set(items.flatMap(item => item.groupedMedia ?? [item]).flatMap(item => item.mediaItemId ? [item.mediaItemId] : []))];
   if (!ids.length) return [];
   const [tiles, statuses] = await Promise.all([
     getMediaItemTilesByIds(ids, authorId),

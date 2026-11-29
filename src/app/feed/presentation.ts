@@ -24,25 +24,32 @@ export function groupFeedItemsByDay(items: readonly FeedItem[]) {
   return [...groups.values()];
 }
 
-export function getFeedEventText(item: FeedItem, currentAuthorId?: number) {
-  const isSelf = currentAuthorId !== undefined && item.actorId === currentAuthorId;
-  const actorName = isSelf ? "Вы" : item.actorName;
-  let prefix = !isSelf && actorName && item.actorIsFriend ? "Ваш друг " : "";
+const pluralRules = new Intl.PluralRules("ru-RU");
+
+export function getFeedEventText(item: FeedItem) {
+  const actorName = item.actorName;
+  if ((item.kind === "media" || item.kind === "wanted") && item.groupedMedia) {
+    const count = item.groupedMedia.length;
+    const category = pluralRules.select(count);
+    const label = category === "one" ? "запись" : category === "few" ? "записи" : "записей";
+    const action = actorName ? " добавил" : (category === "one" ? "В архив добавлена" : "В архив добавлено");
+    return { actorName, suffix: `${action} ${count} ${label}${item.kind === "wanted" ? " в желаемое" : ""}` };
+  }
   let suffix: string;
   switch (item.kind) {
-    case "tier-list": suffix = actorName ? (isSelf ? " опубликовали тир-лист" : " опубликовал тир-лист") : "Опубликован тир-лист"; break;
-    case "media": suffix = actorName ? (isSelf ? " добавили новую запись" : " добавил новую запись") : "В архив добавлена новая запись"; break;
-    case "series": suffix = actorName ? (isSelf ? " добавили новую серию" : " добавил новую серию") : "В архив добавлена новая серия"; break;
-    case "review": suffix = `${actorName ? (isSelf ? " добавили рецензию" : " добавил рецензию") : "Добавлена рецензия"}${item.reviewTitle ? ` «${item.reviewTitle}»` : ""}`; break;
-    case "collection": return { prefix: "", actorName: null, suffix: "Редакция добавила новую подборку" };
-    case "rating": prefix = isSelf ? "" : "Ваш друг "; suffix = ` ${isSelf ? "поставили" : "поставил"} оценку`; break;
-    case "achievement": prefix = isSelf ? "" : "Ваш друг "; suffix = isSelf ? " получили ачивку" : " получил ачивку"; break;
-    case "wanted": prefix = isSelf ? "" : "Ваш друг "; suffix = isSelf ? " добавили запись в желаемое" : " добавил запись в желаемое"; break;
+    case "tier-list": suffix = actorName ? " опубликовал тир-лист" : "Опубликован тир-лист"; break;
+    case "media": suffix = actorName ? " добавил запись" : "В архив добавлена запись"; break;
+    case "series": suffix = actorName ? " добавил новую серию" : "В архив добавлена новая серия"; break;
+    case "review": suffix = actorName ? " добавил рецензию" : "Добавлена рецензия"; break;
+    case "collection": return { actorName: "Редакция", suffix: " добавила новую подборку" };
+    case "rating": suffix = actorName ? " поставил оценку" : "Поставлена оценка"; break;
+    case "achievement": suffix = actorName ? " получил ачивку" : "Получена ачивка"; break;
+    case "wanted": suffix = actorName ? " добавил в желаемое" : "Запись добавлена в желаемое"; break;
   }
-  return { prefix, actorName, suffix };
+  return { actorName, suffix };
 }
 
-export function describeFeedEvent(item: FeedItem, currentAuthorId?: number) {
-  const { prefix, actorName, suffix } = getFeedEventText(item, currentAuthorId);
-  return `${prefix}${actorName ?? ""}${suffix}`;
+export function describeFeedEvent(item: FeedItem) {
+  const { actorName, suffix } = getFeedEventText(item);
+  return `${actorName ?? ""}${suffix}`;
 }

@@ -1791,10 +1791,11 @@ export const mediaItemTags = pgTable("media_item_tags", {
   mediaItemId: integer("media_item_id").notNull().references(() => mediaItems.id, { onDelete: "cascade" }),
   tagId: integer("tag_id").notNull().references(() => tags.id, { onDelete: "restrict" }),
   authorId: integer("author_id").notNull().references(() => authors.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   primaryKey({ columns: [table.mediaItemId, table.tagId, table.authorId] }),
   index("media_item_tags_tag_media_author_idx").on(table.tagId, table.mediaItemId, table.authorId),
-  index("media_item_tags_author_idx").on(table.authorId),
+  index("media_item_tags_author_idx").on(table.authorId, table.createdAt),
 ]);
 
 export const genres = pgTable("genres", {

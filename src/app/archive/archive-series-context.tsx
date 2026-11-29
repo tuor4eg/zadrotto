@@ -139,9 +139,7 @@ export function ArchiveSeriesMatches({
             <Link href={genreSelectionHrefs[genre.id] ?? `/archive?genre=${encodeURIComponent(genre.slug)}`} className="break-words font-semibold text-stone-900 underline decoration-stone-400 underline-offset-4 hover:text-stone-950">{genre.name}</Link>
           </li>)}
         </ArchiveMatchList>
-        <Link href={genreMoreHref} className="ml-auto inline-flex h-9 shrink-0 items-center gap-2 rounded-md border border-stone-300/80 bg-white/85 px-3 font-mono text-xs font-semibold text-stone-700 hover:border-stone-700 hover:text-stone-950">
-          Посмотреть в жанрах <ArrowRight className="size-4" />
-        </Link>
+        <ArchiveMatchCategoryLink href={genreMoreHref} label="Посмотреть в жанрах" icon={Shapes} />
       </div> : null}
       {platforms.length ? <div className={`flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto] ${items.length || genres.length ? "border-t border-stone-300/50 pt-3" : ""}`}>
         <div className="flex shrink-0 items-center gap-2 font-semibold text-stone-700">

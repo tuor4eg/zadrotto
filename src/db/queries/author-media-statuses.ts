@@ -111,3 +111,20 @@ export async function setAuthorMediaStatus(input: {
     return input.status;
   });
 }
+
+export async function getFriendsWantingMediaItem(mediaItemId: number, authorId: number) {
+  return db.execute<{ id: number; name: string; avatarObjectKey: string | null }>(sql`
+    with friends as (
+      select second_author_id id from author_friendships
+      where first_author_id=${authorId} and status='accepted'
+      union
+      select first_author_id id from author_friendships
+      where second_author_id=${authorId} and status='accepted'
+    )
+    select a.id,a.name,a.avatar_object_key "avatarObjectKey"
+    from friends
+    join authors a on a.id=friends.id and a.blocked_at is null and not a.is_system
+    join author_media_statuses s on s.author_id=a.id and s.media_item_id=${mediaItemId} and s.status='wanted'
+    order by a.name,a.id
+  `);
+}

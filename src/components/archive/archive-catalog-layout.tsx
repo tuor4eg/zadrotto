@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react"
 
+import styles from "./archive-catalog-layout.module.css"
+
 type ArchiveCatalogLayoutProps = {
   children: ReactNode
   footer?: ReactNode
@@ -28,7 +30,7 @@ export function ArchiveCatalogLayout({
         {toolbar}
 
         <div
-          className={`archive-scrollbar archive-catalog-list-scrollbar grid min-h-0 flex-1 grid-cols-3 content-start gap-1.5 overflow-y-auto px-0 sm:gap-2.5 md:grid-cols-4 xl:grid-cols-6 ${
+          className={`${styles.catalogGrid} archive-scrollbar archive-catalog-list-scrollbar grid min-h-0 flex-1 grid-cols-3 content-start gap-1.5 overflow-y-auto px-0 sm:gap-2.5 md:grid-cols-4 xl:grid-cols-6 ${
             toolbar ? "mt-3" : ""
           }`}
         >

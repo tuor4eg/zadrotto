@@ -312,7 +312,7 @@ export default async function MainPage() {
   const activeQuizParticipant = headerState.activeQuizParticipant;
   const [latestReview, archiveFeed, authorHeroStatistics] = await Promise.all([
     getLatestPublishedReviewCard(enabledMediaTypeCodes),
-    getFeedPage({ publicOnly: true, pageSize: 5, authorId: author?.id, mediaTypeCodes: enabledMediaTypeCodes })
+    getFeedPage({ publicOnly: true, pageSize: 6, groupMedia: true, authorId: author?.id, mediaTypeCodes: enabledMediaTypeCodes })
       .then(page => page.items),
     author ? Promise.all([
         getAuthorDigitalProfile(author.id, enabledMediaTypeCodes),
@@ -372,6 +372,7 @@ export default async function MainPage() {
         ...buildHomeHeroStatisticItems(authorResearchSnapshot),
         ...(authorHeroStatistics.quizTotalPoints > 0
           ? [{
+              icon: "quiz" as const,
               label: "Очков за квизы",
               value: authorHeroStatistics.quizTotalPoints.toLocaleString("ru-RU"),
             }]

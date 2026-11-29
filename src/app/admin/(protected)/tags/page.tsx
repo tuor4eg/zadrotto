@@ -12,16 +12,35 @@ import { getAdminTagsPage } from "@/db/queries/tags";
 import { requireAdminUser } from "@/lib/auth/admin-auth";
 import { parsePage } from "@/lib/common/pagination";
 import { EmptyState, PageHeader } from "../admin-ui";
+import { TagJournal } from "./tag-journal";
 import { TagSearch } from "./tag-search";
 
 export default async function TagsPage({ searchParams }: {
-  searchParams: Promise<{ q?: string; page?: string; error?: string; status?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; error?: string; status?: string; tab?: string }>;
 }) {
   await requireAdminUser();
   const query = await searchParams;
+  const journal = query.tab === "journal";
   const searchQuery = query.q?.trim() ?? "";
   const status = parseAdminTagStatus(query.status);
-  const result = await getAdminTagsPage({ searchQuery, page: parsePage(query.page), status });
+  const error = journal
+    ? query.error === "pin" ? "Не удалось закрепить тег." : query.error === "delete" ? "Не удалось удалить назначение." : null
+    : query.error === "system" ? "Редакционный тег нельзя удалить." : query.error === "dependencies"
+      ? "Тег связан с достижениями, заменами жанров или миграцией. Удаление недоступно." : query.error ? "Не удалось удалить тег." : null;
+  const tabs = <nav aria-label="Разделы тегов" className="flex flex-wrap gap-2">
+    <Link href="/admin/tags" aria-current={journal ? undefined : "page"} className={buttonVariants({ variant: journal ? "outline" : "default", size: "sm" })}>Список</Link>
+    <Link href="/admin/tags?tab=journal" aria-current={journal ? "page" : undefined} className={buttonVariants({ variant: journal ? "default" : "outline", size: "sm" })}>Журнал</Link>
+  </nav>;
+  return <div className="grid gap-5">
+    <PageHeader title="Теги" description="Плоские теги для классификации записей." />
+    <AdminToasts clearParams={["error"]} messages={error ? [{ id: "tag-delete", tone: "error", text: error }] : []} />
+    {tabs}
+    {journal ? <TagJournal page={parsePage(query.page)} /> : <TagList searchQuery={searchQuery} status={status} page={parsePage(query.page)} />}
+  </div>;
+}
+
+async function TagList({ searchQuery, status, page }: { searchQuery: string; status: ReturnType<typeof parseAdminTagStatus>; page: number }) {
+  const result = await getAdminTagsPage({ searchQuery, page, status });
   const deleteButton = (tag: typeof result.items[number]) => <ConfirmAction action={deleteTagAction}
     title={`Удалить тег «${tag.title}»?`} description="Тег и все его назначения на записях будут удалены. Это действие нельзя отменить."
     confirmLabel="Удалить тег" triggerLabel="Удалить тег" triggerAriaLabel={tag.isSystem ? "Редакционный тег нельзя удалить" : `Удалить тег ${tag.title}`}
@@ -44,11 +63,7 @@ export default async function TagsPage({ searchParams }: {
       {deleteButton(tag)}
     </div>
   );
-  const error = query.error === "system" ? "Редакционный тег нельзя удалить." : query.error === "dependencies"
-    ? "Тег связан с достижениями, заменами жанров или миграцией. Удаление недоступно." : query.error ? "Не удалось удалить тег." : null;
-  return <div className="grid gap-5">
-    <PageHeader title="Теги" description="Плоские теги для классификации записей." />
-    <AdminToasts clearParams={["error"]} messages={error ? [{ id: "tag-delete", tone: "error", text: error }] : []} />
+  return <>
     <TagSearch searchQuery={searchQuery} status={status} />
     <p className="text-sm text-stone-500">Тегов: {result.total}</p>
     {result.items.length === 0 ? <EmptyState>{searchQuery || status !== "all" ? "Теги не найдены." : "Теги пока не добавлены."}</EmptyState> : <>
@@ -72,5 +87,5 @@ export default async function TagsPage({ searchParams }: {
       <PaginationNav basePath="/admin/tags" itemLabel="тегов" page={result.page} pageSize={result.pageSize}
         searchParams={{ q: searchQuery || undefined, status: status !== "all" ? status : undefined }} totalCount={result.total} totalPages={result.totalPages} />
     </>}
-  </div>;
+  </>;
 }

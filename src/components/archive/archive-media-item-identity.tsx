@@ -98,7 +98,7 @@ export function ArchiveMediaItemIdentity({
       </nav>
       }
       footer={
-        (item.franchises.length > 0 || showFranchiseSection) ? (
+        (item.franchises.length > 0 || (showFranchiseSection && franchiseActions)) ? (
         <dl className="text-sm sm:mt-7 leading-6 text-stone-800">
           <div>
             <dt className="flex items-center gap-2 text-xs font-semibold uppercase leading-6 text-stone-600">

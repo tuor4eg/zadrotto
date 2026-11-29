@@ -355,10 +355,7 @@ body:has(.public-site-footer-layer) {
 .archive-paper,
 .archive-textured-block {
   background:
-    radial-gradient(circle at 20% 15%, rgb(var(--archive-paper-grain-primary) / 8%) 0 1px, transparent 1px),
-    radial-gradient(circle at 70% 45%, rgb(var(--archive-paper-grain-secondary) / 7%) 0 1px, transparent 1px),
     linear-gradient(135deg, rgb(var(--archive-paper-start) / 88%), rgb(var(--archive-paper-end) / 90%));
-  background-size: 9px 9px, 13px 13px, auto;
 }
 
 .archive-textured-block.archive-catalog-list-panel {
@@ -373,10 +370,7 @@ body:has(.public-site-footer-layer) {
   border-radius: 8px;
   box-shadow: 0 8px 20px rgb(var(--archive-shadow) / 12%);
   background:
-    radial-gradient(circle at 20% 15%, rgb(var(--archive-paper-grain-primary) / 8%) 0 1px, transparent 1px),
-    radial-gradient(circle at 70% 45%, rgb(var(--archive-paper-grain-secondary) / 7%) 0 1px, transparent 1px),
     linear-gradient(180deg, rgb(var(--archive-paper-start) / 88%), rgb(var(--archive-paper-end) / 90%));
-  background-size: 9px 9px, 13px 13px, auto;
 }
 
 .archive-media-type-tab {
@@ -415,15 +409,11 @@ body:has(.public-site-footer-layer) {
 }
 
 .archive-media-type-tab-active::before {
-  background:
-    radial-gradient(circle at 20% 15%, rgb(var(--archive-paper-grain-primary) / 8%) 0 1px, transparent 1px),
-    radial-gradient(circle at 70% 45%, rgb(var(--archive-paper-grain-secondary) / 7%) 0 1px, transparent 1px);
   background-color: color-mix(
     in srgb,
     rgb(var(--archive-paper-start)) 88%,
     var(--archive-bg-start)
   );
-  background-size: 9px 9px, 13px 13px;
   -webkit-clip-path: polygon(
     0 0,
     calc(100% - var(--archive-media-type-tab-shape-size)) 0,
@@ -474,11 +464,7 @@ body:has(.public-site-footer-layer) {
 }
 
 .archive-media-type-tab-inactive::before {
-  background:
-    radial-gradient(circle at 20% 15%, rgb(var(--archive-paper-grain-primary) / 10%) 0 1px, transparent 1px),
-    radial-gradient(circle at 70% 45%, rgb(var(--archive-paper-grain-secondary) / 9%) 0 1px, transparent 1px);
   background-color: color-mix(in srgb, rgb(var(--archive-paper-end)) 84%, rgb(68 64 60));
-  background-size: 9px 9px, 13px 13px;
   box-shadow:
     inset 1px 1px 0 rgb(255 255 255 / 36%),
     inset -1px 0 0 rgb(68 64 60 / 18%),
@@ -517,10 +503,7 @@ body:has(.public-site-footer-layer) {
 
 .archive-paper-surface {
   background:
-    radial-gradient(circle at 20% 15%, rgb(var(--archive-paper-grain-primary) / 8%) 0 1px, transparent 1px),
-    radial-gradient(circle at 70% 45%, rgb(var(--archive-paper-grain-secondary) / 7%) 0 1px, transparent 1px),
     linear-gradient(135deg, rgb(var(--archive-paper-start)), rgb(var(--archive-paper-end)));
-  background-size: 9px 9px, 13px 13px, auto;
 }
 
 .archive-textured-block {

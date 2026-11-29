@@ -24,7 +24,7 @@ describe("catalog header controls", () => {
     assert.doesNotMatch(source, /ArchiveExplorationLauncher/);
     assert.match(source, /grid-cols-\[minmax\(0,1fr\)_2\.25rem_2\.25rem\]/);
     assert.match(source, /aria-controls=\{filtersMenuId\}[\s\S]*?className=\{`[^`]*rounded-full/);
-    assert.match(source, /compact\s+triggerClassName="rounded-full"/);
+    assert.match(source, /compact\s+menuClassName="archive-catalog-sort-menu/);
   });
 
   it("uses the admin notification badge appearance for active filters without a count", () => {

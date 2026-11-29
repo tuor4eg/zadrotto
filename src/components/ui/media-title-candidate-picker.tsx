@@ -173,7 +173,7 @@ export function MediaTitleCandidatePicker({
         } satisfies ArchiveToast] : []}
       />
       {visibleCandidates.length > 0 ? (
-        <div className="absolute left-0 right-0 top-2 z-20 overflow-hidden rounded-md border border-stone-200 bg-white shadow-lg">
+        <div className="mt-2 overflow-hidden rounded-md border border-stone-200 bg-white shadow-lg">
           {visibleCandidates.some((candidate) => candidate.provider === "bgg") ? (
             <div className="border-b border-stone-200 px-3 py-2"><BggAttribution /></div>
           ) : null}

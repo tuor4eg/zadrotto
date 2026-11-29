@@ -176,7 +176,6 @@ function AchievementCardPanel({
         {slide.awardedAt ? (
           <div className="flex items-center justify-center gap-1.5">
             <BadgeCheck className="size-4 shrink-0 text-teal-700" aria-hidden="true" />
-            <p className="text-xs font-medium text-stone-800">Получено</p>
             <p className="font-mono text-[10px] uppercase tracking-wider text-stone-600">
               {formatAchievementAwardedAt(slide.awardedAt)}
             </p>

@@ -303,7 +303,7 @@ export function MediaItemsCatalog({
                   );
                 }}
               >
-                Добавить запись
+                Добавить произведение
               </button>
             ) : null}
           </div>

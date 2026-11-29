@@ -390,6 +390,21 @@ function catalogPlatformCondition(platformId: number) {
     .where(and(eq(mediaItemPlatforms.mediaItemId, mediaItems.id), eq(mediaItemPlatforms.platformId, platformId), eq(platforms.isActive, true)))));
 }
 
+/** «Все» unions direct credits with works. A role stays credits-only. Works scope stays works-only. */
+export function creatorArchiveCondition(input: {
+  creatorId: number;
+  creatorRole?: string;
+  creatorSourceMediaTypeCodes?: readonly string[];
+  creatorIncludedWorksMediaTypeCodes?: readonly string[];
+}) {
+  if (input.creatorSourceMediaTypeCodes) {
+    return creatorWorksCondition(input.creatorId, input.creatorSourceMediaTypeCodes);
+  }
+  const credits = creatorCondition(input.creatorId, undefined, input.creatorRole);
+  if (input.creatorRole || !input.creatorIncludedWorksMediaTypeCodes?.length) return credits;
+  return or(credits, creatorWorksCondition(input.creatorId, input.creatorIncludedWorksMediaTypeCodes))!;
+}
+
 function catalogFilterConditions(input: {
   authorRatingFilter: AuthorRatingFilter;
   currentAuthorId?: number;
@@ -404,6 +419,7 @@ function catalogFilterConditions(input: {
   creatorId?: number;
   creatorRole?: string;
   creatorSourceMediaTypeCodes?: readonly string[];
+  creatorIncludedWorksMediaTypeCodes?: readonly string[];
   searchQuery: string;
   yearFilter: CatalogYearFilter;
   yearMode: CatalogYearMode;
@@ -412,7 +428,7 @@ function catalogFilterConditions(input: {
     publishedMediaItemCondition,
     getMediaTypeCodeFilterSql(mediaItems.mediaType, input.enabledMediaTypeCodes),
   ];
-  const searchCondition = catalogSearchCondition(input.searchQuery);
+  const searchCondition = catalogSearchCondition(input.searchQuery, false);
 
   if (searchCondition) {
     conditions.push(searchCondition);
@@ -424,9 +440,12 @@ function catalogFilterConditions(input: {
 
   if (input.platformId) conditions.push(catalogPlatformCondition(input.platformId)!);
   if (input.genreId) conditions.push(catalogGenreCondition(input.genreId));
-  if (input.creatorId) conditions.push(input.creatorSourceMediaTypeCodes
-    ? creatorWorksCondition(input.creatorId, input.creatorSourceMediaTypeCodes)
-    : creatorCondition(input.creatorId, undefined, input.creatorRole));
+  if (input.creatorId) conditions.push(creatorArchiveCondition({
+    creatorId: input.creatorId,
+    creatorRole: input.creatorRole,
+    creatorSourceMediaTypeCodes: input.creatorSourceMediaTypeCodes,
+    creatorIncludedWorksMediaTypeCodes: input.creatorIncludedWorksMediaTypeCodes,
+  }));
 
   if (input.tagId) conditions.push(inArray(mediaItems.id, sql`(${publicTagMediaItemIdsSql(sql`${input.tagId}`)})`));
   if (input.seriesId) {
@@ -669,6 +688,7 @@ export async function getCatalogMediaItems(input: {
   creatorId?: number;
   creatorRole?: string;
   creatorSourceMediaTypeCodes?: readonly string[];
+  creatorIncludedWorksMediaTypeCodes?: readonly string[];
   sort: CatalogSort;
   sortDirection: CatalogSortDirection;
   yearFilter: CatalogYearFilter;
@@ -712,6 +732,7 @@ export async function getCatalogMediaTypeCounts(input: {
   creatorId?: number;
   creatorRole?: string;
   creatorSourceMediaTypeCodes?: readonly string[];
+  creatorIncludedWorksMediaTypeCodes?: readonly string[];
   yearFilter: CatalogYearFilter;
   yearMode: CatalogYearMode;
 }) {
@@ -741,7 +762,7 @@ export async function getPublishedMediaTypeCounts() {
     .groupBy(mediaItems.mediaType);
 }
 
-export async function getCatalogReleaseYearBounds(enabledMediaTypeCodes: readonly string[], genreId?: number, creatorId?: number, platformId?: number, creatorRole?: string, creatorSourceMediaTypeCodes?: readonly string[]) {
+export async function getCatalogReleaseYearBounds(enabledMediaTypeCodes: readonly string[], genreId?: number, creatorId?: number, platformId?: number, creatorRole?: string, creatorSourceMediaTypeCodes?: readonly string[], creatorIncludedWorksMediaTypeCodes?: readonly string[]) {
   const [bounds] = await db
     .select({
       minReleaseYear: sql<number | null>`min(${mediaItems.releaseYear})::int`,
@@ -752,9 +773,12 @@ export async function getCatalogReleaseYearBounds(enabledMediaTypeCodes: readonl
       getMediaTypeCodeFilterSql(mediaItems.mediaType, enabledMediaTypeCodes),
       genreId ? catalogGenreCondition(genreId) : undefined,
       platformId ? catalogPlatformCondition(platformId) : undefined,
-      creatorId ? (creatorSourceMediaTypeCodes
-        ? creatorWorksCondition(creatorId, creatorSourceMediaTypeCodes)
-        : creatorCondition(creatorId, undefined, creatorRole)) : undefined,
+      creatorId ? creatorArchiveCondition({
+        creatorId,
+        creatorRole,
+        creatorSourceMediaTypeCodes,
+        creatorIncludedWorksMediaTypeCodes,
+      }) : undefined,
     ));
 
   return {

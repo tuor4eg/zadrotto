@@ -1,5 +1,5 @@
 import { WorksBasedOn } from "@/components/archive/entry-source-links";
-import { creatorWorksCondition, getWorksBasedOn } from "@/db/queries/entry-sources";
+import { getWorksBasedOn } from "@/db/queries/entry-sources";
 import { canManageFranchises } from "@/lib/franchises/access";
 import { getTagByCode, searchTags } from "@/db/queries/tags";
 import { getMigratedSeriesTagCode } from "@/db/queries/classification-migration";
@@ -18,6 +18,7 @@ import { ArchiveSelectedGenre } from "./archive-genre-context";
 import { connection } from "next/server";
 
 import {
+  creatorArchiveCondition,
   getCatalogMediaItems,
   getCatalogMediaTypeCounts,
   getCatalogReleaseYearBounds,
@@ -167,9 +168,15 @@ export default async function Home({ searchParams }: HomeProps) {
   );
   const accessibleMediaTypeCodes = effectiveMediaTypes.map(({ code }) => code);
   const creatorSourceMediaTypeCodes = creatorScope ? accessibleMediaTypeCodes : undefined;
+  const creatorIncludedWorksMediaTypeCodes = selectedCreator && !creatorScope && !selectedCreatorRole
+    ? accessibleMediaTypeCodes
+    : undefined;
   const creatorMediaTypeCodes = selectedCreator
-    ? await getCreatorMediaTypeCodes(selectedCreator.id, accessibleMediaTypeCodes,
-      creatorSourceMediaTypeCodes && creatorWorksCondition(selectedCreator.id, creatorSourceMediaTypeCodes))
+    ? await getCreatorMediaTypeCodes(selectedCreator.id, accessibleMediaTypeCodes, creatorArchiveCondition({
+      creatorId: selectedCreator.id,
+      creatorSourceMediaTypeCodes,
+      creatorIncludedWorksMediaTypeCodes: creatorScope ? undefined : accessibleMediaTypeCodes,
+    }))
     : null;
   const mediaTypes = effectiveMediaTypes.filter(({ isEnabled, code }) =>
     creatorMediaTypeCodes ? creatorMediaTypeCodes.includes(code) : isEnabled);
@@ -238,6 +245,7 @@ export default async function Home({ searchParams }: HomeProps) {
         creatorId: selectedCreator?.id,
         creatorRole: selectedCreatorRole,
         creatorSourceMediaTypeCodes,
+        creatorIncludedWorksMediaTypeCodes,
         sort,
         sortDirection,
         yearFilter,
@@ -257,10 +265,11 @@ export default async function Home({ searchParams }: HomeProps) {
         creatorId: selectedCreator?.id,
         creatorRole: selectedCreatorRole,
         creatorSourceMediaTypeCodes,
+        creatorIncludedWorksMediaTypeCodes,
         yearFilter,
         yearMode,
       }),
-      getCatalogReleaseYearBounds(enabledMediaTypeCodes, selectedGenre?.id, selectedCreator?.id, selectedPlatform?.id, selectedCreatorRole, creatorSourceMediaTypeCodes),
+      getCatalogReleaseYearBounds(enabledMediaTypeCodes, selectedGenre?.id, selectedCreator?.id, selectedPlatform?.id, selectedCreatorRole, creatorSourceMediaTypeCodes, creatorIncludedWorksMediaTypeCodes),
       currentAuthor
           ? Promise.all([
             getFranchiseOptions(currentAuthor.id),

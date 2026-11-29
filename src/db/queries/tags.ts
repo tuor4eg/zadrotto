@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import { db } from "@/db";
-import { authors, mediaItems, mediaItemTags, tags } from "@/db/schema";
+import { authors, mediaItems, mediaItemTags, mediaTypes, tags } from "@/db/schema";
 import { containsNormalizedSearchSql, normalizeSearchSql } from "@/db/search";
 import { runInDomainEventTransaction, type DbTransaction } from "@/db/transaction";
 import { generateEntityCode } from "@/lib/common/generated-code";
@@ -335,6 +335,76 @@ export async function getAdminTagsPage(input: { searchQuery: string; page: numbe
   }).from(tags).where(where)
     .orderBy(asc(tags.title), asc(tags.id)).limit(pageSize).offset(getOffset(page, pageSize));
   return { items, total: count.total, page, pageSize, totalPages };
+}
+
+/** Unpinned user assignments, newest first. An editorial mark removes the record from the queue. */
+export async function getAdminUserTagJournalPage(requestedPage: number) {
+  const pageSize = 25;
+  const where = and(eq(authors.isSystem, false), sql`not exists (
+    select 1 from media_item_tags pinned_assignment
+    inner join authors pinned_author on pinned_author.id = pinned_assignment.author_id
+    where pinned_assignment.media_item_id = ${mediaItemTags.mediaItemId}
+      and pinned_assignment.tag_id = ${mediaItemTags.tagId}
+      and pinned_author.is_system
+  )`);
+  const [count] = await db.select({ total: sql<number>`count(*)::int` }).from(mediaItemTags)
+    .innerJoin(authors, eq(authors.id, mediaItemTags.authorId)).where(where);
+  const totalPages = getTotalPages(count.total, pageSize);
+  const page = clampPage(Number.isSafeInteger(requestedPage) ? requestedPage : 1, totalPages);
+  const assignmentPage = db.select({
+    mediaItemId: sql<number>`${mediaItemTags.mediaItemId}`.as("journal_media_item_id"),
+    tagId: sql<number>`${tags.id}`.as("journal_tag_id"),
+    tagTitle: sql<string>`${tags.title}`.as("journal_tag_title"),
+    authorId: sql<number>`${authors.id}`.as("journal_author_id"),
+    authorName: sql<string>`${authors.name}`.as("journal_author_name"),
+    createdAt: sql<Date>`${mediaItemTags.createdAt}`.as("journal_created_at"),
+  }).from(mediaItemTags)
+    .innerJoin(authors, eq(authors.id, mediaItemTags.authorId))
+    .innerJoin(tags, eq(tags.id, mediaItemTags.tagId))
+    .where(where)
+    .orderBy(desc(mediaItemTags.createdAt), desc(mediaItemTags.mediaItemId), desc(tags.id), desc(authors.id))
+    .limit(pageSize).offset(getOffset(page, pageSize)).as("assignment_page");
+  const items = count.total === 0 ? [] : await db.select({
+    mediaItemId: assignmentPage.mediaItemId,
+    mediaItemTitle: mediaItems.title,
+    releaseYear: mediaItems.releaseYear,
+    mediaTypeName: mediaTypes.name,
+    tagId: assignmentPage.tagId,
+    tagTitle: assignmentPage.tagTitle,
+    authorId: assignmentPage.authorId,
+    authorName: assignmentPage.authorName,
+    createdAt: assignmentPage.createdAt,
+  }).from(assignmentPage)
+    .innerJoin(mediaItems, eq(mediaItems.id, assignmentPage.mediaItemId))
+    .innerJoin(mediaTypes, eq(mediaTypes.code, mediaItems.mediaType))
+    .orderBy(desc(assignmentPage.createdAt), desc(assignmentPage.mediaItemId), desc(assignmentPage.tagId), desc(assignmentPage.authorId));
+  return { items, total: count.total, page, pageSize, totalPages };
+}
+
+/** Removes one user's assignment. An editorial pin on the same record stays. */
+export function deleteAdminUserTagAssignment(input: { mediaItemId: number; tagId: number; authorId: number }) {
+  return runInDomainEventTransaction(async (tx, append) => {
+    await lockClassificationMutations(tx);
+    const [item] = await tx.select({ id: mediaItems.id, code: mediaItems.code, title: mediaItems.title })
+      .from(mediaItems).where(eq(mediaItems.id, input.mediaItemId)).for("share");
+    if (!item) throw new Error("invalid-tag");
+    const [author] = await tx.select({ id: authors.id, isSystem: authors.isSystem }).from(authors)
+      .where(eq(authors.id, input.authorId)).for("share");
+    if (!author || author.isSystem) throw new Error("tag-forbidden");
+    const removed = await tx.delete(mediaItemTags).where(and(
+      eq(mediaItemTags.mediaItemId, input.mediaItemId),
+      eq(mediaItemTags.tagId, input.tagId),
+      eq(mediaItemTags.authorId, input.authorId),
+    )).returning({ tagId: mediaItemTags.tagId });
+    if (!removed.length) return { item, tagId: input.tagId, changed: false };
+    await deleteUnusedTag(tx, input.tagId);
+    await append({
+      type: "media-tag.changed", actorAuthorId: null,
+      aggregateType: "media-item", aggregateId: String(input.mediaItemId),
+      payload: { mediaItemId: input.mediaItemId, tagId: input.tagId },
+    });
+    return { item, tagId: input.tagId, changed: true };
+  });
 }
 
 export async function hasPublicTags(enabledMediaTypeCodes: readonly string[]) {

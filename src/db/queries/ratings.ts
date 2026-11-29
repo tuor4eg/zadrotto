@@ -215,3 +215,26 @@ export async function getAuthorRatingSummary(
     })),
   };
 }
+
+export async function getFriendRatingsForMediaItem(mediaItemId: number, authorId: number) {
+  return db.execute<{ id: number; name: string; avatarObjectKey: string | null; score: number }>(sql`
+    with friends as (
+      select second_author_id id from author_friendships
+      where first_author_id=${authorId} and status='accepted'
+      union
+      select first_author_id id from author_friendships
+      where second_author_id=${authorId} and status='accepted'
+    )
+    select a.id,a.name,a.avatar_object_key "avatarObjectKey",vote.score
+    from friends
+    join authors a on a.id=friends.id and a.blocked_at is null and not a.is_system
+    cross join lateral (
+      select coalesce(max(${ratings.score}) filter (where ${ratings.partId} is null),
+        avg(${ratings.score}) filter (where ${ratings.partId} is not null))::double precision score
+      from ${ratings}
+      where ${ratings.mediaItemId}=${mediaItemId} and ${ratings.authorId}=a.id and ${rateableRatingSql}
+    ) vote
+    where vote.score is not null
+    order by a.name,a.id
+  `);
+}

@@ -84,9 +84,13 @@ export function MediaCatalogPreview({
     : item.mediaType === "roblox"
       ? getDateFactYear(item.metadataFacts, "createdAt")
       : null;
+  const runtimeMinutes = item.mediaType === "film"
+    ? item.metadataFacts?.runtimeMinutes
+    : null;
   const metaItems = [
     getMediaTypeLabel(item.mediaType, mediaTypes).toLowerCase(),
     yearLabel,
+    typeof runtimeMinutes === "number" && Number.isInteger(runtimeMinutes) && runtimeMinutes > 0 ? `${runtimeMinutes} мин.` : null,
     item.mediaType === "book" || item.mediaType === "boardgame" ? null : formatAuthorsFact(item.metadataFacts),
   ].filter((value): value is string => Boolean(value));
   const franchiseAction = currentAuthor && canManageFranchises ? (
@@ -97,7 +101,6 @@ export function MediaCatalogPreview({
       mediaItemCode={item.code}
       mediaItemId={item.id}
       triggerTooltipPortal
-      triggerTooltipSide={item.franchises.length === 0 ? "right" : "left"}
       franchiseSuggestionInput={{
         title: item.title,
         originalTitle: item.originalTitle,
@@ -111,6 +114,7 @@ export function MediaCatalogPreview({
       }}
     />
   ) : null;
+  const showSeriesSection = item.franchises.length > 0 || Boolean(franchiseAction);
 
   return (
     <div className="flex min-w-0 flex-1 p-3 sm:p-4">
@@ -283,26 +287,26 @@ export function MediaCatalogPreview({
             size="compact"
           />
         </div>
-        <div className="mt-4 border-t border-dashed border-stone-300 pt-3 text-sm leading-6 text-stone-800">
-          <div className="flex items-center gap-2">
-            <h3 className={`text-xs font-semibold uppercase leading-6 text-stone-600 ${MEDIA_IDENTITY_FONT_CLASS_NAME}`}>
-              Серии
-            </h3>
-            {item.franchises.length === 0 ? franchiseAction : null}
-          </div>
-          {item.franchises.length > 0 ? (
-            <MediaItemFranchiseLinks
-              franchises={item.franchises}
-              containerClassName="mt-1 flex flex-wrap items-center gap-1.5"
-              className="rounded-full bg-[var(--archive-bg-end)] px-2.5 py-1 text-xs font-medium lowercase leading-5 text-stone-100 transition-colors hover:bg-[var(--archive-bg-start)] hover:text-white"
-              trailingAction={franchiseAction}
-            />
-          ) : !currentAuthor ? (
-            <div className="mt-1 text-stone-500">Не указаны</div>
+        <div className="mt-4 grid w-full grid-cols-1 items-start gap-3 border-t border-dashed border-stone-300 pt-3">
+          {showSeriesSection ? (
+            <section className="min-w-0 text-sm leading-6 text-stone-800 wrap-anywhere" aria-label="Серии">
+              <div className="flex items-center gap-2">
+                <h3 className={`text-xs font-semibold uppercase leading-6 text-stone-600 ${MEDIA_IDENTITY_FONT_CLASS_NAME}`}>
+                  Серии
+                </h3>
+                {franchiseAction}
+              </div>
+              {item.franchises.length > 0 ? (
+                <MediaItemFranchiseLinks
+                  franchises={item.franchises}
+                  containerClassName="mt-1 flex flex-wrap items-center gap-1.5"
+                  className="rounded-full bg-[var(--archive-bg-end)] px-2.5 py-1 text-xs font-medium lowercase leading-5 text-stone-100 transition-colors hover:bg-[var(--archive-bg-start)] hover:text-white"
+                />
+              ) : null}
+            </section>
           ) : null}
+          <MediaItemTags key={item.code} tags={item.tags} mediaItemCode={item.code} canAssign={Boolean(currentAuthor)} />
         </div>
-
-        <MediaItemTags key={item.code} tags={item.tags} mediaItemCode={item.code} canAssign={Boolean(currentAuthor)} />
 
         {currentAdmin ? (
           <div className="mt-auto flex justify-end pt-4">

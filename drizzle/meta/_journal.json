@@ -134,6 +134,20 @@
       "when": 1795334470029,
       "tag": "0018_provider_response_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795549036910,
+      "tag": "0019_media_item_tag_created_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795549267663,
+      "tag": "0020_media_item_tags_author_created_idx",
+      "breakpoints": true
     }
   ]
 }

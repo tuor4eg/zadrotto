@@ -16,7 +16,10 @@ export type HomeResearchSnapshot = {
   selectionSeed: number
 }
 
+export type HomeHeroStatisticIcon = "chart" | "pen" | "plus" | "quiz" | "star"
+
 export type HomeHeroStatisticItem = {
+  icon: HomeHeroStatisticIcon
   label: string
   value: string
 }
@@ -88,19 +91,22 @@ export function getHomeResearchMessage(snapshot: HomeResearchSnapshot): AuthorRe
 export function buildHomeHeroStatisticItems(
   snapshot: HomeResearchSnapshot,
 ): HomeHeroStatisticItem[] {
-  return [
-    { label: "Оценок", rawValue: snapshot.ratingsCount },
-    { label: "Средняя оценка", rawValue: snapshot.averageScore },
-    { label: "Рецензий", rawValue: snapshot.reviewCount },
-    { label: "Добавлено в архив", rawValue: snapshot.contributionCount },
+  const statistics: Array<{ icon: HomeHeroStatisticIcon; label: string; rawValue: number | null }> = [
+    { icon: "star", label: "Оценок", rawValue: snapshot.ratingsCount },
+    { icon: "chart", label: "Средняя оценка", rawValue: snapshot.averageScore },
+    { icon: "pen", label: "Рецензий", rawValue: snapshot.reviewCount },
+    { icon: "plus", label: "Добавлено в архив", rawValue: snapshot.contributionCount },
   ]
-    .filter((statistic): statistic is { label: string; rawValue: number } => (
-      statistic.rawValue !== null && statistic.rawValue > 0
-    ))
-    .map((statistic) => ({
+
+  return statistics.flatMap((statistic) => {
+    if (statistic.rawValue === null || statistic.rawValue <= 0) return []
+
+    return [{
+      icon: statistic.icon,
       label: statistic.label,
       value: statistic.label === "Средняя оценка"
         ? formatScore(statistic.rawValue)
         : statistic.rawValue.toLocaleString("ru-RU"),
-    }))
+    }]
+  })
 }

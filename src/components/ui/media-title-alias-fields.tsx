@@ -32,6 +32,7 @@ export function MediaTitleAliasAddButton({
       type="button"
       variant="outline"
       size="icon"
+      className="size-10"
       aria-label="Добавить название"
       onClick={() => onChange([...aliases, ""])}
     >
@@ -50,10 +51,12 @@ export function MediaTitleAliasAddButton({
 
 type MediaTitleAliasFieldsProps = MediaTitleAliasAddButtonProps & {
   idPrefix: string;
+  canAddAlias?: boolean;
 };
 
 export function MediaTitleAliasFields({
   aliases,
+  canAddAlias = true,
   idPrefix,
   limit,
   onChange,
@@ -133,7 +136,7 @@ export function MediaTitleAliasFields({
                 </Button>
               </Tooltip>
             )}
-            {isLast ? (
+            {canAddAlias && isLast ? (
               <MediaTitleAliasAddButton
                 aliases={aliases}
                 limit={limit}

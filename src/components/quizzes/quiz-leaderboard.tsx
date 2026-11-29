@@ -1,5 +1,6 @@
 import { Trophy } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { QuizEmptyState } from "@/components/quizzes/quiz-empty-state";
 import { QuizFittingRows } from "@/components/quizzes/quiz-fitting-rows";
@@ -9,19 +10,38 @@ import { formatQuizDuration } from "@/lib/quizzes/model";
 
 type QuizLeaderboardItem = Awaited<ReturnType<typeof getQuizLeaderboard>>[number];
 
-export function QuizLeaderboard({ items, fitRows = false }: { items: QuizLeaderboardItem[]; fitRows?: boolean }) {
-  return (
-    <section
-      className={`archive-paper archive-panel media-carrier-font-pc-steam [&_*]:[font-family:inherit] h-full min-h-80 p-4 sm:p-5 ${fitRows ? "flex flex-col lg:min-h-0" : ""}`}
-      aria-labelledby="quiz-leaderboard-title"
-    >
-      <h2
-        id="quiz-leaderboard-title"
-        className="flex items-center gap-2 border-b border-stone-400/25 pb-3 media-carrier-font-pc-steam text-xl leading-none sm:text-2xl"
-      >
-        <Trophy className="size-5 shrink-0 text-red-950/70" aria-hidden="true" />
-        Таблица лидеров
-      </h2>
+export function QuizLeaderboard({
+  items,
+  fitRows = false,
+  showAllLink = true,
+  breadcrumbs,
+  footer,
+  rankOffset = 0,
+}: {
+  items: QuizLeaderboardItem[];
+  fitRows?: boolean;
+  showAllLink?: boolean;
+  breadcrumbs?: ReactNode;
+  footer?: ReactNode;
+  rankOffset?: number;
+}) {
+  const body = (
+    <>
+      {breadcrumbs ? <div className="mb-5">{breadcrumbs}</div> : null}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-400/25 pb-3">
+        <h2
+          id="quiz-leaderboard-title"
+          className="flex items-center gap-2 media-carrier-font-pc-steam text-xl leading-none sm:text-2xl"
+        >
+          <Trophy className="size-5 shrink-0 text-red-950/70" aria-hidden="true" />
+          Таблица лидеров
+        </h2>
+        {showAllLink && items.length > 0 ? (
+          <Link href="/quizzes/leaderboard" className="shrink-0 text-[10px] uppercase tracking-wider text-stone-600 hover:text-red-950">
+            Смотреть всё →
+          </Link>
+        ) : null}
+      </div>
 
       {items.length > 0 ? (
         <QuizFittingRows enabled={fitRows}>
@@ -36,9 +56,9 @@ export function QuizLeaderboard({ items, fitRows = false }: { items: QuizLeaderb
             </thead>
             <tbody className="divide-y divide-dashed divide-stone-400/35">
               {items.map((item, index) => (
-                <tr key={item.authorId} data-quiz-row>
+                <tr key={item.authorId} data-quiz-row className="[&>td]:transition-colors hover:[&>td]:bg-stone-400/10">
                   <td className="whitespace-nowrap py-2 pr-3 text-xs tabular-nums text-stone-600">
-                    {index + 1}
+                    {rankOffset + index + 1}
                   </td>
                   <td className="min-w-0 py-2 pr-2">
                     <Link
@@ -77,6 +97,20 @@ export function QuizLeaderboard({ items, fitRows = false }: { items: QuizLeaderb
           }
         />
       )}
+    </>
+  );
+
+  return (
+    <section
+      className={`archive-paper archive-panel media-carrier-font-pc-steam [&_*]:[font-family:inherit] h-full min-h-80 ${footer ? "flex flex-1 flex-col overflow-hidden" : `p-4 sm:p-5 ${fitRows ? "flex flex-col lg:min-h-0" : ""}`}`}
+      aria-labelledby="quiz-leaderboard-title"
+    >
+      {footer ? <div className="p-4 sm:p-5">{body}</div> : body}
+      {footer ? (
+        <div className="mt-auto border-t border-stone-400/45 bg-amber-50/20 px-3 py-3 [&>nav]:border-0 [&>nav]:bg-transparent [&>nav]:p-0 [&>nav]:shadow-none sm:px-4">
+          {footer}
+        </div>
+      ) : null}
     </section>
   );
 }

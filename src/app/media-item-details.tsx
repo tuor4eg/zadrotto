@@ -112,6 +112,7 @@ type MediaItemDetailsProps = {
   mediaTypes: MediaTypeOption[];
   compactRatingSlot?: React.ReactNode;
   ratingSlot?: React.ReactNode;
+  friendRatingsSlot?: React.ReactNode;
   titleActions?: React.ReactNode;
   noteSlot?: React.ReactNode;
   entrySourcesSlot?: React.ReactNode;
@@ -160,6 +161,7 @@ export function MediaItemDetails({
   mediaTypes,
   compactRatingSlot,
   ratingSlot,
+  friendRatingsSlot,
   titleActions,
   noteSlot,
   entrySourcesSlot,
@@ -217,6 +219,7 @@ export function MediaItemDetails({
         meta={meta}
         mediaTypes={mediaTypes}
         compactRatingSlot={compactRatingSlot}
+        friendRatingsSlot={friendRatingsSlot}
         ratingSlot={ratingSlot}
         titleActions={titleActions}
         noteSlot={noteSlot}
@@ -304,18 +307,22 @@ export function MediaItemDetails({
               </div>
 
 
-              {(item.franchises.length > 0 || showFranchiseSection) ? (
-                <div className="flex flex-wrap gap-1.5 text-sm text-zinc-500">
-                  <span className="border border-zinc-200 px-3 py-2">Серии:</span>
-                  <MediaItemFranchiseLinks
-                    franchises={item.franchises}
-                    containerClassName="flex flex-wrap gap-1.5"
-                    className="rounded-full bg-[var(--archive-bg-end)] px-2.5 py-1 text-xs font-medium lowercase leading-5 text-stone-100 transition-colors hover:bg-[var(--archive-bg-start)] hover:text-white"
-                    trailingAction={franchiseActions}
-                  />
-                </div>
-              ) : null}
-              {tagsSlot}
+              <div className="flex w-full flex-wrap items-start justify-start gap-x-4 gap-y-3">
+                {(item.franchises.length > 0 || (showFranchiseSection && franchiseActions)) ? (
+                  <div className="flex min-w-0 flex-col gap-1 text-sm text-zinc-500 wrap-anywhere">
+                    <div className="flex items-center gap-2">
+                      <span className="border border-zinc-200 px-3 py-2">Серии:</span>
+                      {franchiseActions}
+                    </div>
+                    <MediaItemFranchiseLinks
+                      franchises={item.franchises}
+                      containerClassName="flex flex-wrap gap-1.5"
+                      className="rounded-full bg-[var(--archive-bg-end)] px-2.5 py-1 text-xs font-medium lowercase leading-5 text-stone-100 transition-colors hover:bg-[var(--archive-bg-start)] hover:text-white"
+                    />
+                  </div>
+                ) : null}
+                {tagsSlot}
+              </div>
 
               <div className="flex flex-col gap-2">
                 <h1 className="text-4xl font-semibold leading-tight text-zinc-950 sm:text-5xl">
@@ -353,6 +360,7 @@ export function MediaItemDetails({
               </div>
 
               {ratingSlot}
+              {friendRatingsSlot}
               {noteSlot}
             </div>
 
@@ -419,6 +427,7 @@ function ArchiveMediaItemDetails({
   mediaTypes,
   compactRatingSlot,
   ratingSlot,
+  friendRatingsSlot,
   titleActions,
   noteSlot,
   entrySourcesSlot,
@@ -646,25 +655,26 @@ function ArchiveMediaItemDetails({
               </div>
 
 
-              {(item.franchises.length > 0 || showFranchiseSection) ? (
-                <dl className="mt-5 grid w-full gap-5 text-sm leading-6 text-stone-800 lg:max-w-[584px]">
-                  <div>
-                    <dt className="flex items-center gap-2 text-xs font-semibold uppercase leading-6 text-stone-600">
-                      <span className={MEDIA_IDENTITY_FONT_CLASS_NAME}>Серия</span>
-                      {item.franchises.length === 0 ? franchiseActions : null}
-                    </dt>
-                    <dd className="mt-1">
-                      <MediaItemFranchiseLinks
-                        franchises={item.franchises}
-                        containerClassName="flex flex-wrap gap-1.5"
-                        className="rounded-full bg-[var(--archive-bg-end)] px-2.5 py-1 text-xs font-medium lowercase leading-5 text-stone-100 transition-colors hover:bg-[var(--archive-bg-start)] hover:text-white"
-                        trailingAction={item.franchises.length > 0 ? franchiseActions : null}
-                      />
-                    </dd>
-                  </div>
-                </dl>
-              ) : null}
-              {tagsSlot}
+              <div className="mt-5 flex w-full flex-wrap items-start justify-start gap-x-4 gap-y-3 lg:max-w-[584px]">
+                {(item.franchises.length > 0 || (showFranchiseSection && franchiseActions)) ? (
+                  <dl className="min-w-0 text-sm leading-6 text-stone-800 wrap-anywhere">
+                    <div>
+                      <dt className="flex items-center gap-2 text-xs font-semibold uppercase leading-6 text-stone-600">
+                        <span className={MEDIA_IDENTITY_FONT_CLASS_NAME}>Серии</span>
+                        {franchiseActions}
+                      </dt>
+                      <dd className="mt-1">
+                        <MediaItemFranchiseLinks
+                          franchises={item.franchises}
+                          containerClassName="flex flex-wrap gap-1.5"
+                          className="rounded-full bg-[var(--archive-bg-end)] px-2.5 py-1 text-xs font-medium lowercase leading-5 text-stone-100 transition-colors hover:bg-[var(--archive-bg-start)] hover:text-white"
+                        />
+                      </dd>
+                    </div>
+                  </dl>
+                ) : null}
+                {tagsSlot}
+              </div>
 
               <div className="mt-6 grid min-w-0 grid-cols-2 items-stretch gap-2 sm:hidden">
                 <div className="h-full min-w-0">
@@ -724,6 +734,8 @@ function ArchiveMediaItemDetails({
                   )}
                 </div>
               </div>
+
+              {friendRatingsSlot}
 
               {item.description?.trim() ? (
                 <div className="-mx-6 mt-6 w-[calc(100%+3rem)] sm:mx-0 sm:w-full sm:max-w-[584px]">

@@ -74,7 +74,7 @@ export function getAuthorMediaFormErrorMessage(error?: string) {
   }
 
   if (error === "invalid-entry-relationship") {
-    return "Выберите доступную запись или выключите «Установить связь».";
+    return "Выберите доступную запись или выключите «Добавить связь».";
   }
 
   if (error === "invalid-tags") {

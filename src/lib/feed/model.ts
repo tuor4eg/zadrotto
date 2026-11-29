@@ -15,10 +15,12 @@ export type FeedItem = {
   releaseYear?: number | null;
   actorName: string | null;
   actorId: number | null;
+  actorAvatarObjectKey?: string | null;
   actorIsFriend: boolean;
   score: number | null;
   partLabel: string | null;
   reviewTitle: string | null;
+  groupedMedia?: readonly FeedItem[];
 };
 
 export function encodeFeedCursor(cursor: FeedCursor) {

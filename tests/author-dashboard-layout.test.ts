@@ -136,7 +136,7 @@ describe("author dashboard layout", () => {
     );
     assert.match(
       activitySection[2],
-      /Последние оценки[\s\S]*href=\{ratingsHref\}[\s\S]*ResponsiveTileGrid[\s\S]*initialColumnCount=\{tileGridInitialColumnCount\}[\s\S]*items=\{latestRatingTiles\}/,
+      /Оценки[\s\S]*href=\{ratingsHref\}[\s\S]*ResponsiveTileGrid[\s\S]*initialColumnCount=\{tileGridInitialColumnCount\}[\s\S]*items=\{latestRatingTiles\}/,
     );
     assert.match(
       activitySection[2],

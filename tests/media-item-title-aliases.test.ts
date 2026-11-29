@@ -62,7 +62,7 @@ describe("media item title aliases", () => {
 
     assert.match(mediaQueries, /aliases: mediaItemTitleAliasesSql\(\)/);
     assert.match(mediaQueries, /from\(mediaItemTitleAliases\)/);
-    assert.match(mediaQueries, /containsNormalizedSearchSql\(mediaItemTitleAliases\.value, normalizedSearchQuery\)/);
+    assert.match(mediaQueries, /containsNormalizedSearchWordsSql\(mediaItemTitleAliases\.value, searchTerm\)/);
     assert.match(details, /Также известно как: \{displayAliases\.join\(", "\)\}/);
   });
 });

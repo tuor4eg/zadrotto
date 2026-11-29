@@ -1,0 +1,2 @@
+ALTER TABLE "media_item_tags" ADD COLUMN "created_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
+CREATE INDEX "media_item_tags_created_at_idx" ON "media_item_tags" USING btree ("created_at");

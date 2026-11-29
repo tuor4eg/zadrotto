@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { Check, Sparkles, Trash2, X } from "lucide-react";
 import { useActionState, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -166,8 +166,11 @@ export function MediaItemFranchiseSuggestionDialog({
   return (
     <>
       <ArchiveTooltip label={label} portal={triggerTooltipPortal} side={triggerTooltipSide}>
-        <Button type="button" size="icon" className="size-7 rounded-full bg-[var(--archive-bg-end)] hover:bg-[var(--archive-bg-start)]" aria-label={label} onClick={() => setOpen(true)}>
-          <Plus />
+        <Button type="button" size="icon" className="size-6 rounded-full bg-[var(--archive-bg-end)] text-white hover:bg-[var(--archive-bg-start)]" aria-label={label} onClick={() => setOpen(true)}>
+          <span aria-hidden="true" className="grid size-3 place-items-center">
+            <span className="col-start-1 row-start-1 h-0.5 w-3 bg-current" />
+            <span className="col-start-1 row-start-1 h-3 w-0.5 bg-current" />
+          </span>
         </Button>
       </ArchiveTooltip>
       {open ? createPortal(

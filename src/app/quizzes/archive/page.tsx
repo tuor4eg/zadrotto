@@ -41,17 +41,19 @@ export default async function QuizArchivePage({ searchParams }: {
               <span aria-current="page">Архив квизов</span>
             </nav>
           }
-        />
-        <PaginationNav
-          basePath="/quizzes/archive"
-          itemLabel="квизов"
-          page={archive.page}
-          pageSize={archive.pageSize}
-          searchParams={{}}
-          showPageJump
-          totalCount={archive.totalCount}
-          totalPages={archive.totalPages}
-          variant="archive"
+          footer={
+            <PaginationNav
+              basePath="/quizzes/archive"
+              itemLabel="квизов"
+              page={archive.page}
+              pageSize={archive.pageSize}
+              searchParams={{}}
+              showPageJump
+              totalCount={archive.totalCount}
+              totalPages={archive.totalPages}
+              variant="archive"
+            />
+          }
         />
       </div>
     </main>

@@ -41,7 +41,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   const oldest = !position && query.end === "1";
   const endHref = `${startHref}${friendsOnly || mineOnly ? "&" : "?"}end=1`;
   const types = await getEffectiveMediaTypeOptions(header.author?.id);
-  const page = await getFeedPage({ friendsOnly, mineOnly, friendId, authorId: header.author?.id, mediaTypeCodes: types.filter(type => type.isEnabled).map(type => type.code), position, oldest });
+  const page = await getFeedPage({ groupMedia: true, friendsOnly, mineOnly, friendId, authorId: header.author?.id, mediaTypeCodes: types.filter(type => type.isEnabled).map(type => type.code), position, oldest });
 
   const tiles = await getFeedMediaTiles(page.items, header.author?.id);
 
@@ -49,14 +49,16 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
     <div className="mx-auto flex w-full max-w-[1480px] flex-1 flex-col gap-3">
       <PublicSiteHeader {...header.headerProps} />
       <section className="archive-paper archive-panel media-carrier-font-pc-steam px-4 pb-6 pt-4 sm:px-6 sm:pb-6 sm:pt-6 [&_*]:[font-family:inherit]" aria-labelledby="feed-title">
-        <header className="mb-6 pb-4">
-          <div className="flex items-baseline justify-between gap-2 sm:gap-3">
-            <div className="min-w-0 shrink-0 sm:flex-1">
-              <ArchivePageHeading id="feed-title" title="Лента" />
-            </div>
-            {header.author ? <FeedActivityFilter friends={friends} value={mineOnly ? "mine" : friendId !== undefined ? String(friendId) : friendsOnly ? "friends" : "all"} /> : null}
+        <header className="mb-6 grid grid-cols-1 items-baseline gap-x-3 gap-y-2 pb-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
+          <div className="min-w-0">
+            <ArchivePageHeading id="feed-title" title="Лента" />
           </div>
-          <p className="mt-2 text-sm text-stone-600">Хроника событий архива</p>
+          <p className="text-sm text-stone-600 sm:col-start-1">Хроника событий архива</p>
+          {header.author ? (
+            <div className="min-w-0 sm:col-start-2 sm:row-start-1">
+              <FeedActivityFilter friends={friends} value={mineOnly ? "mine" : friendId !== undefined ? String(friendId) : friendsOnly ? "friends" : "all"} />
+            </div>
+          ) : null}
         </header>
         {page.items.length === 0 ? <p className="py-6 text-sm text-stone-600">{position ? "На этой странице больше нет событий. Вернись к началу ленты." : "В ленте пока нет событий."}</p> :
           <FeedDayGroups items={page.items} currentAuthorId={header.author?.id} tiles={tiles} ratingAuthor={header.author ? { name: header.author.name, code: header.author.code } : null} />}

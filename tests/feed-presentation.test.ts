@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FeedEventDescription } from "../src/app/feed/event-description";
 import { FeedDayGroups } from "../src/app/feed/day-groups";
+import { ArchiveFeed } from "../src/app/main/archive-feed";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -11,16 +12,15 @@ import type { FeedItem } from "../src/lib/feed/model";
 
 test("feed descriptions use user-facing scores, authors and neutral editorial fallbacks", () => {
   const base = { actorName: "Антон", score: 80, reviewTitle: "Рецензия" } as FeedItem;
-  assert.equal(describeFeedEvent({ ...base, kind: "rating" }), "Ваш друг Антон поставил оценку");
-  assert.equal(describeFeedEvent({ ...base, kind: "achievement" }), "Ваш друг Антон получил ачивку");
-  assert.equal(describeFeedEvent({ ...base, kind: "wanted" }), "Ваш друг Антон добавил запись в желаемое");
+  assert.equal(describeFeedEvent({ ...base, kind: "rating" }), "Антон поставил оценку");
+  assert.equal(describeFeedEvent({ ...base, kind: "achievement" }), "Антон получил ачивку");
+  assert.equal(describeFeedEvent({ ...base, kind: "wanted" }), "Антон добавил в желаемое");
   assert.equal(describeFeedEvent({ ...base, kind: "tier-list" }), "Антон опубликовал тир-лист");
-  assert.equal(describeFeedEvent({ ...base, kind: "tier-list", actorId: 42 }, 42), "Вы опубликовали тир-лист");
   assert.equal(describeFeedEvent({ ...base, actorName: null, kind: "tier-list" }), "Опубликован тир-лист");
-  assert.equal(describeFeedEvent({ ...base, kind: "media" }), "Антон добавил новую запись");
-  assert.equal(describeFeedEvent({ ...base, actorName: null, kind: "media" }), "В архив добавлена новая запись");
+  assert.equal(describeFeedEvent({ ...base, kind: "media" }), "Антон добавил запись");
+  assert.equal(describeFeedEvent({ ...base, actorName: null, kind: "media" }), "В архив добавлена запись");
   assert.equal(describeFeedEvent({ ...base, actorName: null, kind: "series" }), "В архив добавлена новая серия");
-  assert.equal(describeFeedEvent({ ...base, kind: "review" }), "Антон добавил рецензию «Рецензия»");
+  assert.equal(describeFeedEvent({ ...base, kind: "review" }), "Антон добавил рецензию");
   assert.equal(describeFeedEvent({ ...base, kind: "collection" }), "Редакция добавила новую подборку");
   assert.match(formatFeedEventDate("2026-11-07T23:00:00.000000Z"), /8 ноября/);
 });
@@ -49,7 +49,7 @@ test("actor names link to accessible profiles and remain escaped text otherwise"
   const html = renderToStaticMarkup(createElement(FeedEventDescription, { item }));
   assert.match(html, /href="\/users\/42"/);
   assert.match(html, /Друг &lt;Антон&gt;/);
-  assert.match(html, /Ваш друг/);
+  assert.doesNotMatch(html, /Ваш друг/);
   assert.doesNotMatch(html, /Пользователь/);
   const privateProfile = renderToStaticMarkup(createElement(FeedEventDescription, { item: { ...item, actorId: null } }));
   assert.doesNotMatch(privateProfile, /<a/);
@@ -75,49 +75,42 @@ test("feed groups the current page by Moscow date, preserves event order and dis
 
 test("activity selector resets the cursor and pagination preserves its server filter", () => {
   const page = readFileSync("src/app/feed/page.tsx", "utf8");
-  assert.match(page, /header.author \? <FeedActivityFilter/);
-  assert.match(page, /flex items-baseline justify-between/);
-  assert.match(page, /min-w-0 shrink-0 sm:flex-1/);
-  assert.match(page, /<ArchivePageHeading id="feed-title" title="Лента" \/>[\s\S]*<FeedActivityFilter[\s\S]*<p className="mt-2 text-sm text-stone-600">Хроника событий архива<\/p>/);
+  assert.match(page, /header\.author \? \([\s\S]*<FeedActivityFilter/);
+  assert.match(page, /grid grid-cols-1 items-baseline gap-x-3 gap-y-2 pb-4 sm:grid-cols-\[minmax\(0,1fr\)_12rem\]/);
+  assert.match(page, /<p className="text-sm text-stone-600 sm:col-start-1">Хроника событий архива<\/p>[\s\S]*sm:col-start-2 sm:row-start-1/);
   const filter = readFileSync("src/app/feed/activity-filter.tsx", "utf8");
   assert.match(filter, /<ArchiveSelect/);
-  assert.match(filter, /className="min-w-0 max-sm:flex-1 sm:w-48"/);
+  assert.match(filter, /className="w-full min-w-0 sm:w-48"/);
   assert.match(filter, /indent: true/);
   assert.match(filter, /value: "friends", label: "Друзья"/);
   assert.match(filter, /Вся активность/);
   assert.match(filter, /\/feed\?friend=/);
-  assert.match(page, /getFeedPage\(\{ friendsOnly,/);
+  assert.match(page, /getFeedPage\(\{ groupMedia: true, friendsOnly,/);
   assert.match(page, /\/feed\?friends=1/);
   assert.match(page, /pageHref\("after", page.newer\)/);
   assert.match(page, /pageHref\("before", page.older\)/);
   assert.match(page, /href: page.newer \? startHref : null/);
 });
 
-test("current author is addressed as Вы with plural verbs and a profile link", () => {
+test("an author event shows the nickname with a singular verb and profile link", () => {
   const item = { kind: "media", actorName: "Антон", actorId: 42 } as FeedItem;
-  assert.equal(describeFeedEvent(item, 42), "Вы добавили новую запись");
-  assert.equal(describeFeedEvent({ ...item, kind: "series" }, 42), "Вы добавили новую серию");
-  assert.equal(describeFeedEvent({ ...item, kind: "review" }, 42), "Вы добавили рецензию");
-  assert.equal(describeFeedEvent(item, 43), "Антон добавил новую запись");
-  assert.equal(describeFeedEvent(item), "Антон добавил новую запись");
-  const html = renderToStaticMarkup(createElement(FeedEventDescription, { item, currentAuthorId: 42 }));
+  assert.equal(describeFeedEvent(item), "Антон добавил запись");
+  const html = renderToStaticMarkup(createElement(FeedEventDescription, { item }));
   assert.match(html, /href="\/users\/42"/);
-  assert.match(html, />Вы<\/a> добавили новую запись/);
+  assert.match(html, /Антон<\/span><\/a>[\s\S]*Добавил запись/);
 });
 
-test("public archive events identify friends while keeping self and other authors distinct", () => {
+test("friend activity uses the same singular verbs as other archive events", () => {
   const item = { actorName: "Антон", actorId: 42, actorIsFriend: true } as FeedItem;
-  for (const [kind, action] of [["media", "новую запись"], ["series", "новую серию"], ["review", "рецензию"]] as const) {
-    assert.equal(describeFeedEvent({ ...item, kind }, 7), `Ваш друг Антон добавил ${action}`);
-    assert.equal(describeFeedEvent({ ...item, kind }, 42), `Вы добавили ${action}`);
-    assert.equal(describeFeedEvent({ ...item, kind, actorIsFriend: false }, 7), `Антон добавил ${action}`);
+  for (const [kind, action] of [["media", "запись"], ["series", "новую серию"], ["review", "рецензию"]] as const) {
+    assert.equal(describeFeedEvent({ ...item, kind }), `Антон добавил ${action}`);
   }
 });
 
 test("rating events display the compact score beside their description", () => {
   const item = { kind: "rating", actorName: "Антон", actorId: 42, score: 80 } as FeedItem;
   const html = renderToStaticMarkup(createElement(FeedEventDescription, { item }));
-  assert.match(html, /поставил оценку/);
+  assert.match(html, /Поставил оценку/);
   assert.match(html, /inline-flex align-middle/);
   assert.match(html, /aria-label="Оценка автора: 8"/);
   assert.match(html, /size-6/);
@@ -128,4 +121,28 @@ test("feed displays event metadata even when no interactive tile was loaded", ()
   const html = renderToStaticMarkup(createElement(FeedDayGroups, { items: [item] }));
   assert.match(html, /Фильм · 1999/);
   assert.match(html, /mt-auto pt-2/);
+});
+
+
+test("grouped additions show one action and start on the latest cover", () => {
+  const oldest = {
+    key: "media-1", kind: "media", cursor: { at: "2026-11-07T08:00:00.000000Z", kind: 1, id: 1 },
+    title: "Утренняя запись", href: "/media/early", actorName: "Антон", actorId: 42,
+  } as FeedItem;
+  const latest = { ...oldest, key: "media-2", title: "Вечерняя запись", href: "/media/late" };
+  const group = { ...oldest, groupedMedia: [latest, oldest] };
+  assert.equal(describeFeedEvent(group), "Антон добавил 2 записи");
+  assert.equal(describeFeedEvent({ ...group, kind: "wanted" }), "Антон добавил 2 записи в желаемое");
+  assert.equal(describeFeedEvent({ ...group, groupedMedia: Array(5).fill(latest) }), "Антон добавил 5 записей");
+  const views = [
+    createElement(FeedDayGroups, { items: [group] }),
+    createElement(ArchiveFeed, { items: [group], tiles: [], currentAuthor: null }),
+  ];
+  for (const view of views) {
+    const html = renderToStaticMarkup(view);
+    assert.equal((html.match(/добавил/gi) ?? []).length, 1);
+    assert.ok(html.includes('href="/media/late"'));
+    assert.ok(!html.includes('href="/media/early"'));
+    assert.match(html, /Более ранняя запись/);
+  }
 });

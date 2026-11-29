@@ -3,7 +3,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { resolveCreatorAvatarUrl } from "@/lib/creators/avatar-url";
 import Link from "next/link";
 import { AdminEntityEditLink } from "@/components/archive/admin-entity-edit-link";
-import { X } from "lucide-react";
+import { BookCopy, X } from "lucide-react";
 import { MediaItemCreatorLinks } from "@/components/archive/media-item-creator-links";
 
 export function ArchiveSelectedCreator({ creator, clearHref, adminCanEdit = false, roleHrefs, allRolesHref, selectedRole, worksHref, showWorks = false }: {
@@ -35,7 +35,7 @@ export function ArchiveSelectedCreator({ creator, clearHref, adminCanEdit = fals
         })}
         {worksHref ? <Link href={worksHref} prefetch={false} scroll={false}
           aria-current={showWorks ? "page" : undefined}
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${showWorks ? "bg-stone-800 text-white" : "bg-stone-300/45 text-stone-700 hover:bg-stone-400/40"}`}>По произведениям</Link> : null}
+          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${showWorks ? "bg-stone-800 text-white" : "bg-stone-300/45 text-stone-700 hover:bg-stone-400/40"}`}><BookCopy aria-hidden="true" className="size-3.5 shrink-0" />Адаптации</Link> : null}
       </div> : null}
       </div>
     </div>

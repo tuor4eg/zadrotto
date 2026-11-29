@@ -75,15 +75,20 @@ describe("public franchise links", () => {
     );
   });
 
-  it("always shows the series dossier section and exposes suggestions only to authors", () => {
+  it("hides an empty series block unless the viewer can edit series", () => {
     const preview = readFileSync("src/app/media-catalog-preview.tsx", "utf8");
+    const details = readFileSync("src/app/media-item-details.tsx", "utf8");
+    const identity = readFileSync("src/components/archive/archive-media-item-identity.tsx", "utf8");
     const franchiseLinks = readFileSync(
       "src/components/archive/media-item-franchise-links.tsx",
       "utf8",
     );
 
-    assert.match(preview, />\s*Серии\s*</);
-    assert.match(preview, /item\.franchises\.length > 0[\s\S]*Не указаны/);
+    assert.match(preview, /const showSeriesSection = item\.franchises\.length > 0 \|\| Boolean\(franchiseAction\)/);
+    assert.match(preview, /\{showSeriesSection \? \(/);
+    assert.doesNotMatch(preview, /Не указаны/);
+    assert.equal(details.match(/item\.franchises\.length > 0 \|\| \(showFranchiseSection && franchiseActions\)/g)?.length, 2);
+    assert.match(identity, /item\.franchises\.length > 0 \|\| \(showFranchiseSection && franchiseActions\)/);
     assert.match(preview, /<MediaItemFranchiseLinks[\s\S]*franchises=\{item\.franchises\}/);
     assert.match(franchiseLinks, /franchise\.path\?\.length \? franchise\.path : \[franchise\]/);
     assert.match(

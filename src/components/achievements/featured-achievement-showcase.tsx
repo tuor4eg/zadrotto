@@ -98,7 +98,6 @@ export function FeaturedAchievementShowcase({
                       {item.awardedAt ? (
                         <div className="mt-2 flex shrink-0 items-center justify-center gap-1.5">
                           <BadgeCheck className="size-4 shrink-0 text-teal-300" aria-hidden="true" />
-                          <p className="text-xs font-medium text-stone-50">Получено</p>
                           <p className="font-mono text-[10px] uppercase tracking-wider text-stone-200">
                             {formatAchievementAwardedAt(item.awardedAt)}
                           </p>

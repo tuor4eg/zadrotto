@@ -369,7 +369,7 @@ export async function getAuthorQuizStatistics(authorId: number) {
   const rows = await db.select({ type: quizzes.type, mechanicState: quizParticipants.mechanicState, awardedPoints: quizParticipants.awardedPoints, outcome: quizParticipants.outcome, attemptsRemaining: quizParticipants.attemptsRemaining, attemptLimit: quizzes.attemptLimit, durationSeconds: sql<number>`extract(epoch from (${quizParticipants.completedAt} - ${quizzes.startsAt}))::float` }).from(quizParticipants).innerJoin(quizzes, eq(quizzes.id, quizParticipants.quizId)).where(and(eq(quizParticipants.authorId, authorId), isNotNull(quizParticipants.completedAt), isNotNull(quizParticipants.outcome))).orderBy(asc(quizParticipants.completedAt), asc(quizParticipants.quizId));
   return calculateAuthorQuizStatistics(rows.map((row) => ({ ...row, wrongAnswers: row.mechanicState?.wrongAnswers, outcome: row.outcome as QuizParticipantOutcome })));
 }
-export async function getQuizLeaderboard(limit = 5) {
+export async function getQuizLeaderboard(limit = 5, offset = 0) {
   return db
     .select({
       authorAvatarObjectKey: authors.avatarObjectKey,
@@ -390,8 +390,35 @@ export async function getQuizLeaderboard(limit = 5) {
       asc(authors.name),
       asc(authors.id),
     )
-    .limit(limit);
+    .limit(limit)
+    .offset(offset);
 }
+
+export const QUIZ_LEADERBOARD_PAGE_SIZE = 25;
+
+export async function getQuizLeaderboardPage(requestedPage = 1) {
+  const leaderboardAuthors = db
+    .select({ authorId: authors.id })
+    .from(quizParticipants)
+    .innerJoin(authors, eq(authors.id, quizParticipants.authorId))
+    .innerJoin(quizzes, eq(quizzes.id, quizParticipants.quizId))
+    .where(and(isNotNull(quizParticipants.completedAt), isNotNull(quizParticipants.outcome)))
+    .groupBy(authors.id)
+    .having(sql`sum(coalesce(${quizParticipants.awardedPoints}, 0)) > 0`)
+    .as("leaderboard_authors");
+  const [{ totalCount }] = await db
+    .select({ totalCount: sql<number>`count(*)::int` })
+    .from(leaderboardAuthors);
+  const totalPages = getTotalPages(totalCount, QUIZ_LEADERBOARD_PAGE_SIZE);
+  const page = clampPage(requestedPage, totalPages);
+  const items = await getQuizLeaderboard(
+    QUIZ_LEADERBOARD_PAGE_SIZE,
+    getOffset(page, QUIZ_LEADERBOARD_PAGE_SIZE),
+  );
+
+  return { items, page, pageSize: QUIZ_LEADERBOARD_PAGE_SIZE, totalCount, totalPages };
+}
+
 export const QUIZ_ARCHIVE_PAGE_SIZE = 25;
 
 export async function getRevealedQuizAnswer(quizId: number, authorId: number) {

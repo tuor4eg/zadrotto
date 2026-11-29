@@ -196,6 +196,28 @@ describe("entry sources in a disposable PostgreSQL database", { skip: !enabled }
     });
   });
 
+  it("includes creator works in the unscoped archive and keeps a role limited to direct credits", async () => {
+    const { getCatalogMediaItems, getCatalogMediaTypeCounts, getCatalogReleaseYearBounds } = await import("../src/db/queries/media-items");
+    const filters = {
+      creatorId: 901, creatorIncludedWorksMediaTypeCodes: accessible, enabledMediaTypeCodes: ["book", "film"],
+      authorRatingFilter: "all", searchQuery: "", yearFilter: null, yearMode: "release",
+    } as const;
+    assert.deepEqual(
+      (await getCatalogMediaTypeCounts(filters)).toSorted((a, b) => a.mediaType.localeCompare(b.mediaType)),
+      [{ count: 1, mediaType: "book" }, { count: 2, mediaType: "film" }],
+    );
+    const catalog = await getCatalogMediaItems({
+      ...filters, mediaTypeFilter: "all", page: 1, pageSize: 10, sort: "title", sortDirection: "asc",
+    });
+    assert.deepEqual(catalog.items.map(({ id }) => id).toSorted((a, b) => a - b), [901, 902, 910]);
+    assert.deepEqual(await getCatalogMediaTypeCounts({ ...filters, creatorRole: "artist", creatorIncludedWorksMediaTypeCodes: undefined }), [
+      { mediaType: "book", count: 1 },
+    ]);
+    assert.deepEqual(await getCatalogReleaseYearBounds(
+      ["book", "film"], undefined, 901, undefined, undefined, undefined, accessible,
+    ), { minReleaseYear: 1980 });
+  });
+
   it("checks access plans for direct reverse lookups and creator works", async (t) => {
     const lookups = [
       queries.getWorksBasedOn("entry", 901, accessible).toSQL(),

@@ -1,18 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, Loader2, RefreshCw, Search, Sparkles } from "lucide-react";
+import { AlertTriangle, ChevronDown, ListPlus, Loader2, Pencil, RefreshCw, Search, Sparkles, X } from "lucide-react";
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CoverPicker } from "@/components/ui/cover-picker";
 import { appendGenreSeriesSuggestions } from "@/lib/media/genre-series-suggestions";
 import { FranchiseSuggestionStatus } from "@/components/ui/franchise-suggestion-status";
-import { Input, Label, Select, Textarea } from "@/components/ui/form";
-import {
-  MediaMetadataFacts,
-  type MediaMetadataFactsValue,
-} from "@/components/ui/media-metadata-facts";
+import { ArchiveSelect } from "@/components/ui/archive-select";
+import { Input, Label, Textarea } from "@/components/ui/form";
+import type { MediaMetadataFactsValue } from "@/components/ui/media-metadata-facts";
 import { MediaTitleCandidatePicker } from "@/components/ui/media-title-candidate-picker";
 import {
   MediaTitleAliasAddButton,
@@ -21,7 +19,6 @@ import {
 import { RatingExperienceFields } from "@/components/ui/rating-experience-fields";
 import { RatingScoreButtons } from "@/components/ui/rating-score-buttons";
 import { SearchableFranchiseMultiSelect } from "@/components/ui/searchable-franchise-multi-select";
-import { Tooltip } from "@/components/ui/tooltip";
 import type { getFranchiseOptions } from "@/db/queries/franchises";
 import type { getMediaCarrierOptions } from "@/db/queries/media-carriers";
 import type { getMediaTypeOptions } from "@/db/queries/media-types";
@@ -100,6 +97,7 @@ type MediaItemFormProps = {
   maxTitleAliases: number;
   titleAliasTooltipSide?: "bottom" | "left" | "right" | "top";
   canSuggestFranchises?: boolean;
+  deferDetailsUntilProviderTitle?: boolean;
 };
 
 type MediaTitleMetadataResponse = {
@@ -224,6 +222,7 @@ export function MediaItemForm({
   maxTitleAliases,
   titleAliasTooltipSide = "bottom",
   canSuggestFranchises = false,
+  deferDetailsUntilProviderTitle = false,
 }: MediaItemFormProps) {
   const isEditing = Boolean(values?.id);
   const authorCreationRequestIdRef = useRef<string | null>(null);
@@ -253,6 +252,7 @@ export function MediaItemForm({
   const [title, setTitle] = useState(values?.title ?? "");
   const [originalTitle, setOriginalTitle] = useState(values?.originalTitle ?? "");
   const [aliases, setAliases] = useState(values?.aliases ?? []);
+  const hasEditedAutomaticAliasesRef = useRef(false);
   const [description, setDescription] = useState(values?.description ?? "");
   const [releaseYear, setReleaseYear] = useState(() =>
     values?.releaseYear != null
@@ -279,6 +279,12 @@ export function MediaItemForm({
   const [hasSelectedNewTitleSource, setHasSelectedNewTitleSource] = useState(false);
   const metadataRequestVersionRef = useRef(0);
   const [isTitleProviderSearchOpen, setIsTitleProviderSearchOpen] = useState(!isEditing);
+  const [detailsMode, setDetailsMode] = useState<"provider" | "manual" | null>(null);
+  const [archiveTileReady, setArchiveTileReady] = useState(false);
+  const [manualFormKey, setManualFormKey] = useState(0);
+  const showFormDetails = !deferDetailsUntilProviderTitle || isEditing || detailsMode !== null;
+  const showManualIdentityFields = !deferDetailsUntilProviderTitle || isEditing || detailsMode === "manual";
+  const canAddTitleAlias = showManualIdentityFields || selectedTitleSource !== null;
   const [titleProviderSearchKey, setTitleProviderSearchKey] = useState(0);
   const [isRefreshingMetadata, setIsRefreshingMetadata] = useState(false);
   const [selectedMediaCarrierId, setSelectedMediaCarrierId] = useState(() => {
@@ -308,6 +314,11 @@ export function MediaItemForm({
   const availableMediaCarriers = useMemo(
     () => mediaCarriers.filter((carrier) => carrier.mediaTypes.includes(selectedMediaType)),
     [mediaCarriers, selectedMediaType],
+  );
+  const longestCarrierLabel = useMemo(
+    () => ["Не выбран", ...availableMediaCarriers.map((carrier) => carrier.name)]
+      .reduce((longest, label) => (label.length > longest.length ? label : longest), ""),
+    [availableMediaCarriers],
   );
   const rawActionErrorMessage = getAuthorMediaFormErrorMessage(actionState.error ?? undefined);
   const actionErrorMessage = rawActionErrorMessage && actionState.error?.startsWith("cover-")
@@ -363,6 +374,11 @@ export function MediaItemForm({
     canSearchLocalDuplicates &&
     (duplicateStatus === "loading" ||
       (duplicateStatus !== "error" && duplicateSearchResultKey !== duplicateSearchKey));
+  const showResolvedSections = !deferDetailsUntilProviderTitle || isEditing || (
+    showFormDetails
+    && !isDuplicateSearchLoading
+    && (detailsMode === "manual" || (archiveTileReady && Boolean(selectedMetadata)))
+  );
   const isDuplicateSubmissionBlocked =
     (isDuplicateSearchLoading ||
       hasExactDuplicateMatches ||
@@ -634,11 +650,68 @@ export function MediaItemForm({
     }
   }
 
+  function startManualEntry() {
+    metadataRequestVersionRef.current += 1;
+    setTitle("");
+    setOriginalTitle("");
+    setAliases([]);
+    hasEditedAutomaticAliasesRef.current = false;
+    setDescription("");
+    setReleaseYear("");
+    setInitialRatingScore(null);
+    setCanSearchCoverCandidates(false);
+    setSelectedMetadata(null);
+    setMetadataCandidateToken("");
+    setSelectedTitleSource(null);
+    setHasSelectedNewTitleSource(true);
+    setArchiveTileReady(false);
+    setSelectedFranchiseIds([]);
+    setFranchiseSelectResetKey((key) => key + 1);
+    setDuplicateMatches([]);
+    setDuplicateExactMatchIds([]);
+    setDuplicateCheckToken("");
+    setDuplicateSearchResultKey("");
+    setDuplicateStatus("idle");
+    setDuplicateAcknowledged(false);
+    setSelectedMediaCarrierId(
+      selectedMediaType === "game"
+        ? String(mediaCarriers.find((carrier) => carrier.code === "pc")?.id ?? "")
+        : "",
+    );
+    setManualFormKey((key) => key + 1);
+    setDetailsMode("manual");
+  }
+
+  function updateTitle(nextTitle: string) {
+    metadataRequestVersionRef.current += 1;
+    setTitle(nextTitle);
+    if (nextTitle.trim() === "") {
+      setDetailsMode(null);
+      setArchiveTileReady(false);
+    }
+    setSelectedTitleSource(null);
+    setHasSelectedNewTitleSource(true);
+    setDuplicateAcknowledged(false);
+    setDuplicateStatus("idle");
+    setCanSearchCoverCandidates(isEditing);
+    setSelectedMetadata(null);
+    setMetadataCandidateToken("");
+  }
+
+  function updateAliases(nextAliases: string[]) {
+    if (!showManualIdentityFields) {
+      hasEditedAutomaticAliasesRef.current = true;
+    }
+    setAliases(nextAliases);
+    setDuplicateAcknowledged(false);
+    setDuplicateStatus("idle");
+  }
+
   return (
     <form
       action={formAction}
       aria-busy={isSubmitting}
-      className="grid gap-5"
+      className={deferDetailsUntilProviderTitle ? "flex flex-col pb-4 sm:pb-5" : "grid gap-5"}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -718,9 +791,6 @@ export function MediaItemForm({
                   </button>
                 ))}
               </div>
-              <p className="text-xs text-stone-500">
-                Тип выбирается при создании записи и потом не меняется.
-              </p>
             </>
           )}
         </div>
@@ -745,46 +815,43 @@ export function MediaItemForm({
             ) : null}
           </div>
           <div className="flex items-center gap-2">
-            <Input
-              id="author-media-title"
-              name="title"
-              type="text"
-              required
-              value={title}
-              onChange={(event) => {
-                metadataRequestVersionRef.current += 1;
-                setTitle(event.currentTarget.value);
-                setSelectedTitleSource(null);
-                setHasSelectedNewTitleSource(true);
-                setDuplicateAcknowledged(false);
-                setDuplicateStatus("idle");
-                setCanSearchCoverCandidates(isEditing);
-                setSelectedMetadata(null);
-                setMetadataCandidateToken("");
-              }}
-            />
-            {aliases.length === 0 ? (
+            <span className="relative block min-w-0 flex-1">
+              <Input
+                id="author-media-title"
+                name="title"
+                type="text"
+                required
+                value={title}
+                placeholder={detailsMode === "manual" ? undefined : "найти по названию"}
+                className="pr-10"
+                onChange={(event) => updateTitle(event.currentTarget.value)}
+              />
+              {title.length > 0 ? (
+                <button
+                  type="button"
+                  aria-label="Очистить название"
+                  onClick={() => updateTitle("")}
+                  className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-stone-500 transition-colors hover:bg-stone-200/70 hover:text-stone-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+              ) : null}
+            </span>
+            {canAddTitleAlias && aliases.length === 0 ? (
               <MediaTitleAliasAddButton
                 aliases={aliases}
                 limit={maxTitleAliases}
-                onChange={(nextAliases) => {
-                  setAliases(nextAliases);
-                  setDuplicateAcknowledged(false);
-                  setDuplicateStatus("idle");
-                }}
+                onChange={updateAliases}
                 archiveTooltipSide={titleAliasTooltipSide}
               />
             ) : null}
           </div>
           <MediaTitleAliasFields
             aliases={aliases}
+            canAddAlias={canAddTitleAlias}
             idPrefix="author-media-title-alias"
             limit={maxTitleAliases}
-            onChange={(nextAliases) => {
-              setAliases(nextAliases);
-              setDuplicateAcknowledged(false);
-              setDuplicateStatus("idle");
-            }}
+            onChange={updateAliases}
             archiveTooltipSide={titleAliasTooltipSide}
           />
           {isTitleProviderSearchOpen ? (
@@ -811,6 +878,7 @@ export function MediaItemForm({
                 setDuplicateAcknowledged(false);
                 setDuplicateStatus("idle");
                 setCanSearchCoverCandidates(true);
+                setDetailsMode("provider");
                 const requestVersion = metadataRequestVersionRef.current + 1;
                 metadataRequestVersionRef.current = requestVersion;
                 setSelectedMetadata(null);
@@ -841,15 +909,17 @@ export function MediaItemForm({
                     setOriginalTitle(canonicalFields.originalTitle);
                     setReleaseYear(canonicalFields.releaseYear);
                     setDescription(canonicalFields.description);
-                    setAliases((current) => mergeMediaTitleMetadataAliases(
-                      current,
-                      result.metadata?.fields?.aliases,
-                      maxTitleAliases,
-                      {
-                        title: canonicalFields.title,
-                        originalTitle: canonicalFields.originalTitle || null,
-                      },
-                    ));
+                    if (!hasEditedAutomaticAliasesRef.current) {
+                      setAliases((current) => mergeMediaTitleMetadataAliases(
+                        current,
+                        result.metadata?.fields?.aliases,
+                        maxTitleAliases,
+                        {
+                          title: canonicalFields.title,
+                          originalTitle: canonicalFields.originalTitle || null,
+                        },
+                      ));
+                    }
                     setSelectedMetadata(result.metadata);
                     if (!isEditing && result.metadata.suggestedFranchiseIds?.length) {
                       const suggestedFranchiseIds = result.metadata.suggestedFranchiseIds;
@@ -870,150 +940,110 @@ export function MediaItemForm({
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-3">
-          <Label htmlFor="author-media-original-title">
-            Оригинальное название
-          </Label>
-          <Input
-            id="author-media-original-title"
-            name="originalTitle"
-            type="text"
-            value={originalTitle}
-            onChange={(event) => {
-              metadataRequestVersionRef.current += 1;
-              setOriginalTitle(event.currentTarget.value);
-              setSelectedTitleSource(null);
-              setHasSelectedNewTitleSource(true);
-              setSelectedMetadata(null);
-              setMetadataCandidateToken("");
-              setDuplicateAcknowledged(false);
-              setDuplicateStatus("idle");
-            }}
-          />
-        </div>
-
-        <div
-          className={
-            selectedMediaType === "game"
-              ? "grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_7rem]"
-              : "grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-3 lg:grid-cols-[minmax(0,2fr)_7rem]"
-          }
-        >
+        {showFormDetails ? <>
+        {(showManualIdentityFields || (selectedMediaType === "game" && showResolvedSections)) ? (
+        <div className={`grid items-start gap-4 sm:col-span-2 lg:col-span-3 ${showManualIdentityFields ? (selectedMediaType === "game" ? "grid-cols-[minmax(0,1fr)_7rem_max-content]" : "grid-cols-[minmax(0,1fr)_7rem]") : ""}`}>
+          {showManualIdentityFields ? <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor="author-media-original-title">
+              Оригинальное название
+            </Label>
+            <Input
+              id="author-media-original-title"
+              name="originalTitle"
+              type="text"
+              value={originalTitle}
+              onChange={(event) => {
+                metadataRequestVersionRef.current += 1;
+                setOriginalTitle(event.currentTarget.value);
+                setSelectedTitleSource(null);
+                setHasSelectedNewTitleSource(true);
+                setSelectedMetadata(null);
+                setMetadataCandidateToken("");
+                setDuplicateAcknowledged(false);
+                setDuplicateStatus("idle");
+              }}
+            />
+          </div> : null}
+          {showManualIdentityFields ? <div className="flex flex-col gap-2">
+            <Label htmlFor="author-media-release-year">
+              Год
+            </Label>
+            <Input
+              id="author-media-release-year"
+              name="releaseYear"
+              type="number"
+              min="0"
+              max="9999"
+              className="w-full"
+              value={releaseYear}
+              onChange={(event) => {
+                metadataRequestVersionRef.current += 1;
+                setReleaseYear(event.currentTarget.value);
+                setSelectedTitleSource(null);
+                setHasSelectedNewTitleSource(true);
+                setSelectedMetadata(null);
+                setMetadataCandidateToken("");
+                setDuplicateAcknowledged(false);
+                setDuplicateStatus("idle");
+              }}
+            />
+          </div> : null}
           {selectedMediaType === "game" ? (
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="author-media-carrier">
-                Носитель
+            <div className={showManualIdentityFields ? "flex w-max flex-col gap-2" : "flex w-full min-w-0 flex-col gap-2"}>
+              <Label>
+                Платформа
               </Label>
-              <Select
-                id="author-media-carrier"
-                name="mediaCarrierId"
-                value={selectedMediaCarrierId}
-                onChange={(event) => setSelectedMediaCarrierId(event.currentTarget.value)}
-              >
-                <option value="">Не выбран</option>
-                {availableMediaCarriers.map((carrier) => (
-                  <option key={carrier.id} value={carrier.id}>
-                    {carrier.name}
-                  </option>
-                ))}
-              </Select>
+              <div className={showManualIdentityFields ? "grid w-max" : "grid w-full"}>
+                <span
+                  aria-hidden="true"
+                  className="invisible col-start-1 row-start-1 inline-flex h-10 items-center gap-2 whitespace-nowrap px-3 font-mono text-xs uppercase tracking-[0.12em]"
+                >
+                  {longestCarrierLabel}
+                  <span className="size-3.5 shrink-0" />
+                </span>
+                <input type="hidden" name="mediaCarrierId" value={selectedMediaCarrierId} />
+                <ArchiveSelect
+                  ariaLabel="Платформа"
+                  className="col-start-1 row-start-1 w-full"
+                  triggerClassName="h-10 w-full min-w-0 justify-between"
+                  options={[
+                    { value: "", label: "Не выбран" },
+                    ...availableMediaCarriers.map((carrier) => ({
+                      value: String(carrier.id),
+                      label: carrier.name,
+                    })),
+                  ]}
+                  value={selectedMediaCarrierId}
+                  onChange={setSelectedMediaCarrierId}
+                />
+              </div>
             </div>
           ) : null}
-
-          {canManageFranchises ? <div className="flex min-w-0 flex-col gap-2">
-          <Label htmlFor="author-media-franchise">
-            Серия
-          </Label>
-          <div className="flex items-start gap-2">
-            <SearchableFranchiseMultiSelect
-              key={franchiseSelectResetKey}
-              id="author-media-franchise"
-              name="franchiseIds"
-              options={franchiseOptions}
-              value={selectedFranchiseIds}
-              onChange={setSelectedFranchiseIds}
-            />
-            {canCreateFranchise ? (
-              <InlineFranchiseDialog
-                options={franchiseOptions.filter(
-                  (franchise) => franchise.publicationStatus === "published",
-                )}
-                onCreated={(franchise) => {
-                  setFranchiseOptions((currentFranchises) => {
-                    const nextFranchises = currentFranchises.some(
-                      (currentFranchise) => currentFranchise.id === franchise.id,
-                    )
-                      ? currentFranchises
-                      : [...currentFranchises, franchise];
-
-                    return [...nextFranchises].sort((left, right) =>
-                      left.title.localeCompare(right.title, "ru"),
-                    );
-                  });
-                  setSelectedFranchiseIds((currentIds) =>
-                    currentIds.includes(String(franchise.id))
-                      ? currentIds
-                      : [...currentIds, String(franchise.id)],
-                  );
-                  setFranchiseSelectResetKey((currentKey) => currentKey + 1);
-                }}
-              />
-            ) : null}
-            {canSuggestFranchises && selectedMediaType !== "boardgame" ? (
-              <Tooltip
-                label="Предложить серии"
-                className="[&_[role=tooltip]]:left-auto [&_[role=tooltip]]:right-0 [&_[role=tooltip]]:translate-x-0"
-              >
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="h-10 w-10 shrink-0"
-                  aria-label="Предложить серии"
-                  disabled={!title.trim() || isSuggestingFranchises}
-                  onClick={() => void suggestFranchises()}
-                >
-                  <Sparkles className={isSuggestingFranchises ? "animate-pulse" : undefined} />
-                </Button>
-              </Tooltip>
-            ) : null}
-          </div>
-          <FranchiseSuggestionStatus visible={isSuggestingFranchises} />
-          </div> : null}
-
-          <div className="flex flex-col gap-2">
-          <Label htmlFor="author-media-release-year">
-            Год
-          </Label>
-          <Input
-            id="author-media-release-year"
-            name="releaseYear"
-            type="number"
-            min="0"
-            max="9999"
-            className="w-28 max-w-full"
-            value={releaseYear}
-            onChange={(event) => {
-              metadataRequestVersionRef.current += 1;
-              setReleaseYear(event.currentTarget.value);
-              setSelectedTitleSource(null);
-              setHasSelectedNewTitleSource(true);
-              setSelectedMetadata(null);
-              setMetadataCandidateToken("");
-              setDuplicateAcknowledged(false);
-              setDuplicateStatus("idle");
-            }}
-          />
-          </div>
         </div>
-
-        {!isEditing ? (
-          <div className="min-w-0 sm:col-span-2 lg:col-span-3">
-            <MediaItemTagPicker disabled={isSubmitting} />
-          </div>
         ) : null}
 
-        {canSearchLocalDuplicates ? (
+        {showManualIdentityFields ? (
+        <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-3">
+          <Label htmlFor="author-media-description">
+            Описание
+          </Label>
+          <Textarea
+            id="author-media-description"
+            name="description"
+            rows={5}
+            value={description}
+            onChange={(event) => setDescription(event.currentTarget.value)}
+          />
+        </div>
+        ) : (
+          <>
+            <input type="hidden" name="originalTitle" value={originalTitle} />
+            <input type="hidden" name="releaseYear" value={releaseYear} />
+            <input type="hidden" name="description" value={description} />
+          </>
+        )}
+
+        {canSearchLocalDuplicates && (isDuplicateSearchLoading || duplicateStatus === "error" || visibleDuplicateMatches.length > 0) ? (
           <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-3">
             {isDuplicateSearchLoading ? (
               <div
@@ -1128,18 +1158,20 @@ export function MediaItemForm({
           </div>
         ) : null}
 
-        <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-3">
-          <Label htmlFor="author-media-cover-file">
-            Обложка
-          </Label>
+        <div className={`flex flex-col sm:col-span-2 lg:col-span-3 ${showManualIdentityFields || selectedMediaType === "game" || isDuplicateSearchLoading || duplicateStatus === "error" || visibleDuplicateMatches.length > 0 ? "gap-2" : "-mt-3"}`}>
           <CoverPicker
+            key={manualFormKey}
+            onArchiveTileChange={setArchiveTileReady}
             canSearchCandidates={canSearchCoverCandidatesForCurrentTitle}
             inputId="author-media-cover-file"
+            presentation="archive-tile"
             initialPreviewUrl={resolveCoverUrl(values?.coverUrl ?? null)}
             values={{
               title,
               originalTitle,
+              description,
               mediaType: selectedMediaType,
+              mediaTypeLabel: selectedMediaTypeLabel,
               releaseYear,
               titleSource: selectedTitleSource,
             }}
@@ -1151,20 +1183,6 @@ export function MediaItemForm({
               });
             }}
             thumbnailClassName="h-28 w-20 object-cover"
-          />
-          <p className="text-xs text-stone-500">JPG, PNG или WebP до 5 МБ.</p>
-        </div>
-
-        <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-3">
-          <Label htmlFor="author-media-description">
-            Описание
-          </Label>
-          <Textarea
-            id="author-media-description"
-            name="description"
-            rows={5}
-            value={description}
-            onChange={(event) => setDescription(event.currentTarget.value)}
           />
         </div>
 
@@ -1199,11 +1217,83 @@ export function MediaItemForm({
               ) : null}
             </div>
           ) : null}
-          <MediaMetadataFacts metadata={selectedMetadata} genres={selectedMetadata?.genres ?? []} />
         </div>
-        {!isEditing && canSetEntryRelationship && <NewEntryRelationshipFields />}
+        {showResolvedSections && (canManageFranchises || !isEditing) ? (
+          <details className="group rounded-md border border-stone-300/80 bg-stone-50/50 sm:col-span-2 lg:col-span-3">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm font-medium text-stone-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-950 [&::-webkit-details-marker]:hidden">
+              <ListPlus className="size-4 text-stone-500" aria-hidden="true" />
+              Дополнительные сведения
+              <ChevronDown className="ml-auto size-4 text-stone-500 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="flex flex-col gap-4 border-t border-stone-200 px-3 py-3">
+              {canManageFranchises ? (
+                <div className="flex w-full min-w-0 flex-col gap-2">
+                  <Label htmlFor="author-media-franchise">
+                    Серия
+                  </Label>
+                  <div className="flex w-full items-start gap-2">
+                    <SearchableFranchiseMultiSelect
+                      key={franchiseSelectResetKey}
+                      id="author-media-franchise"
+                      name="franchiseIds"
+                      options={franchiseOptions}
+                      value={selectedFranchiseIds}
+                      onChange={setSelectedFranchiseIds}
+                    />
+                    {canCreateFranchise ? (
+                      <InlineFranchiseDialog
+                        options={franchiseOptions.filter(
+                          (franchise) => franchise.publicationStatus === "published",
+                        )}
+                        onCreated={(franchise) => {
+                          setFranchiseOptions((currentFranchises) => {
+                            const nextFranchises = currentFranchises.some(
+                              (currentFranchise) => currentFranchise.id === franchise.id,
+                            )
+                              ? currentFranchises
+                              : [...currentFranchises, franchise];
 
-        {!isEditing ? (
+                            return [...nextFranchises].sort((left, right) =>
+                              left.title.localeCompare(right.title, "ru"),
+                            );
+                          });
+                          setSelectedFranchiseIds((currentIds) =>
+                            currentIds.includes(String(franchise.id))
+                              ? currentIds
+                              : [...currentIds, String(franchise.id)],
+                          );
+                          setFranchiseSelectResetKey((currentKey) => currentKey + 1);
+                        }}
+                      />
+                    ) : null}
+                    {canSuggestFranchises && selectedMediaType !== "boardgame" ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-10 w-10 shrink-0"
+                        aria-label="Предложить серии"
+                        disabled={!title.trim() || isSuggestingFranchises}
+                        onClick={() => void suggestFranchises()}
+                      >
+                        <Sparkles className={isSuggestingFranchises ? "animate-pulse" : undefined} />
+                      </Button>
+                    ) : null}
+                  </div>
+                  <FranchiseSuggestionStatus visible={isSuggestingFranchises} />
+                </div>
+              ) : null}
+              {!isEditing ? (
+                <div className="w-full min-w-0">
+                  <MediaItemTagPicker key={manualFormKey} disabled={isSubmitting} />
+                </div>
+              ) : null}
+              {!isEditing && canSetEntryRelationship ? <NewEntryRelationshipFields key={manualFormKey} /> : null}
+            </div>
+          </details>
+        ) : null}
+
+        {showResolvedSections && !isEditing ? (
           <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-3">
             <div className="rounded-md border border-stone-300/80 bg-stone-50/50 p-3">
               <div className="flex flex-col gap-5">
@@ -1228,9 +1318,10 @@ export function MediaItemForm({
             </div>
           </div>
         ) : null}
+        </> : null}
       </fieldset>
 
-      {isSubmitting ? (
+      {showResolvedSections && isSubmitting ? (
         <div
           className="flex items-center gap-3 rounded-md border border-amber-300/80 bg-amber-50/80 px-3 py-2.5 text-sm text-stone-700 shadow-sm"
           role="status"
@@ -1245,7 +1336,22 @@ export function MediaItemForm({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-2">
+      {!showFormDetails ? (
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 pt-8">
+          <span className="inline-flex items-center justify-self-end gap-2 text-sm text-stone-500">
+            <Search className="size-4" aria-hidden="true" />
+            Не нашли нужное?
+          </span>
+          <Button type="button" variant="outline" onClick={startManualEntry}>
+            <Pencil aria-hidden="true" />
+            Добавить вручную
+          </Button>
+          <span />
+        </div>
+      ) : null}
+
+      {showResolvedSections ? <div className={`flex flex-wrap gap-2 ${deferDetailsUntilProviderTitle ? "pt-4" : ""}`}>
+        {deferDetailsUntilProviderTitle ? null : (
         <Button
           type="submit"
           name="intent"
@@ -1258,6 +1364,7 @@ export function MediaItemForm({
           ) : null}
           {isSubmitting && submissionIntent === "draft" ? submissionStatusLabel : submitLabel}
         </Button>
+        )}
         {createAndSubmitLabel ? (
           <Button
             type="submit"
@@ -1291,7 +1398,7 @@ export function MediaItemForm({
             Отмена
           </Link>
         )}
-      </div>
+      </div> : null}
     </form>
   );
 }

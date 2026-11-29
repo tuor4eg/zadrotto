@@ -1,3 +1,6 @@
+import { getFriendsWantingMediaItem } from "@/db/queries/author-media-statuses";
+import { FriendRatings } from "@/components/archive/friend-ratings";
+import { getFriendRatingsForMediaItem } from "@/db/queries/ratings";
 import { EntrySources } from "@/components/archive/entry-source-links";
 import { getEntrySources, getWorksBasedOn } from "@/db/queries/entry-sources";
 import { canManageFranchises } from "@/lib/franchises/access";
@@ -98,7 +101,11 @@ export default async function MediaItemPage({ params, searchParams }: MediaItemP
   }
 
   const mayManageFranchises = canManageFranchises(currentAuthor);
-  const visibleTags = await getVisibleMediaItemTags(item.id, currentAuthor?.id);
+  const [visibleTags, friendRatings, friendsWanting] = await Promise.all([
+    getVisibleMediaItemTags(item.id, currentAuthor?.id),
+    currentAuthor ? getFriendRatingsForMediaItem(item.id, currentAuthor.id) : Promise.resolve([]),
+    currentAuthor ? getFriendsWantingMediaItem(item.id, currentAuthor.id) : Promise.resolve([]),
+  ]);
   const { displayTitle } = resolveMediaItemDisplayTitles(item);
   const mediaCarrierFrame = getMediaCarrierFrame(item);
   const publicDescription = resolvePublicMediaDescription(item);
@@ -180,6 +187,7 @@ export default async function MediaItemPage({ params, searchParams }: MediaItemP
               />
             </div>
           ) : null}
+          friendRatingsSlot={<><FriendRatings friends={friendRatings} /><FriendRatings friends={friendsWanting} variant="wanted" /></>}
           tagsSlot={<MediaItemTags tags={visibleTags} mediaItemCode={item.code} canAssign={Boolean(currentAuthor)} />}
           item={{ ...item, description: publicDescription, gameCompanies, filmCompanies, filmDirectors, seriesCreators, animeCreators, comicArtistWork }}
           variant="archive"

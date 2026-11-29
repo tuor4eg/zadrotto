@@ -1,0 +1,12 @@
+@media (min-width: 80rem) {
+  .catalogGrid {
+    /* Keep the outside outline visible at the edges of the scrolling grid. */
+    padding: 5px 3px 3px;
+  }
+
+  .catalogGrid > button[aria-pressed="true"],
+  .catalogGrid > div > button[aria-pressed="true"] {
+    outline: 2px solid #7f2532;
+    outline-offset: 1px;
+  }
+}

@@ -3,26 +3,17 @@ import type { ReactNode } from "react"
 import { Layers3 } from "lucide-react"
 
 import { RateableMediaItemTile, TileRatingScope } from "@/components/archive/tile-rating-scope"
-import { ResponsiveTileGrid } from "@/components/archive/responsive-tile-grid"
 import type { getRandomPublishedFranchisePreview } from "@/db/queries/franchises"
-import {
-  ARCHIVE_LIST_TARGET_TILE_WIDTH,
-  ARCHIVE_LIST_TILE_GAP,
-} from "@/lib/archive/tile-grid-capacity"
+import { HOME_CARD_SIZE, homeCardVisibility } from "./home-card-layout"
 
 type RandomFranchisePreview = Awaited<ReturnType<typeof getRandomPublishedFranchisePreview>>
 
-const MOBILE_STRIP_CLASS_NAME =
-  "flex overflow-x-auto pb-1 md:hidden [scrollbar-width:thin] [scrollbar-color:rgba(168,162,158,.45)_transparent]"
-
-function RandomFranchiseMobileStrip({
-  children,
-}: {
-  children: ReactNode
-}) {
+function RandomFranchiseStrip({ children }: { children: ReactNode }) {
   return (
-    <div className={MOBILE_STRIP_CLASS_NAME} style={{ gap: ARCHIVE_LIST_TILE_GAP }}>
-      {children}
+    <div className="@container">
+      <div className={`archive-scrollbar flex gap-4 overflow-x-auto pb-1 md:overflow-visible ${HOME_CARD_SIZE}`}>
+        {children}
+      </div>
     </div>
   )
 }
@@ -36,20 +27,11 @@ export function RandomFranchiseSectionFallback() {
           <h2 className="media-carrier-font-pc-steam text-2xl leading-none text-stone-950">Случайная серия</h2>
         </div>
       </div>
-      <RandomFranchiseMobileStrip>
-        {Array.from({ length: 5 }, (_, index) => (
-          <div
-            key={index}
-            className="aspect-[2/3] shrink-0 rounded-md bg-stone-200/40"
-            style={{ width: ARCHIVE_LIST_TARGET_TILE_WIDTH }}
-          />
+      <RandomFranchiseStrip>
+        {homeCardVisibility.map((visibility, index) => (
+          <div key={index} className={`aspect-[2/3] w-(--feed-card-width) shrink-0 rounded-md bg-stone-200/40 ${visibility}`} />
         ))}
-      </RandomFranchiseMobileStrip>
-      <div className="hidden grid-cols-3 content-start gap-2.5 md:grid md:grid-cols-4 xl:grid-cols-6">
-        {Array.from({ length: 6 }, (_, index) => (
-          <div key={index} className="aspect-[2/3] rounded-md bg-stone-200/40" />
-        ))}
-      </div>
+      </RandomFranchiseStrip>
     </section>
   )
 }
@@ -102,12 +84,11 @@ export async function RandomFranchiseSection({
           </Link>
         </h2>
       </div>
-      <RandomFranchiseMobileStrip>
-        {tiles.map((descriptor) => (
+      <RandomFranchiseStrip>
+        {tiles.slice(0, homeCardVisibility.length).map((descriptor, index) => (
           <div
             key={descriptor.key}
-            className="shrink-0"
-            style={{ width: ARCHIVE_LIST_TARGET_TILE_WIDTH }}
+            className={`w-(--feed-card-width) shrink-0 ${homeCardVisibility[index]}`}
           >
             <RateableMediaItemTile
               currentAuthorScore={descriptor.currentAuthorScore}
@@ -116,10 +97,7 @@ export async function RandomFranchiseSection({
             />
           </div>
         ))}
-      </RandomFranchiseMobileStrip>
-      <div className="hidden md:block">
-        <ResponsiveTileGrid items={tiles} variant="archive" rateable />
-      </div>
+      </RandomFranchiseStrip>
     </section>
     </TileRatingScope>
   )

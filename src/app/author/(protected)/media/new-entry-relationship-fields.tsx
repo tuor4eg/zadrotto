@@ -48,17 +48,20 @@ export function NewEntryRelationshipFields() {
 
   return (
     <div className="grid gap-4 sm:col-span-2 lg:col-span-3">
-      <div><ToggleSwitch checked={enabled} label="Установить связь" onCheckedChange={setEnabled} /></div>
+      <div><ToggleSwitch checked={enabled} label="Добавить связь" onCheckedChange={setEnabled} /></div>
       {enabled && (
         <>
           <fieldset>
-            <legend className="sr-only">Направление связи</legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {([["source", "Основано на"], ["adaptation", "Основа для"]] as const).map(([value, label]) => (
-                <label key={value} className="inline-flex items-center gap-2 text-sm">
+            <legend className="text-sm font-medium text-stone-700">Это произведение:</legend>
+            <div className="mt-2 grid gap-2">
+              {([
+                ["source", "основано на другом произведении"],
+                ["adaptation", "является первоисточником для другого произведения"],
+              ] as const).map(([value, label]) => (
+                <label key={value} className="flex items-start gap-2 text-sm">
                   <input
                     type="radio"
-                    className="size-4 accent-stone-900"
+                    className="mt-0.5 size-4 accent-stone-900"
                     name="entryRelationshipDirection"
                     value={value}
                     checked={direction === value}
@@ -72,8 +75,8 @@ export function NewEntryRelationshipFields() {
           <div className="relative">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-stone-400" />
             <SearchInput
-              aria-label="Найти связанную запись"
-              placeholder="Найти запись по названию"
+              aria-label={direction === "source" ? "Найти первоисточник" : "Найти адаптацию"}
+              placeholder={direction === "source" ? "найти первоисточник" : "найти адаптацию"}
               className="pl-9"
               maxLength={200}
               value={selected?.title ?? text}

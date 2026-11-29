@@ -24,9 +24,9 @@ export function MediaItemTagList({ tags, canAssign, isPending, onRemove }: {
     const privateClassName = tag.isPublic ? "" : "border border-dashed border-stone-400/60";
     const removable = canAssign && tag.isMine && !tag.isEditorial;
     if (!removable) return <Link key={tag.id} href={href} className={`${tagChipClassName} ${privateClassName}`}>{tag.title}</Link>;
-    return <span key={tag.id} className={`inline-flex h-7 min-w-0 items-stretch rounded-full bg-[var(--archive-bg-end)] text-xs font-medium lowercase leading-5 text-stone-100 ${privateClassName}`}>
+    return <span key={tag.id} className={`inline-flex min-h-7 max-w-full min-w-0 items-stretch rounded-full bg-[var(--archive-bg-end)] text-xs font-medium lowercase leading-5 text-stone-100 ${privateClassName}`}>
       <Link className="flex min-w-0 items-center break-words rounded-l-full px-2.5 transition-colors hover:bg-[var(--archive-bg-start)] hover:text-white" href={href}>{tag.title}</Link>
-      <button type="button" className="aspect-square h-full w-auto shrink-0 rounded-full text-stone-300 transition-colors hover:bg-white/15 hover:text-white focus-visible:bg-white/15 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50" disabled={isPending} aria-label={`Удалить своё назначение: ${tag.title}`} onClick={() => onRemove(tag.id)}><X aria-hidden="true" className="mx-auto size-3" /></button>
+      <button type="button" className="size-7 shrink-0 self-center cursor-pointer rounded-full text-stone-100 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50" disabled={isPending} aria-label={`Удалить своё назначение: ${tag.title}`} onClick={() => onRemove(tag.id)}><X aria-hidden="true" className="mx-auto size-3" /></button>
     </span>;
   })}</>;
 }
@@ -56,19 +56,23 @@ export function MediaItemTags({ tags, mediaItemCode, canAssign }: {
 
   const assignedIds = new Set(tags.map(tag => tag.id));
   const addTagButton = canAssign ? (
-    <ArchiveTooltip label="Добавить тег" side={tags.length === 0 ? "right" : "bottom"}>
-      <Button type="button" size="icon" className="size-7 rounded-full bg-[var(--archive-bg-end)] hover:bg-[var(--archive-bg-start)]" disabled={isPending} aria-label="Добавить тег" aria-expanded={isAdding} onClick={isAdding ? closeTagSearch : () => setIsAdding(true)}><Plus aria-hidden="true" /></Button>
+    <ArchiveTooltip label="Добавить тег" side="bottom">
+      <Button type="button" size="icon" className="size-6 rounded-full bg-[var(--archive-bg-end)] text-white hover:bg-[var(--archive-bg-start)]" disabled={isPending} aria-label="Добавить тег" aria-expanded={isAdding} onClick={isAdding ? closeTagSearch : () => setIsAdding(true)}>
+        <span aria-hidden="true" className="grid size-3 place-items-center">
+          <span className="col-start-1 row-start-1 h-0.5 w-3 bg-current" />
+          <span className="col-start-1 row-start-1 h-3 w-0.5 bg-current" />
+        </span>
+      </Button>
     </ArchiveTooltip>
   ) : null;
-  return <section className="mt-5 grid w-full gap-1 text-sm leading-6 text-stone-800 lg:max-w-[584px]" aria-label="Теги">
+  return <section className="grid min-w-0 gap-1 text-sm leading-6 text-stone-800 wrap-anywhere" aria-label="Теги">
     <div className="flex items-center gap-2">
       <h3 className={`text-xs font-semibold uppercase leading-6 text-stone-600 ${MEDIA_IDENTITY_FONT_CLASS_NAME}`}>Теги</h3>
-      {tags.length === 0 ? addTagButton : null}
+      {addTagButton}
     </div>
     {tags.length > 0 ? (
       <div className="flex flex-wrap items-center gap-1.5">
         <MediaItemTagList tags={tags} canAssign={canAssign} isPending={isPending} onRemove={tagId => change({ tagId, remove: true })} />
-        {addTagButton}
       </div>
     ) : null}
     {canAssign && isAdding ? <div className="grid w-full gap-2 py-3">

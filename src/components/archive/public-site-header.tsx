@@ -109,9 +109,9 @@ function NavMenu({ label, items, mobile = false, onNavigate }: { label: string; 
 function MediaSuggestionButton({ className }: { className: string }) {
   const router = useRouter();
   const pathname = usePathname();
-  return <ArchiveTooltip label="Добавить запись" side="bottom" portal className={`shrink-0 ${className}`}><button
+  return <ArchiveTooltip label="Добавить произведение" side="bottom" portal className={`shrink-0 ${className}`}><button
     type="button"
-    aria-label="Добавить запись"
+    aria-label="Добавить произведение"
     onClick={() => {
       if (pathname === "/archive") window.dispatchEvent(new CustomEvent(ARCHIVE_AUTHOR_MEDIA_SUGGEST_EVENT));
       else router.push("/archive?add=1");

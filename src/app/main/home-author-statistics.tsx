@@ -143,22 +143,25 @@ function RatingsByReleaseYearBars({
   return (
     <div
       aria-label={`Количество оценённых записей по годам выпуска. ${description}`}
-      className="flex min-w-0 items-start"
+      className="flex min-w-0 items-start md:block"
       role="img"
     >
-      <div aria-hidden="true" className="relative h-44 w-8 shrink-0 border-r border-stone-500/15">
-        {yTicks.map((tick) => (
-          <span
-            key={tick}
-            className="absolute right-1 translate-y-1/2 font-mono text-[8px] font-medium leading-none tabular-nums text-stone-700/85"
-            style={{ bottom: `${(tick / scaleMaximum) * 100}%` }}
-          >
-            {tick}
-          </span>
-        ))}
+      <div aria-hidden="true" className="relative h-44 w-max shrink-0 pr-1 md:hidden">
+        <span className="invisible font-mono text-[8px] font-medium tabular-nums">{scaleMaximum}</span>
+        <div className="absolute inset-x-0 bottom-0 top-6 border-r border-stone-500/15">
+          {yTicks.map((tick) => (
+            <span
+              key={tick}
+              className={`absolute left-0 font-mono text-[8px] font-medium leading-none tabular-nums text-stone-700/85 ${tick === 0 ? "-translate-y-1/2" : "translate-y-1/2"}`}
+              style={{ bottom: `${(tick / scaleMaximum) * 100}%` }}
+            >
+              {tick}
+            </span>
+          ))}
+        </div>
       </div>
       <div className="relative min-w-0 flex-1">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-44">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-6 h-[calc(11rem-1.5rem)] md:hidden">
           {yTicks.map((tick) => (
             <span
               key={tick}
@@ -169,18 +172,25 @@ function RatingsByReleaseYearBars({
         </div>
         <DraggableTimeline>
           <div
-            className="grid h-44 min-w-0 w-[var(--year-mobile-width)] grid-cols-[repeat(var(--year-column-count),minmax(0,1fr))] items-end gap-px px-3 [direction:ltr] sm:gap-1 lg:w-[var(--year-desktop-width)] lg:gap-px"
+            className="grid h-44 min-w-0 w-[var(--year-mobile-width)] grid-cols-[repeat(var(--year-column-count),minmax(0,1fr))] items-end gap-px pr-3 pt-6 [direction:ltr] sm:gap-1 lg:w-[var(--year-desktop-width)] lg:gap-px"
             style={gridStyle}
           >
             {timelineItems.map(({ count, year }) => {
               const heightPercent = count > 0 ? Math.max(3, (count / scaleMaximum) * 100) : 0;
 
               return (
-                <div key={year} className="flex h-full min-w-0 flex-col justify-end text-center" title={count > 0 ? `${year}: ${count}` : undefined}>
+                <div key={year} className={`flex h-full min-w-0 flex-col justify-end text-center ${count > 0 ? "group/year-bar hover:z-10" : ""}`}>
                   <span
-                    className={`mx-auto block w-full max-w-8 rounded-t-sm ${count > 0 ? "bg-red-950/70" : "bg-transparent"}`}
+                    className={`relative mx-auto block w-full max-w-8 rounded-t-sm transition-colors duration-150 group-hover/year-bar:bg-red-800 ${count > 0 ? "bg-red-950/70" : "bg-transparent"}`}
                     style={{ height: `${heightPercent}%` }}
-                  />
+                  >
+                    {count > 0 ? (
+                      <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 flex -translate-x-1/2 items-baseline gap-1 whitespace-nowrap rounded-sm border border-stone-500/80 bg-[rgb(var(--archive-paper-end))] px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none text-stone-950 opacity-0 shadow-[0_6px_14px_rgba(28,25,23,0.18)] transition-opacity duration-150 group-hover/year-bar:opacity-100">
+                        <span className="font-medium text-stone-500">{year}</span>
+                        <span className="tabular-nums">{count}</span>
+                      </span>
+                    ) : null}
+                  </span>
                   <span className="absolute sr-only">{year}: {count}</span>
                 </div>
               );
@@ -188,11 +198,11 @@ function RatingsByReleaseYearBars({
           </div>
           <div
             aria-hidden="true"
-            className="mt-1 grid min-w-0 w-[var(--year-mobile-width)] grid-cols-[repeat(var(--year-column-count),minmax(0,1fr))] gap-px px-3 text-center [direction:ltr] sm:gap-1 lg:w-[var(--year-desktop-width)] lg:gap-px"
+            className="mt-1 grid min-w-0 w-[var(--year-mobile-width)] grid-cols-[repeat(var(--year-column-count),minmax(0,1fr))] gap-px pr-3 text-center [direction:ltr] sm:gap-1 lg:w-[var(--year-desktop-width)] lg:gap-px"
             style={gridStyle}
           >
             {timelineItems.map(({ year }, index) => (
-              <span key={year} className="font-mono text-[9px] font-semibold leading-none tabular-nums text-stone-600">
+              <span key={year} className="overflow-hidden font-mono text-[9px] font-semibold leading-none tabular-nums text-stone-600">
                 {getReleaseYearAxisLabel(
                   year,
                   index,
@@ -279,10 +289,10 @@ export function HomeAuthorStatistics({
     <section className="archive-paper archive-panel overflow-hidden p-4 sm:p-5" aria-label="Статистика пользователя">
       <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-3 lg:gap-3">
         <div className="min-w-0 lg:col-span-2">
-          <div className="mb-3 flex min-h-9 items-center justify-between gap-3">
+          <div className="mb-3 flex min-h-9 items-baseline justify-between gap-3">
             <h3 className="flex min-w-0 items-center gap-2 media-carrier-font-pc-steam text-2xl leading-none text-stone-900">
-              <CalendarRange className="size-5 shrink-0 text-red-950/65" aria-hidden="true" />
-              {title}
+              <CalendarRange className="size-5 shrink-0 self-center text-red-950/65" aria-hidden="true" />
+              <span>{title}</span>
             </h3>
             <div className="hidden shrink-0 md:block">
               <ArchiveSelect
@@ -290,7 +300,7 @@ export function HomeAuthorStatistics({
                 className="w-44"
                 onChange={setSelectedMediaType}
                 options={mediaTypeOptions}
-                triggerClassName="w-full min-w-0"
+                triggerClassName="h-auto items-baseline self-baseline py-0 leading-none w-full min-w-0"
                 value={selectedMediaType}
               />
             </div>
@@ -298,9 +308,9 @@ export function HomeAuthorStatistics({
           <RatingsByReleaseYearBars items={releaseYearItems} />
         </div>
         <div className="min-w-0 border-t border-stone-400/25 pt-5 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-          <h3 className="mb-3 flex min-h-9 items-center gap-2 media-carrier-font-pc-steam text-2xl leading-none text-stone-900">
-            <ChartNoAxesColumn className="size-5 text-red-950/65" aria-hidden="true" />
-            Распределение оценок
+          <h3 className="mb-3 flex min-h-9 items-baseline gap-2 media-carrier-font-pc-steam text-2xl leading-none text-stone-900">
+            <ChartNoAxesColumn className="size-5 self-center text-red-950/65" aria-hidden="true" />
+            <span>Распределение оценок</span>
           </h3>
           <ScoreDistributionBars items={scoreItems} />
         </div>

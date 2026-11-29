@@ -3,7 +3,7 @@
 import { parseAdminTagStatus } from "@/lib/tags/model";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { deleteAdminTag, getAdminTagById, renameAdminTag } from "@/db/queries/tags";
+import { deleteAdminTag, deleteAdminUserTagAssignment, getAdminTagById, renameAdminTag } from "@/db/queries/tags";
 import { requireAdminUser } from "@/lib/auth/admin-auth";
 import { logActivity } from "@/lib/activity-logs/server";
 import { changeMediaTagAction } from "../media/[id]/edit/media-tag-actions";
@@ -83,6 +83,59 @@ export async function toggleTagForEntryAction(tagId: number, page: number, form:
   const result = await changeMediaTagAction(mediaItemId, input);
   if (!result.error && !(await getAdminTagById(tagId))) redirect("/admin/tags");
   redirect(tagEditHref(tagId, page, result.error ? "error" : "updated"));
+}
+
+function journalHref(page: number, error?: string) {
+  const params = new URLSearchParams({ tab: "journal", page: String(page) });
+  if (error) params.set("error", error);
+  return `/admin/tags?${params}`;
+}
+
+export async function pinJournalTagAction(form: FormData) {
+  const mediaItemId = Number(form.get("mediaItemId"));
+  const tagId = Number(form.get("tagId"));
+  const page = parsePage(String(form.get("page") ?? "1"));
+  if (!validId(mediaItemId) || !validId(tagId)) {
+    await requireAdminUser();
+    redirect(journalHref(page, "pin"));
+  }
+  const input = new FormData();
+  input.set("operation", "pin");
+  input.set("tagId", String(tagId));
+  const result = await changeMediaTagAction(mediaItemId, input);
+  redirect(journalHref(page, result.error ? "pin" : undefined));
+}
+
+export async function deleteJournalTagAction(form: FormData) {
+  const admin = await requireAdminUser();
+  const mediaItemId = Number(form.get("mediaItemId"));
+  const tagId = Number(form.get("tagId"));
+  const authorId = Number(form.get("authorId"));
+  const page = parsePage(String(form.get("page") ?? "1"));
+  if (!validId(mediaItemId) || !validId(tagId) || !validId(authorId)) redirect(journalHref(page, "delete"));
+  try {
+    const result = await deleteAdminUserTagAssignment({ mediaItemId, tagId, authorId });
+    if (result.changed) {
+      await logActivity({
+        action: "media.tags.updated",
+        actorType: "admin",
+        adminUserId: admin.id,
+        entityType: "media-item",
+        entityId: mediaItemId,
+        entityLabel: result.item.title,
+        metadata: { operation: "delete-user", tagId, authorId },
+      });
+      revalidatePath("/admin/tags");
+      revalidatePath(`/admin/media/${mediaItemId}/edit`);
+      revalidatePath(`/media/${result.item.code}`);
+      revalidatePath("/archive");
+      revalidatePath("/tags");
+    }
+  } catch (error) {
+    console.error("Ошибка удаления пользовательского тега", error);
+    redirect(journalHref(page, "delete"));
+  }
+  redirect(journalHref(page));
 }
 
 export async function attachTagToEntryAction(tagId: number, form: FormData) {

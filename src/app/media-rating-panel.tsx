@@ -395,8 +395,6 @@ export function ComicCardRatingContent({
   const ratingTone = getRatingTone(score);
   const accentClassName =
     tone === "author" ? "bg-[#d43a28]" : "bg-[#2b90ad]";
-  const accentHalftoneClassName =
-    "[background-image:radial-gradient(circle_at_1px_1px,rgba(0,0,0,0.24)_1px,transparent_1.6px)] [background-size:5px_5px]";
   const titleClassName =
     tone === "author" ? "bg-[#d43a28]" : "bg-[#e7c333]";
   const footerClassName =
@@ -414,11 +412,7 @@ export function ComicCardRatingContent({
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-45 [background-image:radial-gradient(circle_at_1px_1px,rgba(0,0,0,0.16)_1px,transparent_1.5px)] [background-size:6px_6px]"
-      />
-      <span
-        aria-hidden="true"
-        className={`absolute bottom-0 left-0 top-0 border-r-2 border-black ${accentClassName} ${accentHalftoneClassName} ${compact ? "w-10" : "w-[4.35rem]"}`}
+        className={`absolute bottom-0 left-0 top-0 border-r-2 border-black ${accentClassName} ${compact ? "w-10" : "w-[4.35rem]"}`}
       />
       <span className={`relative z-10 flex h-full min-w-0 flex-col ${compact ? "pl-10" : "pl-[4.35rem]"}`}>
         <span
@@ -913,10 +907,6 @@ export function FilmStripRatingContent({
         compact ? "min-h-[5.25rem] p-1" : "min-h-[8rem] max-w-[14.5rem] p-2"
       }`}
     >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-45 [background-image:radial-gradient(circle_at_18%_22%,rgba(255,255,255,0.14)_0_1px,transparent_1px),radial-gradient(circle_at_72%_64%,rgba(255,255,255,0.1)_0_1px,transparent_1px)] [background-size:7px_7px,11px_11px]"
-      />
       <span className={`relative z-10 flex h-full min-w-0 flex-col ${compact ? "gap-1" : "gap-1.5"}`}>
         <FilmStripPerforations compact={compact} />
         <span

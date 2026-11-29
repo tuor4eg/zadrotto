@@ -97,8 +97,13 @@ test("live feed visibility, updates, exact cursors, pagination and scale", { ski
       assert.equal(awarded[0].title, "Второй уровень");
       assert.equal(awarded[0].partLabel, "Ур. 2");
       assert.equal(awarded[1].imageUrl, "/achievement-images/achievements/10001/12345678-1234-4123-8123-123456789012.webp");
+      const avatar = "avatars/10003/feed-test.webp";
+      await client!`update authors set avatar_object_key=${avatar} where id=10003`;
+      assert.equal((await getFeedPage(input)).items.find(item => item.key === "media-10001")?.actorAvatarObjectKey, avatar);
       await client!`update authors set is_discoverable=false where id=10003`;
-      assert.equal((await getFeedPage(input)).items.find(item => item.key === "media-10001")?.actorId, null);
+      const hiddenActor = (await getFeedPage(input)).items.find(item => item.key === "media-10001");
+      assert.equal(hiddenActor?.actorId, null);
+      assert.equal(hiddenActor?.actorAvatarObjectKey, null);
       await client!`update authors set is_discoverable=true where id=10003`;
       assert.equal(page.items.find(item => item.key === "media-10002")?.actorIsFriend, true);
       assert.equal(page.items.find(item => item.key === "media-10001")?.actorIsFriend, false);
@@ -113,6 +118,73 @@ test("live feed visibility, updates, exact cursors, pagination and scale", { ski
         assert.ok(other.items.every(item => !["rating", "wanted", "achievement"].includes(item.kind) || item.actorId === authorId));
       }
     });
+    await t.test("friend ratings include accepted friends and hide blocked authors", async () => {
+      const { getFriendRatingsForMediaItem } = await import("../src/db/queries/ratings");
+      const { getFriendsWantingMediaItem } = await import("../src/db/queries/author-media-statuses");
+      const wanted = [
+        ...await getFriendsWantingMediaItem(10001,10001),
+        ...await getFriendsWantingMediaItem(10002,10001),
+      ];
+      assert.ok(wanted.some(friend => friend.id === 10002));
+      assert.ok(wanted.every(friend => friend.id === 10002));
+      assert.equal((await getFriendsWantingMediaItem(10001,10003)).length, 0);
+      const friends = await getFriendRatingsForMediaItem(10001,10001);
+      assert.ok(friends.some(friend => friend.id === 10002));
+      assert.ok(friends.every(friend => friend.id === 10002));
+      assert.equal((await getFriendRatingsForMediaItem(10001,10003)).length, 0);
+      await client!`update authors set blocked_at=now() where id=10002`;
+      try {
+        assert.equal((await getFriendRatingsForMediaItem(10001,10001)).length, 0);
+        assert.equal((await getFriendsWantingMediaItem(10002,10001)).length, 0);
+      } finally {
+        await client!`update authors set blocked_at=null where id=10002`;
+      }
+    });
+
+    await t.test("daily additions keep the first cursor and include only visible records", async () => {
+      await client!`insert into media_items(id,code,title,media_type,created_by_author_id,created_at,publication_status) values
+        (10901,'group-first','Первая','game',10002,'2026-04-01T21:00:00Z','published'),
+        (10902,'group-last','Последняя','game',10002,'2026-04-02T20:59:59Z','published'),
+        (10903,'group-next-day','Другой день','game',10002,'2026-04-02T21:00:00Z','published'),
+        (10904,'group-other-type','Фильм','film',10002,'2026-04-01T21:01:00Z','published'),
+        (10905,'group-private','Закрытая','game',10002,'2026-04-02T20:59:58Z','private'),
+        (10906,'group-other-author','Другой автор','game',10003,'2026-04-02T12:00:00Z','published')`;
+      try {
+        const options = { ...input, groupMedia: true, pageSize: 1 };
+        const first = await getFeedPage(options);
+        assert.equal(first.items[0].key, "media-10903");
+        const second = await getFeedPage({ ...options, position: { direction: "older", cursor: parseFeedCursor(first.older!)! } });
+        assert.equal(second.items[0].key, "media-10906");
+        const third = await getFeedPage({ ...options, position: { direction: "older", cursor: parseFeedCursor(second.older!)! } });
+        assert.equal(third.items[0].cursor.id, 10901);
+        assert.deepEqual(third.items[0].groupedMedia?.map(item => item.cursor.id), [10902, 10901]);
+        assert.deepEqual((await getFeedMediaTiles(third.items)).map(tile => tile.mediaItemId).sort(), [10901, 10902]);
+        const newer = await getFeedPage({ ...options, position: { direction: "newer", cursor: parseFeedCursor(third.newer!)! } });
+        assert.equal(newer.items[0].cursor.id, 10906);
+      } finally {
+        await client!`delete from media_items where id between 10901 and 10906`;
+      }
+    });
+
+    await t.test("wanted groups have their own cursor and include the latest visible status", async () => {
+      await client!`insert into author_media_statuses(id,author_id,media_item_id,status,updated_at) values
+        (10901,10001,10002,'wanted','2026-04-01T21:00:00Z'),
+        (10902,10001,10001,'wanted','2026-04-02T20:59:59Z')`;
+      try {
+        const options = { ...input, mineOnly: true, groupMedia: true, pageSize: 1 };
+        const page = await getFeedPage(options);
+        assert.equal(page.items[0].key, "wanted-10901");
+        assert.deepEqual(page.items[0].groupedMedia?.map(item => item.key), ["wanted-10902", "wanted-10901"]);
+        const older = await getFeedPage({ ...options, position: { direction: "older", cursor: parseFeedCursor(page.older!)! } });
+        assert.ok(!older.items.some(item => item.key === "wanted-10902"));
+        const compiled = new PgDialect().sqlToQuery(buildFeedQuery(options));
+        const [row] = await client!.unsafe("explain(analyze,buffers,format json) " + compiled.sql, compiled.params as never[]);
+        assert.ok(row["QUERY PLAN"]);
+      } finally {
+        await client!`delete from author_media_statuses where id in (10901,10902)`;
+      }
+    });
+
     await t.test("own activity includes wanted, ratings and awards without friends and remains private", async () => {
       await client!`insert into author_media_statuses(id,author_id,media_item_id,status,updated_at) values(10005,10001,10001,'wanted','2026-02-04')`;
       const mine = await getFeedPage({ ...input, mineOnly: true });
@@ -202,6 +274,23 @@ test("live feed visibility, updates, exact cursors, pagination and scale", { ski
       t.diagnostic(JSON.stringify(nodes.filter(node => node["Relation Name"] === "media_items").map(node => ({ index: node["Index Name"], condition: node["Index Cond"], rows: node["Actual Rows"], loops: node["Actual Loops"] }))));
       assert.ok(nodes.some(node => ["media_items_feed_author_created_idx", "media_items_created_by_author_id_idx"].includes(String(node["Index Name"])) && String(node["Index Cond"]).includes("created_by_author_id")));
       t.diagnostic(JSON.stringify({ label: "friends-only", milliseconds: row["QUERY PLAN"][0]["Execution Time"] }));
+    });
+
+    await t.test("daily groups use the published author and timestamp index", async () => {
+      for (const friendsOnly of [false, true]) {
+        const compiled = new PgDialect().sqlToQuery(buildFeedQuery({ ...input, groupMedia: true, friendsOnly }));
+        const [row] = await client!.unsafe("explain(analyze,buffers,format json) " + compiled.sql, compiled.params as never[]);
+        const plan = row["QUERY PLAN"][0];
+        const scans: Record<string, unknown>[] = [];
+        const walk = (node: Record<string, unknown>) => {
+          if (node["Index Name"] === "media_items_feed_author_created_idx") scans.push(node);
+          for (const child of (node.Plans ?? []) as Record<string, unknown>[]) walk(child);
+        };
+        walk(plan.Plan);
+        assert.ok(scans.some(node => node.Alias === "earlier" && String(node["Index Cond"]).includes("created_at")));
+        assert.ok(scans.some(node => node.Alias !== "earlier" && String(node["Index Cond"]).includes("anchor.created_at")));
+        t.diagnostic(JSON.stringify({ label: "grouped-feed", friendsOnly, milliseconds: plan["Execution Time"], scans: scans.map(node => ({ alias: node.Alias, loops: node["Actual Loops"] })) }));
+      }
     });
 
     await t.test("award feed orders an indexed bounded prefix even when many grants share a timestamp", async () => {

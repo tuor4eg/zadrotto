@@ -103,7 +103,7 @@ export function ArchiveAuthorMediaSuggestion({
     [currentArchivePath],
   );
   const createAndSubmitLabel = canPublishMediaWithoutReview
-    ? "Опубликовать"
+    ? "Добавить в архив"
     : "Отправить на модерацию";
 
   const openModal = useCallback((requestedMediaType: MediaTypeFilter | null = selectedMediaType) => {
@@ -170,10 +170,10 @@ export function ArchiveAuthorMediaSuggestion({
             <div
               aria-labelledby="archive-author-media-suggestion-title"
               aria-modal="true"
-              className="fixed inset-0 z-[80] flex min-h-0 justify-center overflow-hidden bg-stone-950/45 px-3 py-5 sm:items-center sm:px-5"
+              className="fixed inset-0 z-[80] flex min-h-0 items-start justify-center overflow-hidden bg-stone-950/45 px-3 py-5 sm:px-5"
               role="dialog"
             >
-              <div className="archive-paper archive-panel my-auto flex h-full max-h-[calc(100dvh-2.5rem)] w-full max-w-3xl flex-col shadow-2xl">
+              <div className="archive-paper archive-panel flex max-h-[calc(100dvh-2.5rem)] w-full max-w-3xl flex-col shadow-2xl">
                 <div className="shrink-0 p-4 pb-3 sm:p-5 sm:pb-3">
                   <div className="flex items-start justify-between gap-4">
                     <div>
@@ -181,7 +181,7 @@ export function ArchiveAuthorMediaSuggestion({
                         id="archive-author-media-suggestion-title"
                         className="media-carrier-font-pc-steam text-2xl leading-none text-stone-950"
                       >
-                        Предложить запись
+                        Добавить произведение
                       </div>
                     </div>
                     <button
@@ -195,7 +195,7 @@ export function ArchiveAuthorMediaSuggestion({
                   </div>
                 </div>
 
-                <div className="archive-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-5 sm:pb-5">
+                <div className="archive-scrollbar min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5">
                   <MediaItemForm
                     key={`${modalState.mediaType}:${modalState.title}`}
                     action={action}
@@ -212,6 +212,7 @@ export function ArchiveAuthorMediaSuggestion({
                     mediaTypes={mediaTypes}
                     maxTitleAliases={maxTitleAliases}
                     titleAliasTooltipSide="left"
+                    deferDetailsUntilProviderTitle
                     onCancel={() => setModalState(null)}
                     publishedSuccessRedirectTo={publishedSuccessRedirectTo}
                     submitLabel="Сохранить черновик"
