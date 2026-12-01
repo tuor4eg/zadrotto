@@ -1,3 +1,4 @@
+import { prepareMusicBrainzSnapshotReferences } from "./musicbrainz-service";
 import { prepareMangaUpdatesSnapshotReferences } from "./mangaupdates-service";
 import "server-only";
 import { prepareComicVineSnapshotReferences } from "./comic-vine-service";
@@ -10,6 +11,7 @@ import { isBookSnapshotProvider, prepareBookSnapshotReferences } from "./book-se
 /** Old signed selections are accepted only after obtaining full server-side evidence. */
 export async function validateBookFormMutation(mutation:MediaMetadataFormMutation,mediaType:string):Promise<MediaMetadataFormMutation> {
   if (mutation.type!=="upsert") return mutation;
+  const music = mediaType === "music" && mutation.sourceProvider === "musicbrainz";
   const manga = mediaType === "manga" && mutation.sourceProvider === "mangaupdates";
   const film = mediaType === "film" && mutation.sourceProvider === "tmdb";
   const series = mediaType === "series" && mutation.sourceProvider === "tmdb";
@@ -18,10 +20,20 @@ export async function validateBookFormMutation(mutation:MediaMetadataFormMutatio
   const anime = mediaType === "anime" && mutation.sourceProvider === "anilist";
   // A source-only selection contains no imported metadata. Preserve the existing
   // ability to save it when the details request was unavailable.
-  if ((tmdb || comic || anime || manga) && !mutation.snapshotReferences && mutation.fetchedAt === null && Object.keys(mutation.facts).length === 0) return mutation;
-  if (!manga && !tmdb && !comic && !anime && (mediaType!=="book" || !isBookSnapshotProvider(mutation.sourceProvider))) return mutation;
+  if ((music || tmdb || comic || anime || manga) && !mutation.snapshotReferences && mutation.fetchedAt === null && Object.keys(mutation.facts).length === 0) return mutation;
+  if (!music && !manga && !tmdb && !comic && !anime && (mediaType!=="book" || !isBookSnapshotProvider(mutation.sourceProvider))) return mutation;
   try {
     let refs=mutation.snapshotReferences;
+    if (music) {
+      if (!refs) {
+        const { createMetadataProviderJobContext } = await import("@/lib/media/metadata-provider-fetch");
+        const result = await (await createMetadataProviderJobContext(0)).fetchTitleMetadata({ provider: "musicbrainz", externalId: mutation.sourceExternalId, mediaType: "music" });
+        if (result.error || !result.metadata?.snapshotReferences) return { type: "reject" };
+        refs = result.metadata.snapshotReferences;
+      }
+      const bundle = await prepareMusicBrainzSnapshotReferences(mutation.sourceExternalId, refs);
+      return { ...mutation, facts: { ...bundle.projection.facts, ...bundle.projection.genreFacts }, snapshotReferences: refs, providerSnapshot: { ...mutation.providerSnapshot, facts: bundle.projection.facts } };
+    }
     if (manga) {
       if (!refs) {
         const { createMetadataProviderJobContext } = await import("@/lib/media/metadata-provider-fetch");

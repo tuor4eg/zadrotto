@@ -1,3 +1,7 @@
+import { buildJobRunValues } from "@/lib/jobs/scheduling";
+import { musicBrainzCreatorReferences } from "@/lib/creators/musicbrainz-members";
+import { syncMusicBrainzCreators } from "./musicbrainz-creators";
+import { prepareMusicBrainzSnapshotReferences } from "@/lib/providers/musicbrainz-service";
 import { enqueueCreatorFieldsFillForBinding } from "./creator-fields-fill-jobs";
 import { syncMangaUpdatesCreators } from "./mangaupdates-creators";
 import { prepareMangaUpdatesSnapshotReferences } from "@/lib/providers/mangaupdates-service";
@@ -14,6 +18,7 @@ import { syncAniListCreators } from "./anilist-creators";
 import { syncTmdbSeriesCreators } from "./tmdb-series-creators";
 import { getImportedCreatorNameLocalization } from "./creator-name-import";
 import { enqueueCreatorImageFill } from "./creator-image-jobs";
+import { getMusicBrainzCreatorProfile } from "./musicbrainz-creator-profile";
 import { prepareAutomaticCreatorDecision } from "./creator-auto-approval-decision";
 import { CreatorRequestError } from "@/lib/creators/creator-request-error";
 export { CreatorRequestError } from "@/lib/creators/creator-request-error";
@@ -300,7 +305,7 @@ export async function repairLegacyAnimeCompanyLogoIgnore(input: { requestId: num
 }
 async function enqueue(tx: CreatorTransaction, requestId: number, adminId?: number, orphanCreatorId?: number) {
     const now = new Date();
-    const [run] = await tx.insert(jobRuns).values({ type: CREATOR_REQUEST_JOB_TYPE, payload: { requestId, ...(orphanCreatorId ? { orphanCreatorId } : {}) }, source: adminId ? "manual" : "event", createdByAdminId: adminId, scheduledFor: now, availableAt: now, maxAttempts: 3, timeoutSeconds: 900, retryBaseSeconds: 60, retryMaxSeconds: 3600 }).returning({ id: jobRuns.id });
+    const [run] = await tx.insert(jobRuns).values(buildJobRunValues({ type: CREATOR_REQUEST_JOB_TYPE, payload: { requestId, ...(orphanCreatorId ? { orphanCreatorId } : {}) }, source: adminId ? "manual" : "event", createdByAdminId: adminId, scheduledFor: now, availableAt: now, maxAttempts: 3, timeoutSeconds: 900, retryBaseSeconds: 60, retryMaxSeconds: 3600 })).returning({ id: jobRuns.id });
     await tx.update(creatorRequests).set({ jobRunId: run.id, applyStatus: "applying", jobError: null, updatedAt: now }).where(eq(creatorRequests.id, requestId));
     return { requestId, jobRunId: run.id };
 }
@@ -356,7 +361,7 @@ export async function resolveCreatorRequest(input: {
         const decisionInput = input.autoApprove && !input.animeCompanyLogoEvidence
             ? { ...input, ...await prepareAutomaticCreatorDecision(tx, request) }
             : input;
-        if (((request.provider === "tmdb" && isTmdbPersonId(request.externalCreatorId)) || (request.provider === "anilist" && isAniListPersonId(request.externalCreatorId)) || ((request.provider === "comic-vine" || request.provider === "mangaupdates") && /^person:[1-9]\d*$/.test(request.externalCreatorId ?? "")) || (request.provider === "roblox" && /^user:[1-9]\d*$/.test(request.externalCreatorId ?? "")))) {
+        if ((request.provider === "musicbrainz" && request.externalCreatorId !== null) || ((request.provider === "tmdb" && isTmdbPersonId(request.externalCreatorId)) || (request.provider === "anilist" && isAniListPersonId(request.externalCreatorId)) || ((request.provider === "comic-vine" || request.provider === "mangaupdates") && /^person:[1-9]\d*$/.test(request.externalCreatorId ?? "")) || (request.provider === "roblox" && /^user:[1-9]\d*$/.test(request.externalCreatorId ?? "")))) {
             const resolvedInput = { ...decisionInput };
             const externalId = request.externalCreatorId!;
             const [binding] = await tx.select().from(providerCreatorBindings).where(and(eq(providerCreatorBindings.provider, request.provider), eq(providerCreatorBindings.externalCreatorId, externalId), eq(providerCreatorBindings.active, true)));
@@ -367,14 +372,33 @@ export async function resolveCreatorRequest(input: {
             } else {
                 let creatorId = resolvedInput.creatorId;
                 if (resolvedInput.decision === "create") {
+                    if (request.provider === "musicbrainz" && resolvedInput.typeCode === "organization") throw new CreatorRequestError("invalid-type", "Выберите персону или коллектив.");
                     if (binding) throw new CreatorRequestError("identity-conflict", "ID провайдера уже связан с Creator.");
                     if (!resolvedInput.name?.trim()) throw new CreatorRequestError("invalid-name", "Укажите имя создателя.");
-                    creatorId = (await createPerson(tx, resolvedInput.name)).id;
+                    const musicProfile = request.provider === "musicbrainz" && resolvedInput.autoApprove
+                        ? await getMusicBrainzCreatorProfile(tx, request.id, externalId) : null;
+                    if (request.provider === "musicbrainz" && (resolvedInput.typeCode === "collective" || musicProfile)) {
+                        const [type] = await tx.select().from(creatorTypes).where(eq(creatorTypes.code, musicProfile?.typeCode ?? "collective"));
+                        if (!type) throw new CreatorRequestError("invalid-type", "Тип создателя не найден.");
+                        const [next] = await tx.execute<{ id: number }>(sql`select nextval(pg_get_serial_sequence('creators','id'))::int id`);
+                        const [created] = await tx.insert(creators).values({
+                            id: next.id, name: resolvedInput.name.trim(),
+                            ...getImportedCreatorNameLocalization({ name: resolvedInput.name }),
+                            ...(musicProfile ? {
+                                name: musicProfile.name, originalName: musicProfile.originalName,
+                                nameRu: musicProfile.nameRu, nameRuSource: musicProfile.nameRuSource,
+                                nameRuProcessed: musicProfile.nameRu !== null,
+                                birthDate: musicProfile.birthDate, deathDate: musicProfile.deathDate,
+                            } : {}),
+                            slug: `creator-${next.id}`, typeId: type.id,
+                        }).returning();
+                        creatorId = created.id;
+                    } else creatorId = (await createPerson(tx, resolvedInput.name)).id;
                 }
                 const [creator] = creatorId ? await tx.select({ id: creators.id, type: creatorTypes.code }).from(creators).innerJoin(creatorTypes, eq(creatorTypes.id, creators.typeId)).where(eq(creators.id, creatorId)).for("update", { of: creators }) : [];
-                if (!creator || creator.type !== "person") throw new CreatorRequestError(decisionInput.autoApprove ? "auto-skip" : "invalid-type", "Выберите создателя типа person.");
+                if (!creator || (creator.type !== "person" && !(request.provider === "musicbrainz" && creator.type === "collective"))) throw new CreatorRequestError(decisionInput.autoApprove ? "auto-skip" : "invalid-type", request.provider === "musicbrainz" ? "Выберите персону или коллектив." : "Выберите создателя типа person.");
                 if (binding && binding.creatorId !== creator.id) throw new CreatorRequestError("identity-conflict", "ID провайдера уже принадлежит другому Creator.");
-                const personPrefix = request.provider === "roblox" ? "user:%" : "person:%";
+                const personPrefix = request.provider === "musicbrainz" ? "%" : request.provider === "roblox" ? "user:%" : "person:%";
                 const [conflict] = await tx.select({ id: providerCreatorBindings.id }).from(providerCreatorBindings).where(and(eq(providerCreatorBindings.provider, request.provider), eq(providerCreatorBindings.creatorId, creator.id), eq(providerCreatorBindings.active, true), sql`${providerCreatorBindings.externalCreatorId} like ${personPrefix}`, sql`${providerCreatorBindings.externalCreatorId} <> ${externalId}`)).limit(1);
                 if (conflict) throw new CreatorRequestError(decisionInput.autoApprove ? "auto-skip" : "tmdb-person-conflict", "У Creator уже есть другой person ID провайдера.");
                 await tx.delete(providerCreatorExclusions).where(and(eq(providerCreatorExclusions.provider, request.provider), eq(providerCreatorExclusions.externalCreatorId, externalId)));
@@ -489,7 +513,7 @@ async function reopen(input: {
         const [request] = await tx.select().from(creatorRequests).where(externalCreatorId ? gameCompanyRequestKey(value.provider, externalCreatorId) : key(value.provider, value.mediaType, value.normalizedExternalCreatorName)).for("update");
         await assertIdle(tx, request);
         if (externalCreatorId) {
-            if (isOrganizationProvider(value.provider)) await removeGameCompanyBinding(tx, value.provider, externalCreatorId);
+            if (value.provider === "musicbrainz" || isOrganizationProvider(value.provider)) await removeGameCompanyBinding(tx, value.provider, externalCreatorId);
             else if (value.provider === "fantlab") await removeFantlabBookBinding(tx, externalCreatorId);
             else await removeBggBinding(tx, externalCreatorId);
         }
@@ -550,7 +574,7 @@ export async function applyCreatorRequest(requestId: number, input: {
             const company = isGameCompanyProvider(request.provider) && request.externalCreatorId !== null;
             const items = company
                 ? (await getGameCompanyRosterBatch(request.provider, request.externalCreatorId!, afterId)).map(row => ({ id: row.mediaItemId }))
-                : request.decision === null && request.provider !== "tmdb" && request.provider !== "anilist" && request.provider !== "roblox"
+                : request.decision === null && request.provider !== "tmdb" && request.provider !== "anilist" && request.provider !== "roblox" && request.provider !== "musicbrainz"
                 ? await db.select({ id: mediaItems.id }).from(mediaItems).innerJoin(mediaItemMetadata, eq(mediaItemMetadata.mediaItemId, mediaItems.id)).where(and(eq(mediaItems.mediaType, request.mediaType), eq(mediaItemMetadata.sourceProvider, request.provider), gt(mediaItems.id, afterId))).orderBy(asc(mediaItems.id)).limit(100)
                 : await db.selectDistinct({ id: creatorRequestMediaItems.mediaItemId }).from(creatorRequestMediaItems).where(and(eq(creatorRequestMediaItems.requestId, requestId), gt(creatorRequestMediaItems.mediaItemId, afterId))).orderBy(asc(creatorRequestMediaItems.mediaItemId)).limit(100);
             if (!items.length)
@@ -591,6 +615,16 @@ export async function applyCreatorRequest(requestId: number, input: {
                     if (!entry || !metadata)
                         return;
                     if (metadata.sourceProvider!==sourceBefore?.provider || metadata.sourceExternalId!==sourceBefore?.externalId) return;
+                    if (entry.mediaType === "music" && metadata.sourceProvider === "musicbrainz" && metadata.sourceExternalId) {
+                        const [linked] = await tx.select({ id: providerSnapshots.id, payloadHash: providerSnapshots.payloadHash }).from(providerSnapshotLinks)
+                          .innerJoin(providerSnapshots, eq(providerSnapshots.id, providerSnapshotLinks.snapshotId))
+                          .where(and(eq(providerSnapshotLinks.entityType, "media-item"), eq(providerSnapshotLinks.entityId, String(item.id)), eq(providerSnapshotLinks.purpose, "primary"), eq(providerSnapshots.providerCode, "musicbrainz"), eq(providerSnapshots.externalId, metadata.sourceExternalId)));
+                        if (!linked) throw new Error("PROVIDER_SNAPSHOT_MISSING");
+                        await lockProviderSnapshotReferences(tx, [linked]);
+                        const prepared = await prepareMusicBrainzSnapshotReferences(metadata.sourceExternalId, [linked], tx);
+                        await syncMusicBrainzCreators(tx, item.id, musicBrainzCreatorReferences(prepared.raw), { enqueueApproval: false });
+                        return;
+                    }
                     if (entry.mediaType === "roblox" && metadata.sourceProvider === "roblox" && metadata.sourceExternalId) {
                         const [linked] = await tx.select({ id: providerSnapshots.id, payloadHash: providerSnapshots.payloadHash }).from(providerSnapshotLinks)
                           .innerJoin(providerSnapshots, eq(providerSnapshots.id, providerSnapshotLinks.snapshotId))
@@ -696,9 +730,9 @@ export async function deleteUnlinkedCreator(tx: CreatorTransaction, creatorId: n
 export async function reopenCreatorBinding(input: { bindingId: number; adminId: number }) {
     return db.transaction(async tx => {
         const [binding] = await tx.select().from(providerCreatorBindings).where(eq(providerCreatorBindings.id, input.bindingId));
-        if (!binding || !binding.active || (binding.provider !== "bgg" && binding.provider !== "fantlab" && !isOrganizationProvider(binding.provider))) throw new CreatorRequestError("not-found", "Привязка не найдена.");
+        if (!binding || !binding.active || (binding.provider !== "musicbrainz" && binding.provider !== "bgg" && binding.provider !== "fantlab" && !isOrganizationProvider(binding.provider))) throw new CreatorRequestError("not-found", "Привязка не найдена.");
         const name = binding.externalCreatorName ?? binding.externalCreatorId;
-        await tx.insert(creatorRequests).values({ provider: binding.provider, externalCreatorId: binding.externalCreatorId, mediaType: binding.provider === "roblox" ? "roblox" : binding.provider === "comic-vine" ? "comic" : binding.provider === "mangaupdates" ? "manga" : binding.provider === "anilist" ? "anime" : binding.provider === "bgg" ? "boardgame" : binding.provider === "fantlab" ? "book" : binding.provider === "tmdb" ? (binding.externalCreatorId.startsWith("network:") ? "series" : "film") : "game", externalCreatorName: name, normalizedExternalCreatorName: normalizeSearchText(name) }).onConflictDoNothing();
+        await tx.insert(creatorRequests).values({ provider: binding.provider, externalCreatorId: binding.externalCreatorId, mediaType: binding.provider === "musicbrainz" ? "music" : binding.provider === "roblox" ? "roblox" : binding.provider === "comic-vine" ? "comic" : binding.provider === "mangaupdates" ? "manga" : binding.provider === "anilist" ? "anime" : binding.provider === "bgg" ? "boardgame" : binding.provider === "fantlab" ? "book" : binding.provider === "tmdb" ? (binding.externalCreatorId.startsWith("network:") ? "series" : "film") : "game", externalCreatorName: name, normalizedExternalCreatorName: normalizeSearchText(name) }).onConflictDoNothing();
         const [request] = await tx.select().from(creatorRequests).where(gameCompanyRequestKey(binding.provider, binding.externalCreatorId)).for("update");
         await assertIdle(tx, request);
         // Recheck the binding after request lock; a concurrent administrator may have remapped it.
@@ -709,7 +743,7 @@ export async function reopenCreatorBinding(input: { bindingId: number; adminId: 
             await tx.update(creatorLogoCandidates).set({ decision: null, resolvedAt: null, resolvedByAdminId: null, updatedAt: new Date() })
                 .where(and(eq(creatorLogoCandidates.requestId, request.id), eq(creatorLogoCandidates.creatorId, binding.creatorId), eq(creatorLogoCandidates.decision, "map")));
         }
-        if (isOrganizationProvider(binding.provider)) await removeGameCompanyBinding(tx, binding.provider, binding.externalCreatorId);
+        if (binding.provider === "musicbrainz" || isOrganizationProvider(binding.provider)) await removeGameCompanyBinding(tx, binding.provider, binding.externalCreatorId);
         else if (binding.provider === "fantlab") await removeFantlabBookBinding(tx, binding.externalCreatorId);
         else { await removeBggBinding(tx, binding.externalCreatorId); await deleteUnlinkedCreator(tx, binding.creatorId); }
         await tx.update(creatorRequests).set({ decision: null, resolvedAt: null, resolvedByAdminId: null, manuallyReopened: true, updatedAt: new Date() }).where(eq(creatorRequests.id, request.id));

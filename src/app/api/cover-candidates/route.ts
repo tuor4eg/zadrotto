@@ -133,14 +133,16 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     candidates: result.candidates.map((candidate) => {
-      const proxyEnabled = candidate.provider === "bgg" || imageSettings.some(
+      const trimLogo = mediaType === "music" && candidate.imageType === "logo";
+      const previewImageUrl = trimLogo ? candidate.imageUrl : candidate.thumbnailUrl ?? candidate.imageUrl;
+      const proxyEnabled = trimLogo || candidate.provider === "bgg" || imageSettings.some(
         (setting) => setting.providerCode === candidate.provider && setting.proxyImagesEnabled,
       );
       return {
         ...candidate,
         imageUrl: proxyEnabled
-          ? getProviderImageRelayUrl(candidate.provider, candidate.imageUrl)
-          : candidate.imageUrl,
+          ? getProviderImageRelayUrl(candidate.provider, previewImageUrl, trimLogo)
+          : previewImageUrl,
         token: createCoverCandidateToken(candidate),
       };
     }),

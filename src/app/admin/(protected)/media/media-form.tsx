@@ -63,6 +63,7 @@ type MediaFormValues = {
   mediaCarrierId?: number | null;
   releaseYear?: number | null;
   coverUrl?: string | null;
+  coverImageType?: import("@/lib/covers/types").CoverImageType;
   coverSourceProvider?: string | null;
   coverSourceExternalId?: string | null;
   coverSourcePageUrl?: string | null;
@@ -512,6 +513,7 @@ export function AdminMediaForm({
               onChange={(event) => {
                 metadataRequestVersionRef.current += 1;
                 setTitle(event.currentTarget.value);
+                if (!isEditing && event.currentTarget.value.trim() === "") setAliases([]);
                 setSelectedTitleSource(null);
                 setHasSelectedNewTitleSource(true);
                 setCanSearchCoverCandidates(isEditing);
@@ -768,6 +770,7 @@ export function AdminMediaForm({
           <CoverPicker
             canSearchCandidates={canSearchCoverCandidates}
             inputId="admin-media-cover-file"
+            initialImageType={values?.coverImageType}
             initialPreviewUrl={values?.coverUrl ?? null}
             values={{
               title,

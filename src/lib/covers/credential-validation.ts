@@ -1,3 +1,4 @@
+import { parseMusicBrainzDsn } from "@/lib/providers/musicbrainz-dsn";
 import { fetchGameProvider } from "@/lib/covers/game-provider-budget";
 import {
   parseCoverProviderCredentials,
@@ -200,6 +201,14 @@ export async function validateCoverProviderCredentials(input: {
   }
 
   switch (input.providerCode) {
+    case "fanart-tv": {
+      const { validateFanartCredentials } = await import("@/lib/covers/providers/fanart-tv");
+      return validateFanartCredentials(parsed.value.apiKey);
+    }
+    case "musicbrainz":
+      return parseMusicBrainzDsn(parsed.value.dsn)
+        ? { ok: true }
+        : { ok: false, error: "invalid-credentials" };
     case "bgg":
       try {
         const metadata = await bggProvider.getTitleMetadata!({ provider: "bgg", externalId: "822", mediaType: "boardgame" }, {

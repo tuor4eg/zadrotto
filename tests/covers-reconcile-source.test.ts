@@ -82,3 +82,44 @@ test('IGDB current-cover recovery preserves HTTP failures instead of silently re
  const candidates=await provider.getCoverCandidatesByTitleSource!({title:'X',originalTitle:null,mediaType:'game',releaseYear:null,titleSource:{provider:'igdb',externalId:'42'}},options);assert.deepEqual(candidates,[]);
  }finally{globalThis.fetch=originalFetch;}
 });
+
+test('exact asset recovery preserves attribution while replacement uses the new candidate attribution', async () => {
+  const attribution = {
+    author: 'Photographer', licenseName: 'CC BY-SA 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Photo.jpg',
+    originalUrl: 'https://upload.wikimedia.org/photo.jpg', changes: 'Обрезка',
+  };
+  const source = { ...item, coverAttribution: attribution };
+  const exact = await setup().resolve(source, policy);
+  assert.equal(exact.kind, 'candidate');
+  if (exact.kind === 'candidate') assert.deepEqual(exact.candidate.attribution, attribution);
+  const replacement = await setup().resolve(source, { ...policy, forceReplacement: true, allowReplacement: true });
+  assert.equal(replacement.kind, 'candidate');
+  if (replacement.kind === 'candidate') assert.equal(replacement.candidate.attribution, undefined);
+});
+
+test("Fanart recovery restores the selected asset with its attribution", async () => {
+  const originalUrl = "https://assets.fanart.tv/fanart/music/artist/hdmusiclogo/logo.png";
+  const attribution = {
+    author: "", licenseName: "", licenseUrl: "", changes: "",
+    sourceUrl: "https://fanart.tv/artist/83d91898-7763-47d7-b03b-b92132375c47/",
+    originalUrl, copyright: "Unknown",
+  };
+  const resolve = createCoverRecoveryResolver(async () => ({
+    providers: [{ code: "fanart-tv", mediaTypes: ["music"], async getCoverCandidatesByTitleSource() { throw new Error("Exact recovery must not lookup artwork"); } }],
+    settings: [{ providerCode: "fanart-tv", mediaType: "music", enabled: true, coverSearchEnabled: true }],
+    options: { candidateLimit: 1, tmdbResultScanLimit: 1 },
+  }));
+  const result = await resolve({
+    ...item, mediaType: "music", coverSourceProvider: "fanart-tv",
+    coverSourceExternalId: "music:83d91898-7763-47d7-b03b-b92132375c47:hdmusiclogo:123",
+    coverAttribution: attribution,
+  }, policy);
+  assert.equal(result.kind, "candidate");
+  if (result.kind === "candidate") {
+    assert.equal(result.exactImage, true);
+    assert.equal(result.candidate.imageUrl, originalUrl);
+    assert.deepEqual(result.candidate.attribution, attribution);
+  }
+});

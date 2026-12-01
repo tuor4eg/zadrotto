@@ -1,5 +1,6 @@
 "use client";
 
+import { CoverAttribution } from "@/components/ui/cover-attribution";
 import { BggAttribution } from "@/components/ui/bgg-attribution";
 import { RefreshCw, Trash2, Upload } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -48,6 +49,7 @@ type CoverPickerProps = {
   canSearchCandidates?: boolean;
   inputId: string;
   initialPreviewUrl?: string | null;
+  initialImageType?: import("@/lib/covers/types").CoverImageType;
   maxFileBytes?: number;
   onArchiveTileChange?: (ready: boolean) => void;
   onFileRejected?: (error: "cover-too-large" | "cover-type") => void;
@@ -153,8 +155,9 @@ function CoverSelectionDetails({
 
 function getArchiveTileItem(
   values: CoverPickerValues,
-  coverUrl: string,
+  coverUrl: string | null,
   fallbackTitle: string,
+  imageType: import("@/lib/covers/types").CoverImageType,
 ): MediaItemTileItem {
   return {
     id: 0,
@@ -163,6 +166,7 @@ function getArchiveTileItem(
     originalTitle: values.originalTitle.trim() || null,
     coverUrl,
     coverThumbUrl: coverUrl,
+    coverImageType: imageType,
     mediaType: values.mediaType,
     releaseYear: parseCoverReleaseYear(values.releaseYear),
     averageScore: null,
@@ -174,6 +178,7 @@ export function CoverPicker({
   canSearchCandidates = true,
   inputId,
   initialPreviewUrl,
+  initialImageType = "cover",
   maxFileBytes = DEFAULT_COVER_MAX_BYTES,
   onArchiveTileChange,
   onFileRejected,
@@ -240,8 +245,9 @@ export function CoverPicker({
   const customCoverUrl = presentation === "archive-tile" ? previewUrl : null;
   const archiveCoverUrl = customCoverUrl ?? previewCandidate?.imageUrl ?? null;
   const canBrowseCovers = presentation === "archive-tile" && !customCoverUrl && visibleCandidates.length > 1 && previewCandidateIndex >= 0;
-  const archiveTileItem = presentation === "archive-tile" && archiveCoverUrl
-    ? getArchiveTileItem(values, archiveCoverUrl, previewCandidate?.title ?? values.title)
+  const archiveTileItem = presentation === "archive-tile" && (archiveCoverUrl || values.titleSource)
+    ? getArchiveTileItem(values, archiveCoverUrl, previewCandidate?.title ?? values.title,
+      customCoverUrl ? (localPreviewUrl ? "cover" : initialImageType) : previewCandidate?.imageType ?? "cover")
     : null;
   const isSupportedFileType = (file: File) =>
     COVER_IMAGE_TYPES.some((type) => type === file.type);
@@ -416,7 +422,22 @@ export function CoverPicker({
             setPreviewUrl(nextPreviewUrl ?? initialPreviewUrl ?? null);
           }}
         />
-        {presentation === "archive-tile" ? null : (
+        {presentation === "archive-tile" ? (
+          !archiveTileItem ? (
+            <ArchiveTooltip label="Выбрать файл" portal side="top" className="w-fit justify-self-start">
+              <label
+                htmlFor={inputId}
+                aria-label="Выбрать файл"
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "icon" }),
+                  "size-8 cursor-pointer bg-white/80 opacity-75 hover:opacity-100",
+                )}
+              >
+                <Upload aria-hidden="true" />
+              </label>
+            </ArchiveTooltip>
+          ) : null
+        ) : (
           <label
             htmlFor={inputId}
             className={cn(buttonVariants({ size: "sm" }), "cursor-pointer")}
@@ -562,6 +583,12 @@ export function CoverPicker({
             title={archiveTileItem.title}
           />
           </div>
+          {!customCoverUrl ? <CoverAttribution attribution={previewCandidate?.attribution} sourceOnly /> : null}
+          {!archiveCoverUrl && searchStatus === "empty" ? (
+            <p className="text-xs text-stone-500">
+              Обложки не найдены. Можно загрузить обложку вручную.
+            </p>
+          ) : null}
           {!customCoverUrl && previewCandidate?.provider === "google-books" ? (
             <a
               href={previewCandidate.sourcePageUrl ?? `https://books.google.com/books?id=${encodeURIComponent(previewCandidate.id.replace(/^volume:/, ""))}`}
@@ -623,6 +650,7 @@ export function CoverPicker({
                       <span className="block text-xs text-stone-500">
                         {candidate.year ? `${candidate.provider}, ${candidate.year}` : candidate.provider}
                       </span>
+                      <CoverAttribution attribution={candidate.attribution} sourceOnly />
                       {candidate.provider === "google-books" ? (
                         <a
                           href={candidate.sourcePageUrl ?? `https://books.google.com/books?id=${encodeURIComponent(candidate.id.replace(/^volume:/, ""))}`}
@@ -659,12 +687,12 @@ export function CoverPicker({
           ) : null}
           {searchStatus === "empty" ? (
             <p className="text-xs text-stone-500">
-              Варианты не нашлись. Можно загрузить файл вручную.
+              Обложки не найдены. Можно загрузить обложку вручную.
             </p>
           ) : null}
           {searchStatus === "error" ? (
             <p className="text-xs text-stone-500">
-              Не удалось получить варианты. Ручная загрузка доступна.
+              Не удалось получить обложки. Можно загрузить обложку вручную.
             </p>
           ) : null}
         </div>

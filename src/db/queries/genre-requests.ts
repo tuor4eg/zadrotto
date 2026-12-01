@@ -1,3 +1,4 @@
+import { buildJobRunValues } from "@/lib/jobs/scheduling";
 import { getBggSnapshotFacts } from "@/lib/providers/bgg-service";
 import { getGameSnapshotFacts } from "@/lib/providers/game-service";
 import { getTmdbSeriesGenreFacts } from "@/lib/providers/tmdb-series-service";
@@ -129,9 +130,9 @@ export async function syncGenreRequestOccurrences(tx: GenreTransaction, input: {
 
 async function enqueueApply(tx: GenreTransaction, requestId: number, adminId: number) {
   const now = new Date();
-  const [run] = await tx.insert(jobRuns).values({ type: GENRE_REQUEST_JOB_TYPE, payload: { requestId }, source: "manual",
+  const [run] = await tx.insert(jobRuns).values(buildJobRunValues({ type: GENRE_REQUEST_JOB_TYPE, payload: { requestId }, source: "manual",
     createdByAdminId: adminId, scheduledFor: now, availableAt: now,
-    maxAttempts: 3, timeoutSeconds: 300, retryBaseSeconds: 60, retryMaxSeconds: 3600 }).returning({ id: jobRuns.id });
+    maxAttempts: 3, timeoutSeconds: 300, retryBaseSeconds: 60, retryMaxSeconds: 3600 })).returning({ id: jobRuns.id });
   await tx.update(genreRequests).set({ jobRunId: run.id, applyStatus: "applying", jobError: null, updatedAt: now })
     .where(eq(genreRequests.id, requestId));
   return { requestId, jobRunId: run.id };

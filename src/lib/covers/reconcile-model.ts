@@ -1,4 +1,4 @@
-import type { CoverCandidate } from './types';
+import type { CoverAttribution, CoverCandidate, CoverImageType } from './types';
 import { JobError } from '@/lib/jobs/types';
 
 export type CoverReconcilePhase = 'media-items' | 'title-parts';
@@ -23,6 +23,8 @@ export type CoverReconcileMediaItem = {
   originalTitle: string | null; mediaType: string; releaseYear: number | null;
   coverUrl: string | null; coverThumbUrl: string | null;
   coverSourceProvider: string | null; coverSourceExternalId: string | null; coverSourcePageUrl: string | null;
+  coverAttribution?: CoverAttribution | null;
+  coverImageType?: CoverImageType;
   metadataSourceProvider: string | null; metadataSourceExternalId: string | null;
 };
 export type CoverReconcilePart = {

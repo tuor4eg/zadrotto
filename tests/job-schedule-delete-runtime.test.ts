@@ -18,12 +18,12 @@ test("deleting a schedule preserves runs, audits atomically and serializes with 
     await client.unsafe(`alter table job_runs add constraint schedule_fk foreign key(job_id) references jobs(id) on delete set null;
       alter table admin_activity_logs add constraint actor_fk foreign key(admin_user_id) references admin_users(id);
       insert into admin_users(id,login,password_hash) values(1,'schedule-test','unused');
-      insert into jobs(id,code,type,cron_expression,next_run_at) select g,'schedule-'||g,'test.task','0 * * * *','2099-01-01' from generate_series(1,3)g;
-      insert into job_runs(id,job_id,type,source,status,scheduled_for,available_at,max_attempts,timeout_seconds,retry_base_seconds,retry_max_seconds,payload)
-      select 10000000+g,1,'test.task','schedule',s,now()+g*interval '1 second',now(),3,300,60,3600,'{"checkpoint":{"processed":3}}'::jsonb
+      insert into jobs(id,code,type,cron_expression,next_run_at) select g,'schedule-'||g,'auth.cleanup','0 * * * *','2099-01-01' from generate_series(1,3)g;
+      insert into job_runs(id,job_id,type,source,status,scheduled_for,available_at,max_attempts,timeout_seconds,retry_base_seconds,retry_max_seconds,payload,queue,priority)
+      select 10000000+g,1,'auth.cleanup','schedule',s,now()+g*interval '1 second',now(),3,300,60,3600,'{"checkpoint":{"processed":3}}'::jsonb,case when s in('queued','running') then 'background' end,case when s in('queued','running') then 1 end
       from unnest(array['queued','running','succeeded','failed','cancelled']) with ordinality a(s,g);
       insert into job_runs(id,job_id,type,source,status,scheduled_for,available_at,max_attempts,timeout_seconds,retry_base_seconds,retry_max_seconds)
-      values(10000010,2,'test.task','schedule','succeeded',now(),now(),3,300,60,3600);`);
+      values(10000010,2,'auth.cleanup','schedule','succeeded',now(),now(),3,300,60,3600);`);
     const before = await client`select id,status,payload,source from job_runs where job_id=1 order by id`;
     assert.equal((await queries.deletePeriodicJob(1, 1))?.code, "schedule-1");
     assert.equal((await client`select count(*)::int n from jobs where id=1`)[0].n, 0);
@@ -38,7 +38,7 @@ test("deleting a schedule preserves runs, audits atomically and serializes with 
     assert.equal((await client`select count(*)::int n from jobs where id=3`)[0].n, 1, "audit failure rolls back deletion");
 
     for (let id = 10; id < 20; id++) {
-      await client`insert into jobs(id,code,type,cron_expression,next_run_at) values(${id},${`race-${id}`},'test.task','0 * * * *',now()-interval '1 minute')`;
+      await client`insert into jobs(id,code,type,cron_expression,next_run_at) values(${id},${`race-${id}`},'auth.cleanup','0 * * * *',now()-interval '1 minute')`;
       const [deleted, scheduled] = await Promise.all([
         queries.deletePeriodicJob(id, 1),
         queries.claimDueScheduledJobs({ getNextRunAt: getNextJobRunAt, limit: 10 }),
@@ -51,12 +51,12 @@ test("deleting a schedule preserves runs, audits atomically and serializes with 
     }
 
     await client.unsafe(`insert into jobs(id,code,type,cron_expression,next_run_at)
-      select g,'scale-'||g,'test.task','0 * * * *','2099-01-01' from generate_series(100,100099)g;
+      select g,'scale-'||g,'auth.cleanup','0 * * * *','2099-01-01' from generate_series(100,100099)g;
       insert into job_runs(job_id,type,source,status,scheduled_for,available_at,max_attempts,timeout_seconds,retry_base_seconds,retry_max_seconds)
-      select g,'test.task','schedule','succeeded','2025-01-01'::timestamptz+p*interval '1 second',now(),3,300,60,3600
+      select g,'auth.cleanup','schedule','succeeded','2025-01-01'::timestamptz+p*interval '1 second',now(),3,300,60,3600
       from generate_series(100,100099)g cross join generate_series(1,5)p;
       insert into job_runs(job_id,type,source,status,scheduled_for,available_at,max_attempts,timeout_seconds,retry_base_seconds,retry_max_seconds)
-      select 100099,'test.task','schedule','succeeded','2025-02-01'::timestamptz+p*interval '1 second',now(),3,300,60,3600 from generate_series(1,10000)p;
+      select 100099,'auth.cleanup','schedule','succeeded','2025-02-01'::timestamptz+p*interval '1 second',now(),3,300,60,3600 from generate_series(1,10000)p;
       analyze jobs; analyze job_runs; analyze admin_activity_logs;`);
     const output = `/tmp/${schema}-plans.jsonl`; writeFileSync(output, "");
     for (const id of [100098, 100099, 200000]) {

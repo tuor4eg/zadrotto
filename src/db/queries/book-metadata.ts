@@ -56,5 +56,6 @@ export function mediaMetadataFactsSql(input: {
         from media_item_genres mg join genres g on g.id=mg.genre_id
         where mg.media_item_id=${entryId} and g.is_active=true), '[]'::jsonb)
     )
+    when ${mediaType}='music' then ${facts} - 'albumCount'
     else ${facts} end`;
 }

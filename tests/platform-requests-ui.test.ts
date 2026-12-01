@@ -27,7 +27,7 @@ describe("platform request decisions", () => {
     ]) assert.equal(parsePlatformRequestDecision(form(values)), null);
   });
   it("renders multiple choices without a slug field", () => {
-    const html = renderToStaticMarkup(createElement(PlatformRequestDecisionForm, { requestId: 1,
+    const html = renderToStaticMarkup(createElement(PlatformRequestDecisionForm, { requestId: 1, name: "Входящее значение",
       platforms: [{ id: 10, name: "PC", slug: "drama" }, { id: 11, name: "Mac", slug: "comedy" }], action: async () => {} }));
     for (const text of ["Создать нашу платформу", "Связать с существующими", "Не считать платформой", "PC", "Mac"]) assert.ok(html.includes(text));
     assert.equal((html.match(/type="checkbox"/g) ?? []).length, 2);

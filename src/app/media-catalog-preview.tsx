@@ -26,6 +26,7 @@ import type { CatalogMediaItem } from "@/db/queries/media-items";
 import { cn } from "@/lib/common/utils";
 import { getMediaCarrierFrame, MEDIA_IDENTITY_FONT_CLASS_NAME } from "@/lib/media/carrier-frame";
 import { mapFranchiseSuggestionOptions } from "@/lib/media/franchise-suggestion-options";
+import { getMediaItemSummaryParts } from "@/lib/media/media-item-summary";
 import { formatAuthorsFact, getDateFactYear, getStringListFact } from "@/lib/media/metadata-facts";
 import { getMediaTypeLabel, type MediaTypeOption } from "@/lib/media/types";
 import { isQuizMediaTypeAllowed } from "@/lib/quizzes/model";
@@ -87,7 +88,9 @@ export function MediaCatalogPreview({
   const runtimeMinutes = item.mediaType === "film"
     ? item.metadataFacts?.runtimeMinutes
     : null;
-  const metaItems = [
+  const metaItems = item.mediaType === "music" ? getMediaItemSummaryParts({
+    ...item, metadataFacts: { ...item.metadataFacts, albumCount: undefined }, mediaTypeLabel: getMediaTypeLabel(item.mediaType, mediaTypes).toLowerCase(),
+  }) : [
     getMediaTypeLabel(item.mediaType, mediaTypes).toLowerCase(),
     yearLabel,
     typeof runtimeMinutes === "number" && Number.isInteger(runtimeMinutes) && runtimeMinutes > 0 ? `${runtimeMinutes} мин.` : null,
@@ -171,6 +174,7 @@ export function MediaCatalogPreview({
         <CoverSourceAttribution
           provider={item.coverSourceProvider}
           pageUrl={item.coverSourcePageUrl}
+          attribution={item.coverAttribution}
         />
 
         <div className={`mt-3 ${MEDIA_IDENTITY_FONT_CLASS_NAME} text-2xl leading-tight text-stone-950`}>

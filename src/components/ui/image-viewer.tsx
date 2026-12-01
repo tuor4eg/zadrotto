@@ -8,7 +8,8 @@ type ImageViewerProps = {
   alt: string;
   children: React.ReactNode | ((open: () => void) => React.ReactNode);
   overlayZIndex?: number;
-  src: string;
+  src?: string;
+  sideContent?: React.ReactNode;
   title?: string;
   triggerClassName?: string;
 };
@@ -18,6 +19,7 @@ export function ImageViewer({
   children,
   overlayZIndex,
   src,
+  sideContent,
   title,
   triggerClassName,
 }: ImageViewerProps) {
@@ -81,13 +83,22 @@ export function ImageViewer({
               >
                 <X className="size-5" aria-hidden="true" />
               </button>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={src}
-                alt={alt}
-                className="max-h-[92vh] max-w-[94vw] object-contain shadow-2xl shadow-stone-950"
+              <div
+                className={sideContent ? "grid max-h-[90dvh] w-full max-w-6xl gap-6 overflow-y-auto md:grid-cols-2 md:items-start md:overflow-hidden" : undefined}
                 onClick={(event) => event.stopPropagation()}
-              />
+              >
+                {src ? (
+                  <div className="min-w-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={src}
+                      alt={alt}
+                      className={sideContent ? "mx-auto max-h-[45vh] max-w-full object-contain shadow-2xl shadow-stone-950 md:max-h-[85vh]" : "max-h-[92vh] max-w-[94vw] object-contain shadow-2xl shadow-stone-950"}
+                    />
+                  </div>
+                ) : <div className="grid aspect-square place-items-center rounded bg-stone-800 text-sm text-stone-400">Нет обложки</div>}
+                {sideContent ? <div className="min-w-0 text-stone-100 md:max-h-[85dvh] md:overflow-y-auto md:pr-3">{sideContent}</div> : null}
+              </div>
             </div>,
             document.body,
           )

@@ -10,7 +10,7 @@ import { attachProviderSnapshots, getProviderSnapshot, lockProviderSnapshotRefer
 /** The adapter descriptor is the source of truth for a complete profile, including its request shape. */
 function currentBindingSnapshotCondition() {
   return or(...CREATOR_PROFILE_KINDS.map(kind => {
-    const descriptor = creatorProfileDescriptor({ ...kind, externalId: "1" });
+    const descriptor = creatorProfileDescriptor({ ...kind, externalId: kind.provider === "musicbrainz" ? "00000000-0000-0000-0000-000000000001" : "1" });
     return and(eq(providerCreatorBindings.provider, kind.provider),
       sql`${providerCreatorBindings.externalCreatorId} like ${`${kind.bindingPrefix}%`}`,
       eq(providerSnapshots.providerCode, descriptor.providerCode), eq(providerSnapshots.resourceType, descriptor.resourceType),
@@ -37,7 +37,7 @@ export function creatorProfileBindingBatchQuery(input: { provider?: string; crea
 
 export function creatorProfileCoverageQuery() {
   const profiles = CREATOR_PROFILE_KINDS.flatMap(kind => {
-    const target = { ...kind, externalId: "1" };
+    const target = { ...kind, externalId: kind.provider === "musicbrainz" ? "00000000-0000-0000-0000-000000000001" : "1" };
     const standard = creatorProfileDescriptor(target);
     const dates = creatorFillDatesDescriptor(target);
     const descriptors = standard.apiMethod === dates.apiMethod && snapshotHash(standard.requestParams) === snapshotHash(dates.requestParams)
@@ -122,7 +122,7 @@ export async function attachCreatorProfileSnapshot(input: { creatorId: number; b
     if (!creator) throw new Error("SNAPSHOT_ENTITY_NOT_FOUND");
     const [binding] = await tx.select().from(providerCreatorBindings).where(and(eq(providerCreatorBindings.id, input.bindingId), eq(providerCreatorBindings.creatorId, input.creatorId), eq(providerCreatorBindings.active, true))).for("share");
     const target = binding ? creatorProfileTargetFromBinding(binding) : null;
-    if (!target || ((target.resourceType === "person" || target.resourceType === "author" || target.resourceType === "user") && creator.typeCode !== "person") || ((target.resourceType === "company" || target.resourceType === "network" || target.resourceType === "group" || (target.provider === "comic-vine" && target.resourceType === "publisher")) && creator.typeCode !== "organization")) throw new Error("PROVIDER_SOURCE_CHANGED");
+    if (!target || ((target.resourceType === "artist" || target.resourceType === "person" || target.resourceType === "author" || target.resourceType === "user") && creator.typeCode !== "person") || ((target.resourceType === "company" || target.resourceType === "network" || target.resourceType === "group" || (target.provider === "comic-vine" && target.resourceType === "publisher")) && creator.typeCode !== "organization")) throw new Error("PROVIDER_SOURCE_CHANGED");
     await lockProviderSnapshotReferences(tx, [input.ref]);
     const [snapshot] = await tx.select().from(providerSnapshots).where(eq(providerSnapshots.id, input.ref.id));
     const expected = creatorProfileDescriptor(target);

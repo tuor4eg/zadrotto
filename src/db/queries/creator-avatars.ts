@@ -70,7 +70,7 @@ export async function assignFantlabCreatorBinding(input: {
 }
 
 const emptyAvatar = {
-  avatarObjectKey: null, avatarSource: null, avatarContentHash: null,
+  avatarAttribution: null, avatarObjectKey: null, avatarSource: null, avatarContentHash: null,
   avatarSourceExternalId: null, avatarSourceUrl: null, avatarOriginalUrl: null, avatarFetchedAt: null,
 };
 
@@ -116,7 +116,7 @@ export async function commitFantlabAvatar(input: {
     )).limit(1);
     if (unresolved.length) return { committed: false as const };
     await tx.update(creators).set({ avatarObjectKey: input.objectKey, avatarContentHash: input.contentHash,
-      avatarSource: "fantlab", avatarSourceExternalId: input.externalCreatorId,
+      avatarAttribution: null, avatarSource: "fantlab", avatarSourceExternalId: input.externalCreatorId,
       avatarSourceUrl: input.sourceUrl, avatarOriginalUrl: input.originalUrl, avatarFetchedAt: new Date(),
       avatarVersion: creator.avatarVersion + 1, updatedAt: new Date(),
     }).where(eq(creators.id, creator.id));

@@ -1,3 +1,5 @@
+import { CoverAttribution } from "@/components/ui/cover-attribution";
+import type { CoverAttribution as CoverAttributionData } from "@/lib/covers/types";
 import { BggAttribution } from "@/components/ui/bgg-attribution";
 
 const COVER_SOURCE_LABELS: Record<string, string> = {
@@ -8,12 +10,18 @@ const COVER_SOURCE_LABELS: Record<string, string> = {
 type CoverSourceAttributionProps = {
   provider?: string | null;
   pageUrl?: string | null;
+  attribution?: CoverAttributionData | null;
 };
 
 export function CoverSourceAttribution({
   provider,
   pageUrl,
+  attribution,
 }: CoverSourceAttributionProps) {
+  if (attribution) {
+    return <CoverAttribution attribution={attribution} sourceOnly />;
+  }
+
   if (provider === "bgg") {
     return <BggAttribution className="mt-2" />;
   }

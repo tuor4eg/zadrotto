@@ -58,6 +58,7 @@ export async function getMediaItemTilesByIds(
       averageScore: mediaItemAverageScoreSql,
       code: mediaItems.code,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       coverUrl: mediaItems.coverUrl,
       currentAuthorScore: currentAuthorId
         ? sql<number | null>`(

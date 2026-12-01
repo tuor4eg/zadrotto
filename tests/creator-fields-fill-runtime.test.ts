@@ -1,5 +1,6 @@
 import "./fixtures/server-runtime";
 import assert from "node:assert/strict";
+import postgres from "postgres";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
@@ -19,9 +20,11 @@ test("creator fields job applies saved snapshots and resumes a fenced scan", {
   const originalMaxConnections = process.env.DATABASE_MAX_CONNECTIONS;
   const originalFetch = global.fetch;
   docker("run", "--rm", "-d", "--name", container, "-e", "POSTGRES_PASSWORD=creator-fields-test", "-p", "127.0.0.1::5432", "postgres:18");
+  const editor = { client: undefined as ReturnType<typeof postgres> | undefined };
   let dbClient: ReturnType<typeof import("../src/db").getDbClient> | undefined;
   t.after(async () => {
     try {
+      await editor.client?.end({ timeout: 2 });
       await dbClient?.end({ timeout: 2 });
     } finally {
       global.fetch = originalFetch;
@@ -36,7 +39,8 @@ test("creator fields job applies saved snapshots and resumes a fenced scan", {
   // Use the test container even when the application database is configured.
   const port = docker("port", container, "5432/tcp").split(":").at(-1);
   process.env.DATABASE_URL = `postgres://postgres:creator-fields-test@127.0.0.1:${port}/postgres`;
-  process.env.DATABASE_MAX_CONNECTIONS = "3";
+  process.env.DATABASE_MAX_CONNECTIONS = "2";
+  editor.client = postgres(process.env.DATABASE_URL, { max: 1 });
   const { getDbClient } = await import("../src/db");
   const client = dbClient = getDbClient();
   for (let attempt = 0; ; attempt += 1) {
@@ -48,7 +52,7 @@ test("creator fields job applies saved snapshots and resumes a fenced scan", {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
   }
-  for (const migration of ["0000_baseline", "0013_creator_fields_fill_attempts", "0017_creator_date_precision"]) {
+  for (const migration of ["0000_baseline", "0013_creator_fields_fill_attempts", "0017_creator_date_precision", "0025_creator_avatar_attribution", "0027_musicbrainz_http_interval", "0028_job_queues"]) {
     const sql = await readFile(`drizzle/${migration}.sql`, "utf8");
     await client.begin(async tx => {
       await tx`set local client_min_messages = warning`;
@@ -86,7 +90,9 @@ test("creator fields job applies saved snapshots and resumes a fenced scan", {
     });
   }
   async function claim(runId: number, now?: Date) {
-    const run = await claimNextJobRun({ lockedBy: "creator-fields-test", now });
+    const queued = await getJobRunById(runId);
+    assert.ok(queued?.queue);
+    const run = await claimNextJobRun({ queue: queued.queue, lockedBy: "creator-fields-test", now });
     assert.ok(run?.lockToken);
     assert.equal(run.id, runId);
     return { ...run, lockToken: run.lockToken };
@@ -214,7 +220,7 @@ test("creator fields job applies saved snapshots and resumes a fenced scan", {
 
     let worker: ReturnType<typeof execute> | undefined;
     try {
-      await client.begin(async tx => {
+      await editor.client!.begin(async tx => {
         await tx`update creators set birth_date='1898-05-03' where id=37`;
         const processing = execute(run);
         worker = processing;

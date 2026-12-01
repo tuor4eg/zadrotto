@@ -57,6 +57,7 @@ export function MediaTitleCandidatePicker({
   onSelect,
   query,
 }: MediaTitleCandidatePickerProps) {
+  const [photos, setPhotos] = useState<Record<string, { url: string } | null>>({});
   const [candidates, setCandidates] = useState<SignedMediaTitleCandidate[]>([]);
   const [candidateSearchKey, setCandidateSearchKey] = useState("");
   const [suppressedSearchKey, setSuppressedSearchKey] = useState<string | null>(null);
@@ -94,6 +95,39 @@ export function MediaTitleCandidatePicker({
     candidateSearchKey !== searchKey &&
     status !== "loading";
   const isSearching = status === "loading" || isPreparingSearch;
+
+  useEffect(() => {
+    if (!canSearch || shouldSuppressSearch || candidateSearchKey !== searchKey) return;
+    const controller = new AbortController();
+    const pending = candidates.filter(candidate => candidate.provider === "musicbrainz" &&
+      !candidate.coverUrl);
+    for (const candidate of pending) {
+      void fetch("/api/cover-candidates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          title: candidate.title,
+          originalTitle: candidate.originalTitle,
+          mediaType: candidate.mediaType,
+          releaseYear: candidate.releaseYear,
+          titleSource: { provider: candidate.provider, externalId: candidate.externalId },
+        }),
+      }).then(async response => {
+        if (!response.ok) return;
+        const data = await response.json() as {
+          candidates?: Array<{ imageUrl: string }>;
+        };
+        if (controller.signal.aborted) return;
+        const first = data.candidates?.[0];
+        setPhotos(previous => ({
+          ...previous,
+          [candidate.externalId]: first ? { url: first.imageUrl } : null,
+        }));
+      }).catch(() => {});
+    }
+    return () => controller.abort();
+  }, [canSearch, shouldSuppressSearch, candidateSearchKey, searchKey, candidates]);
 
   useEffect(() => {
     if (!canSearch || shouldSuppressSearch) {
@@ -211,9 +245,9 @@ export function MediaTitleCandidatePicker({
                   }}
                 >
                   <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded bg-stone-100 text-xs font-medium uppercase text-stone-400">
-                    {candidate.coverUrl ? (
+                    {(candidate.coverUrl || (candidate.provider === "musicbrainz" && photos[candidate.externalId]?.url)) ? (
                       <ImageWithFallback
-                        src={candidate.coverUrl}
+                        src={candidate.coverUrl || photos[candidate.externalId]!.url}
                         alt=""
                         className="h-full w-full object-cover"
                         fallback={candidate.provider.slice(0, 2)}

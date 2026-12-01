@@ -1,3 +1,7 @@
+import { enqueueMusicBrainzDiscography } from "./musicbrainz-discography";
+import { musicBrainzCreatorReferences } from "@/lib/creators/musicbrainz-members";
+import { prepareMusicBrainzSnapshotReferences } from "@/lib/providers/musicbrainz-service";
+import { syncMusicBrainzCreators } from "./musicbrainz-creators";
 import { prepareMangaUpdatesSnapshotReferences } from "@/lib/providers/mangaupdates-service";
 import { syncMangaUpdatesCreators } from "./mangaupdates-creators";
 import { syncComicVineCreators } from "./comic-vine-creators";
@@ -121,6 +125,10 @@ export async function upsertMediaItemMetadata(
     const [item] = await tx.select({ mediaType: mediaItems.mediaType, title: mediaItems.title })
       .from(mediaItems).where(eq(mediaItems.id, input.mediaItemId)).for("update");
     if (!item) throw new Error("Media item not found");
+    const musicPrepared = input.snapshotReferences && provider === "musicbrainz" && item.mediaType === "music" && input.sourceExternalId
+      ? await prepareMusicBrainzSnapshotReferences(input.sourceExternalId, input.snapshotReferences, tx) : null;
+    if (input.snapshotReferences && provider === "musicbrainz" && !musicPrepared) throw new Error("INVALID_PROVIDER_SNAPSHOT_TARGET");
+    if (provider === "musicbrainz" && !musicPrepared && Object.keys(input.facts).length > 0) throw new Error("PROVIDER_SNAPSHOT_REQUIRED");
     const filmPrepared = input.snapshotReferences && provider === "tmdb" && item.mediaType === "film" && input.sourceExternalId
       ? await prepareTmdbFilmSnapshotReferences(input.sourceExternalId, input.snapshotReferences, tx) : null;
     const seriesPrepared = input.snapshotReferences && provider === "tmdb" && item.mediaType === "series" && input.sourceExternalId
@@ -147,7 +155,7 @@ export async function upsertMediaItemMetadata(
     if (input.snapshotReferences && provider === "roblox" && !robloxPrepared) throw new Error("INVALID_PROVIDER_SNAPSHOT_TARGET");
     const tmdbPrepared = filmPrepared ?? seriesPrepared;
     if (input.snapshotReferences && provider === "tmdb" && !tmdbPrepared) throw new Error("INVALID_PROVIDER_SNAPSHOT_TARGET");
-    const fetchedAt = input.fetchedAt === undefined ? mangaPrepared?.primary.fetchedAt ?? animeMetadata?.primary.fetchedAt ?? robloxPrepared?.primary.fetchedAt ?? bggPrepared?.primary.fetchedAt ?? gamePrepared?.primary.fetchedAt ?? tmdbPrepared?.primary.fetchedAt ?? prepared?.primary.fetchedAt ?? now : input.fetchedAt;
+    const fetchedAt = input.fetchedAt === undefined ? musicPrepared?.primary.fetchedAt ?? mangaPrepared?.primary.fetchedAt ?? animeMetadata?.primary.fetchedAt ?? robloxPrepared?.primary.fetchedAt ?? bggPrepared?.primary.fetchedAt ?? gamePrepared?.primary.fetchedAt ?? tmdbPrepared?.primary.fetchedAt ?? prepared?.primary.fetchedAt ?? now : input.fetchedAt;
     const normalizedBook = item.mediaType === "book" && isBookSnapshotProvider(provider ?? "");
     const [previous] = await tx.select({mediaItemId:mediaItemMetadata.mediaItemId,sourceProvider:mediaItemMetadata.sourceProvider,sourceExternalId:mediaItemMetadata.sourceExternalId,
       facts:mediaItemMetadata.facts}).from(mediaItemMetadata)
@@ -164,7 +172,7 @@ export async function upsertMediaItemMetadata(
     if (item.mediaType === "game" && isGameCompanyProvider(provider) && !gamePrepared && Object.keys(input.facts).length > 0) throw new Error("PROVIDER_SNAPSHOT_REQUIRED");
     if (item.mediaType === "comic" && provider === "comic-vine" && !comicPrepared && Object.keys(input.facts).length > 0) throw new Error("PROVIDER_SNAPSHOT_REQUIRED");
     if (item.mediaType === "boardgame" && provider === "bgg" && !bggPrepared && Object.keys(input.facts).length > 0) throw new Error("PROVIDER_SNAPSHOT_REQUIRED");
-    const sourceFacts = mangaPrepared ? mangaPrepared.projection.facts : animeMetadata ? { ...animeMetadata.projection.facts, ...animeMetadata.projection.genreFacts } : robloxPrepared ? robloxPrepared.projection.facts : comicPrepared ? comicPrepared.projection.facts : bggPrepared ? {...bggPrepared.projection.facts,...bggPrepared.projection.genreFacts,bggCreators:bggPrepared.projection.creatorReferences} : gamePrepared ? { ...gamePrepared.projection.genreFacts, ...gamePrepared.projection.platformFacts, gameCompanyReferences: gamePrepared.projection.companyReferences } : tmdbPrepared ? { ...tmdbPrepared.projection.facts, ...tmdbPrepared.projection.genreFacts } : prepared ? bookProjectionLegacyFacts(prepared.projection) : input.facts;
+    const sourceFacts = musicPrepared ? { ...musicPrepared.projection.facts, ...musicPrepared.projection.genreFacts } : mangaPrepared ? mangaPrepared.projection.facts : animeMetadata ? { ...animeMetadata.projection.facts, ...animeMetadata.projection.genreFacts } : robloxPrepared ? robloxPrepared.projection.facts : comicPrepared ? comicPrepared.projection.facts : bggPrepared ? {...bggPrepared.projection.facts,...bggPrepared.projection.genreFacts,bggCreators:bggPrepared.projection.creatorReferences} : gamePrepared ? { ...gamePrepared.projection.genreFacts, ...gamePrepared.projection.platformFacts, gameCompanyReferences: gamePrepared.projection.companyReferences } : tmdbPrepared ? { ...tmdbPrepared.projection.facts, ...tmdbPrepared.projection.genreFacts } : prepared ? bookProjectionLegacyFacts(prepared.projection) : input.facts;
     const publishers = prepared && previous?.sourceProvider === provider ? await getWorkingBookPublishers(tx,input.mediaItemId,provider!) : [];
     const contributors = prepared ? [...prepared.projection.contributors,...publishers] : undefined;
     const facts = normalizedBook ? compactBookFacts(previous?.facts ?? {}) : {
@@ -231,8 +239,8 @@ export async function upsertMediaItemMetadata(
         mediaItemId: input.mediaItemId,
         facts,
         sourceProvider: provider,
-        sourceExternalId: bggPrepared?.projection.externalId ?? gamePrepared?.projection.externalId ?? tmdbPrepared?.projection.externalId ?? prepared?.projection.externalId ?? input.sourceExternalId ?? null,
-        sourceUrl: mangaPrepared?.projection.sourceUrl ?? animeMetadata?.projection.sourceUrl ?? robloxPrepared?.projection.sourceUrl ?? bggPrepared?.projection.sourceUrl ?? gamePrepared?.projection.sourceUrl ?? input.sourceUrl ?? tmdbPrepared?.projection.sourceUrl ?? prepared?.projection.sourceUrl ?? null,
+        sourceExternalId: musicPrepared?.projection.externalId ?? bggPrepared?.projection.externalId ?? gamePrepared?.projection.externalId ?? tmdbPrepared?.projection.externalId ?? prepared?.projection.externalId ?? input.sourceExternalId ?? null,
+        sourceUrl: musicPrepared?.projection.sourceUrl ?? mangaPrepared?.projection.sourceUrl ?? animeMetadata?.projection.sourceUrl ?? robloxPrepared?.projection.sourceUrl ?? bggPrepared?.projection.sourceUrl ?? gamePrepared?.projection.sourceUrl ?? input.sourceUrl ?? tmdbPrepared?.projection.sourceUrl ?? prepared?.projection.sourceUrl ?? null,
         fetchedAt,
         updatedAt: now,
       })
@@ -241,8 +249,8 @@ export async function upsertMediaItemMetadata(
         set: {
           facts,
           sourceProvider: provider,
-          sourceExternalId: bggPrepared?.projection.externalId ?? gamePrepared?.projection.externalId ?? tmdbPrepared?.projection.externalId ?? prepared?.projection.externalId ?? input.sourceExternalId ?? null,
-          sourceUrl: mangaPrepared?.projection.sourceUrl ?? animeMetadata?.projection.sourceUrl ?? robloxPrepared?.projection.sourceUrl ?? bggPrepared?.projection.sourceUrl ?? gamePrepared?.projection.sourceUrl ?? input.sourceUrl ?? tmdbPrepared?.projection.sourceUrl ?? prepared?.projection.sourceUrl ?? null,
+          sourceExternalId: musicPrepared?.projection.externalId ?? bggPrepared?.projection.externalId ?? gamePrepared?.projection.externalId ?? tmdbPrepared?.projection.externalId ?? prepared?.projection.externalId ?? input.sourceExternalId ?? null,
+          sourceUrl: musicPrepared?.projection.sourceUrl ?? mangaPrepared?.projection.sourceUrl ?? animeMetadata?.projection.sourceUrl ?? robloxPrepared?.projection.sourceUrl ?? bggPrepared?.projection.sourceUrl ?? gamePrepared?.projection.sourceUrl ?? input.sourceUrl ?? tmdbPrepared?.projection.sourceUrl ?? prepared?.projection.sourceUrl ?? null,
           fetchedAt,
           updatedAt: now,
         },
@@ -263,6 +271,10 @@ export async function upsertMediaItemMetadata(
         maxAttempts: 3, retryBaseSeconds: 60, retryMaxSeconds: 3600, timeoutSeconds: 300 }, now, tx);
     }
 
+    if (input.requestProviderParts && musicPrepared) {
+      await enqueueMusicBrainzDiscography(tx, input.mediaItemId, musicPrepared.projection.externalId);
+    }
+
     // Book adapters own contributors only; do not erase independent normalized
     // genre/platform decisions when their projection supplies neither roster.
     if (!prepared && !robloxPrepared) {
@@ -275,7 +287,7 @@ export async function upsertMediaItemMetadata(
       externalPlatforms: item.mediaType === "game" ? extractExternalPlatforms(sourceFacts) : [] });
 
     }
-    if (mangaPrepared || prepared || animeMetadata || tmdbPrepared || gamePrepared || bggPrepared || robloxPrepared || Object.keys(input.facts).length > 0) {
+    if (musicPrepared || mangaPrepared || prepared || animeMetadata || tmdbPrepared || gamePrepared || bggPrepared || robloxPrepared || Object.keys(input.facts).length > 0) {
       await tx.update(mediaItems).set({ metadataIssueCode: null })
         .where(eq(mediaItems.id, input.mediaItemId));
     }
@@ -290,10 +302,17 @@ export async function upsertMediaItemMetadata(
     if (item.mediaType === "game" && isGameCompanyProvider(provider) && input.sourceExternalId) {
       const references = gamePrepared?.projection.companyReferences ?? extractGameCompanyReferences(sourceFacts, provider);
       if (references !== null) await saveGameCompanyRoster(tx, { mediaItemId: input.mediaItemId, provider, sourceExternalId: input.sourceExternalId, references, enqueueEnrichment: input.enqueueCompanyLogos !== false });
-    } else if (!(item.mediaType === "manga" && provider === "mangaupdates") && !robloxPrepared && !(item.mediaType === "comic" && provider === "comic-vine") && !(item.mediaType === "anime" && ["anilist", "jikan"].includes(provider ?? "")) && !tmdbPrepared && !(provider === "tmdb" && (item.mediaType === "film" || item.mediaType === "series"))) await syncProviderCreators(tx, { mediaItemId: input.mediaItemId, provider, mediaType: item.mediaType, facts: sourceFacts, contributors });
+    } else if (provider !== "musicbrainz" && !(item.mediaType === "manga" && provider === "mangaupdates") && !robloxPrepared && !(item.mediaType === "comic" && provider === "comic-vine") && !(item.mediaType === "anime" && ["anilist", "jikan"].includes(provider ?? "")) && !tmdbPrepared && !(provider === "tmdb" && (item.mediaType === "film" || item.mediaType === "series"))) await syncProviderCreators(tx, { mediaItemId: input.mediaItemId, provider, mediaType: item.mediaType, facts: sourceFacts, contributors });
     if (item.mediaType === "manga" && previous?.sourceProvider === "mangaupdates" && (provider !== previous.sourceProvider || input.sourceExternalId !== previous.sourceExternalId)) {
       await syncMangaUpdatesCreators(tx, input.mediaItemId, [], false);
       await tx.update(mediaItems).set({ shikimoriEnrichmentAttemptedAt: null }).where(eq(mediaItems.id, input.mediaItemId));
+    }
+    if (item.mediaType === "music" && previous?.sourceProvider === "musicbrainz" && (provider !== previous.sourceProvider || (musicPrepared?.projection.externalId ?? input.sourceExternalId) !== previous.sourceExternalId)) {
+      await syncMusicBrainzCreators(tx, input.mediaItemId, []);
+    }
+    if (musicPrepared) {
+      await syncMusicBrainzCreators(tx, input.mediaItemId, musicBrainzCreatorReferences(musicPrepared.raw));
+      await attachProviderSnapshots(tx, { entityType: "media-item", entityId: String(input.mediaItemId) }, [{ id: musicPrepared.primary.id, payloadHash: musicPrepared.primary.payloadHash, purpose: "primary" }], { kind: "system" });
     }
     if (mangaPrepared) {
       await syncMangaUpdatesCreators(tx, input.mediaItemId, mangaPrepared.projection.creators);

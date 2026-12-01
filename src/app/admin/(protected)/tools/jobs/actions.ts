@@ -133,3 +133,18 @@ export async function enqueueMigrationJobAction(formData: FormData) {
   revalidatePath(path);
   redirect("/admin/tools/jobs/current");
 }
+
+export async function changeJobPriorityAction(formData: FormData) {
+  const admin = await requireAdminUser();
+  const target = returnPath(formData.get("returnTo"));
+  const runId = Number(formData.get("id"));
+  const rawPriority = formData.get("priority");
+  const priority = Number(rawPriority);
+  if (!Number.isSafeInteger(runId) || runId <= 0 || !["0", "1", "2"].includes(String(rawPriority))) redirect(`${target}${target.includes("?") ? "&" : "?"}priorityError=1`);
+  const { changeQueuedJobRunPriority } = await import("@/db/queries/jobs");
+  const run = await changeQueuedJobRunPriority({ id: runId, priority: priority as 0 | 1 | 2 });
+  if (!run) redirect(`${target}${target.includes("?") ? "&" : "?"}priorityError=1`);
+  await logActivity({ action: "job.priority-changed", actorType: "admin", adminUserId: admin.id, entityType: "job-run", entityId: run.id, entityLabel: `#${run.id}`, message: "Приоритет ожидающей задачи изменён.", metadata: { queue: run.queue, priority: run.priority } });
+  revalidatePath("/admin/tools/jobs", "layout");
+  redirect(`${target}${target.includes("?") ? "&" : "?"}priorityUpdated=1`);
+}

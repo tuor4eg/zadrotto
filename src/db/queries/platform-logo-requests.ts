@@ -1,3 +1,4 @@
+import { buildJobRunValues } from "@/lib/jobs/scheduling";
 import { withSnapshotJobGuard, type SnapshotJobGuard } from "./provider-snapshots";
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
@@ -14,8 +15,8 @@ const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringi
 
 async function enqueue(tx: Tx, requestId: number, adminId: number) {
   const now = new Date();
-  const [run] = await tx.insert(jobRuns).values({type:"media.platform-request-apply",payload:{requestId},source:"manual",
-    createdByAdminId:adminId,scheduledFor:now,availableAt:now,maxAttempts:3,timeoutSeconds:300,retryBaseSeconds:60,retryMaxSeconds:3600}).returning({id:jobRuns.id});
+  const [run] = await tx.insert(jobRuns).values(buildJobRunValues({type:"media.platform-request-apply",payload:{requestId},source:"manual",
+    createdByAdminId:adminId,scheduledFor:now,availableAt:now,maxAttempts:3,timeoutSeconds:300,retryBaseSeconds:60,retryMaxSeconds:3600})).returning({id:jobRuns.id});
   await tx.update(platformRequests).set({jobRunId:run.id,applyStatus:"applying",jobError:null,updatedAt:now}).where(eq(platformRequests.id,requestId));
   return {requestId,jobRunId:run.id};
 }

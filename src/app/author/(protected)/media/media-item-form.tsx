@@ -62,6 +62,7 @@ type MediaItemFormValues = {
   mediaCarrierId?: number | null;
   releaseYear?: number | null;
   coverUrl?: string | null;
+  coverImageType?: import("@/lib/covers/types").CoverImageType;
   coverSourceProvider?: string | null;
   coverSourceExternalId?: string | null;
   coverSourcePageUrl?: string | null;
@@ -686,6 +687,10 @@ export function MediaItemForm({
     metadataRequestVersionRef.current += 1;
     setTitle(nextTitle);
     if (nextTitle.trim() === "") {
+      if (!isEditing) {
+        setAliases([]);
+        hasEditedAutomaticAliasesRef.current = false;
+      }
       setDetailsMode(null);
       setArchiveTileReady(false);
     }
@@ -1165,6 +1170,7 @@ export function MediaItemForm({
             canSearchCandidates={canSearchCoverCandidatesForCurrentTitle}
             inputId="author-media-cover-file"
             presentation="archive-tile"
+            initialImageType={values?.coverImageType}
             initialPreviewUrl={resolveCoverUrl(values?.coverUrl ?? null)}
             values={{
               title,

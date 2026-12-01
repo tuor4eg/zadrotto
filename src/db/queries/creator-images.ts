@@ -11,7 +11,7 @@ function eligibility(input: Pick<CreatorImagesPayload, "creatorTypeId" | "roleId
       eq(providerCreatorBindings.creatorId, creators.id), eq(providerCreatorBindings.active, true),
       range ? gt(providerCreatorBindings.creatorId, range.afterId) : undefined,
       range ? lte(providerCreatorBindings.creatorId, range.throughId) : undefined,
-      or(...CREATOR_IMAGE_KINDS.map(kind => and(eq(creatorTypes.code, kind.type), eq(providerCreatorBindings.provider, kind.provider), sql`${providerCreatorBindings.externalCreatorId} ~ ${kind.prefix ? `^${kind.prefix}[1-9][0-9]*$` : '^[1-9][0-9]*$'}`)),
+      or(...CREATOR_IMAGE_KINDS.map(kind => and(eq(creatorTypes.code, kind.type), eq(providerCreatorBindings.provider, kind.provider), sql`${providerCreatorBindings.externalCreatorId} ~ ${kind.provider === "musicbrainz" ? '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' : kind.prefix ? `^${kind.prefix}[1-9][0-9]*$` : '^[1-9][0-9]*$'}`)),
         and(eq(creatorTypes.code, "organization"), eq(providerCreatorBindings.provider, "anilist"), sql`${providerCreatorBindings.externalCreatorId} ~ '^studio:[1-9][0-9]*$'`)),
     ))));
 }

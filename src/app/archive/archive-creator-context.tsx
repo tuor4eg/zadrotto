@@ -1,3 +1,5 @@
+import { CoverAttribution } from "@/components/ui/cover-attribution";
+import type { CoverAttribution as AvatarAttribution } from "@/lib/covers/types";
 import { CreatorRoleIcon } from "@/components/archive/creator-role-icon";
 import { Avatar } from "@/components/ui/avatar";
 import { resolveCreatorAvatarUrl } from "@/lib/creators/avatar-url";
@@ -7,7 +9,7 @@ import { BookCopy, X } from "lucide-react";
 import { MediaItemCreatorLinks } from "@/components/archive/media-item-creator-links";
 
 export function ArchiveSelectedCreator({ creator, clearHref, adminCanEdit = false, roleHrefs, allRolesHref, selectedRole, worksHref, showWorks = false }: {
-  creator: { roles?: readonly { code: string; name: string }[]; id: number; name: string; avatarObjectKey?: string | null; pseudonymAuthors?: readonly { id: number; name: string; slug: string }[]; pseudonyms?: readonly { id: number; name: string; slug: string }[] };
+  creator: { roles?: readonly { code: string; name: string }[]; id: number; name: string; avatarObjectKey?: string | null; avatarAttribution?: AvatarAttribution | null; pseudonymAuthors?: readonly { id: number; name: string; slug: string }[]; pseudonyms?: readonly { id: number; name: string; slug: string }[] };
   clearHref: string;
   roleHrefs?: Readonly<Record<string,string>>;
   allRolesHref?: string;
@@ -38,6 +40,7 @@ export function ArchiveSelectedCreator({ creator, clearHref, adminCanEdit = fals
           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${showWorks ? "bg-stone-800 text-white" : "bg-stone-300/45 text-stone-700 hover:bg-stone-400/40"}`}><BookCopy aria-hidden="true" className="size-3.5 shrink-0" />Адаптации</Link> : null}
       </div> : null}
       </div>
+      {creator.avatarObjectKey ? <CoverAttribution attribution={creator.avatarAttribution} compact /> : null}
     </div>
     {adminCanEdit ? <AdminEntityEditLink ariaLabel={`Редактировать создателя ${creator.name}`} href={`/admin/creators/${creator.id}/edit`} tooltipLabel="Редактировать создателя" tooltipSide="bottom" /> : null}
     <Link href={clearHref} aria-label="Сбросить выбранного создателя" className="grid size-9 shrink-0 place-items-center rounded-md text-stone-500 hover:bg-stone-200/70 hover:text-stone-950"><X className="size-4" /></Link>

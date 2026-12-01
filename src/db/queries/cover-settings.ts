@@ -1,4 +1,5 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { resolveMusicBrainzHttpIntervalSeconds } from "@/lib/providers/musicbrainz-http-settings";
+import { and, asc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import {
@@ -60,6 +61,7 @@ export type CoverProviderCredentialStatus = {
 export type CoverProviderRateLimitValue = {
   providerCode: CoverProviderCode;
   searchesPerDay: number;
+  httpIntervalSeconds?: number;
 };
 
 export type CoverProviderImageSetting = {
@@ -303,16 +305,18 @@ export async function getCoverProviderRateLimits(): Promise<CoverProviderRateLim
     .select({
       providerCode: providerRateLimits.providerCode,
       searchesPerDay: providerRateLimits.searchesPerDay,
+      httpIntervalSeconds: providerRateLimits.httpIntervalSeconds,
     })
     .from(providerRateLimits);
   const rowsByProviderCode = new Map(
     rows
-      .filter((row): row is CoverProviderRateLimitValue => isKnownProviderCode(row.providerCode))
+      .filter((row) => isKnownProviderCode(row.providerCode))
       .map((row) => [row.providerCode, row]),
   );
 
   return [...new Set(getKnownProviderCodes())].map((providerCode) => ({
     providerCode,
+    httpIntervalSeconds: resolveMusicBrainzHttpIntervalSeconds(rowsByProviderCode.get(providerCode)?.httpIntervalSeconds),
     searchesPerDay:
       rowsByProviderCode.get(providerCode)?.searchesPerDay ?? DEFAULT_PROVIDER_SEARCHES_PER_DAY,
   }));
@@ -326,6 +330,7 @@ export async function updateCoverProviderRateLimits(
     .map((limit) => ({
       providerCode: limit.providerCode,
       searchesPerDay: limit.searchesPerDay,
+      httpIntervalSeconds: resolveMusicBrainzHttpIntervalSeconds(limit.httpIntervalSeconds),
       updatedAt: new Date(),
     }));
 
@@ -337,6 +342,7 @@ export async function updateCoverProviderRateLimits(
         target: providerRateLimits.providerCode,
         set: {
           searchesPerDay: sql`excluded.searches_per_day`,
+          httpIntervalSeconds: sql`excluded.http_interval_seconds`,
           updatedAt: sql`excluded.updated_at`,
         },
       });
@@ -418,10 +424,22 @@ export async function getCoverProviderCredentialStatuses(): Promise<
     return {
       providerCode,
       hasCredentials: Boolean(row),
-      keyHint: row?.keyHint ?? null,
+      keyHint: providerCode === "musicbrainz" ? null : row?.keyHint ?? null,
       updatedAt: row?.updatedAt ?? null,
     };
   });
+}
+
+export async function getMusicBrainzDsn() {
+  const [row] = await db
+    .select({ encryptedPayload: providerCredentials.encryptedPayload })
+    .from(providerCredentials)
+    .where(and(
+      eq(providerCredentials.purpose, "content"),
+      eq(providerCredentials.providerCode, "musicbrainz"),
+    ));
+
+  return row ? decryptCoverProviderCredentials(row.encryptedPayload)?.dsn ?? null : null;
 }
 
 export async function getCoverProviderCredentialsForSearch() {
@@ -435,6 +453,10 @@ export async function getCoverProviderCredentialsForSearch() {
   const credentials: Partial<Record<CoverProviderCode, Record<string, string>>> = {};
 
   for (const row of rows) {
+    if (row.providerCode === "musicbrainz") {
+      credentials.musicbrainz = { configured: "true" };
+      continue;
+    }
     if (!isKnownProviderCode(row.providerCode)) {
       continue;
     }
@@ -469,7 +491,7 @@ export async function updateCoverProviderCredentials(input: {
     return { ok: false as const, error: "missing-master-key" as const };
   }
 
-  const keyHint = getCoverProviderCredentialHint(parsed.value);
+  const keyHint = input.providerCode === "musicbrainz" ? "••••" : getCoverProviderCredentialHint(parsed.value);
 
   await db
     .insert(providerCredentials)

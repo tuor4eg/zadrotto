@@ -1,11 +1,12 @@
 import type { SnapshotDescriptor } from "./types";
 
 export type CreatorProfileTarget = {
-  provider: "fantlab" | "tmdb" | "igdb" | "rawg" | "anilist" | "comic-vine" | "roblox";
-  resourceType: "author" | "person" | "company" | "network" | "developer" | "publisher" | "user" | "group";
+  provider: "musicbrainz" | "fantlab" | "tmdb" | "igdb" | "rawg" | "anilist" | "comic-vine" | "roblox";
+  resourceType: "artist" | "author" | "person" | "company" | "network" | "developer" | "publisher" | "user" | "group";
   externalId: string;
 };
 export const CREATOR_PROFILE_KINDS = [
+  { provider: "musicbrainz", resourceType: "artist", bindingPrefix: "" },
   { provider: "roblox", resourceType: "user", bindingPrefix: "user:" },
   { provider: "roblox", resourceType: "group", bindingPrefix: "group:" },
   { provider: "comic-vine", resourceType: "person", bindingPrefix: "person:" },
@@ -33,7 +34,9 @@ export function parseCreatorProfileTarget(value: unknown): CreatorProfileTarget 
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("INVALID_CREATOR_PROFILE_TARGET");
   const row = value as Record<string, unknown>;
   const { provider, resourceType, externalId } = row;
-  if (typeof externalId !== "string" || !/^[1-9]\d*$/.test(externalId) || !Number.isSafeInteger(Number(externalId))
+  if (typeof externalId !== "string" || (provider === "musicbrainz"
+    ? !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(externalId)
+    : !/^[1-9]\d*$/.test(externalId) || !Number.isSafeInteger(Number(externalId)))
     || !CREATOR_PROFILE_KINDS.some(kind => kind.provider === provider && kind.resourceType === resourceType)) throw new Error("INVALID_CREATOR_PROFILE_TARGET");
   return { provider, resourceType, externalId } as CreatorProfileTarget;
 }
@@ -46,6 +49,7 @@ export function creatorProfileTargetFromBinding(binding: { provider: string; ext
 }
 export function creatorProfileDescriptor(input: CreatorProfileTarget): SnapshotDescriptor {
   const target = parseCreatorProfileTarget(input);
+  if (target.provider === "musicbrainz") return { providerCode: "musicbrainz", resourceType: "artist", externalId: target.externalId, apiMethod: "artist.photo", requestParams: { version: 3, sources: ["P18", "P373", "commons-links", "P434", "verified-name-category"] } };
   if (target.provider === "roblox") return { providerCode: "roblox", resourceType: target.resourceType, externalId: target.externalId, apiMethod: "profile.details", requestParams: { version: 1 } };
   if (target.provider === "comic-vine") return { providerCode: "comic-vine", resourceType: target.resourceType, externalId: target.externalId, apiMethod: `${target.resourceType}.details`, requestParams: { version: 1 } };
   if (target.provider === "anilist") return { providerCode: "anilist", resourceType: "person", externalId: target.externalId, apiMethod: "staff.image", requestParams: { version: 1 } };

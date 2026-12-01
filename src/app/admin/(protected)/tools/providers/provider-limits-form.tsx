@@ -1,5 +1,6 @@
 "use client";
 
+import { MUSICBRAINZ_HTTP_INTERVAL_SECONDS } from "@/lib/providers/musicbrainz-http-settings";
 import { Save } from "lucide-react";
 import { useActionState } from "react";
 
@@ -62,6 +63,16 @@ export function ProviderLimitsForm({
             Внешние запросы
           </legend>
           <div className="grid gap-4 sm:grid-cols-3">
+            <NumberField
+              id="musicbrainz-http-interval-seconds"
+              label="Интервал запросов MusicBrainz HTTP API, сек"
+              name="musicbrainzHttpIntervalSeconds"
+              min={MUSICBRAINZ_HTTP_INTERVAL_SECONDS.min}
+              max={MUSICBRAINZ_HTTP_INTERVAL_SECONDS.max}
+              defaultValue={String(providerRateLimits.find(limit => limit.providerCode === "musicbrainz")?.httpIntervalSeconds ?? MUSICBRAINZ_HTTP_INTERVAL_SECONDS.defaultValue)}
+              disabled={isPending}
+              description="Общая пауза между HTTP-запросами всех воркеров. По умолчанию 10 секунд. Не влияет на SQL, CAA и Wikimedia."
+            />
             <NumberField
               id="provider-request-timeout-seconds"
               label="Таймаут запросов к внешним каталогам, сек"

@@ -105,7 +105,7 @@ export async function testCoverProviderAction(
   }
 
   try {
-    const providerCredentials = await getCoverProviderCredentialsForSearch();
+    const providerCredentials = providerCode === "musicbrainz" ? {} : await getCoverProviderCredentialsForSearch();
 
     return await runCoverProviderSmokeTest({
       providerCode,
@@ -113,7 +113,7 @@ export async function testCoverProviderAction(
       providerCredentials,
     });
   } catch (error) {
-    console.error(error);
+    if (providerCode !== "musicbrainz") console.error(error);
     return {
       ok: false,
       error: "unavailable",
@@ -492,7 +492,9 @@ export async function updateCoverProviderCredentialsAction(
   if (!validation.ok) {
     const errorMessages = {
       "empty-credentials": "Заполни все поля авторизации.",
-      "invalid-credentials": "Провайдер не принял эти данные авторизации.",
+      "invalid-credentials": providerCode === "musicbrainz"
+        ? "Укажи корректный DSN PostgreSQL."
+        : "Провайдер не принял эти данные авторизации.",
       "provider-unavailable": "Не удалось проверить авторизацию: провайдер сейчас недоступен.",
       "unsupported-provider": "Для этого провайдера авторизация не настроена.",
     } as const;

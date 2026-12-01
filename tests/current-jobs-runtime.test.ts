@@ -15,17 +15,18 @@ test("current jobs and universal cancellation keep indexed reads, checkpoints an
       create unlogged table job_runs(id serial primary key,job_id integer,type text,payload jsonb default '{}',source text,status text default 'queued',attempts integer default 0,max_attempts integer default 3,
         retry_of_run_id integer,created_by_admin_id integer,scheduled_for timestamptz default now(),timeout_seconds integer default 300,retry_base_seconds integer default 60,retry_max_seconds integer default 3600,
         created_at timestamptz default now(),updated_at timestamptz default now(),started_at timestamptz,finished_at timestamptz,available_at timestamptz default now(),lock_expires_at timestamptz,
-        cancelled_at timestamptz,lock_token text,locked_at timestamptz,locked_by text,error_message text,error_code text);
+        queue text,priority integer,cancelled_at timestamptz,lock_token text,locked_at timestamptz,locked_by text,error_message text,error_code text);
       create unlogged table admin_exports(id uuid primary key,status text,error_message text,finished_at timestamptz,updated_at timestamptz,created_by_admin_id integer default 1,entity_type text default 'media_items',fields jsonb default '[]',filters jsonb default '{}',sort text default 'id',row_count integer,file_size bigint,object_key text,expires_at timestamptz,started_at timestamptz,created_at timestamptz default now());
       create unlogged table level_settings(id integer primary key,status text,updated_at timestamptz);
       insert into level_settings values(1,'initializing',now());
-      insert into job_runs(id,type,status,source,job_id,payload,lock_token,lock_expires_at,started_at) values
-        (1,'test.task','running','schedule',1,'{"checkpoint":{"processed":3}}','owner',now()+interval '1 hour',now()),
-        (2,'provider.snapshots','queued','manual',null,'{}',null,null,null),
-        (3,'test.task','succeeded','manual',null,'{}',null,null,null),
-        (4,'admin.export-generate','running','manual',null,'{"exportId":"00000000-0000-0000-0000-000000000001"}','owner',now()+interval '1 hour',now()),
-        (5,'reputation.initialize','queued','manual',null,'{}',null,null,null),
-        (6,'test.task','queued','event',null,'{}',null,null,null);
+      insert into job_runs(id,type,status,source,job_id,payload,lock_token,lock_expires_at,started_at,queue,priority) values
+        (1,'test.task','running','schedule',1,'{"checkpoint":{"processed":3}}','owner',now()+interval '1 hour',now(),'interactive',1),
+        (2,'provider.snapshots','queued','manual',null,'{}',null,null,null,'background',0),
+        (3,'test.task','succeeded','manual',null,'{}',null,null,null,null,null),
+        (4,'admin.export-generate','running','manual',null,'{"exportId":"00000000-0000-0000-0000-000000000001"}','owner',now()+interval '1 hour',now(),'background',2),
+        (5,'reputation.initialize','queued','manual',null,'{"initializationRequested":true}',null,null,null,'background',0),
+        (6,'test.task','queued','event',null,'{}',null,null,null,'background',0);
+      update job_runs set created_by_admin_id=1 where id=5;
       insert into admin_exports(id,status,updated_at) values('00000000-0000-0000-0000-000000000001','running',now());`);
     const page=await queries.getCurrentJobRuns({ page:1,pageSize:25 });
     assert.equal(page.totalCount,5); assert.equal(page.running,2); assert.equal(page.queued,3);
@@ -76,8 +77,8 @@ test("current jobs and universal cancellation keep indexed reads, checkpoints an
     for (const q of cancelledQuery) await client.unsafe('explain(format json) '+q.query,q.params as never[]);
     await client.unsafe(`insert into job_runs(id,type,status,source,job_id,created_at)
       select 100+g,'test.task','succeeded','manual',null,now()-interval '1 day' from generate_series(1,500000)g;
-      insert into job_runs(id,type,status,source,job_id,created_at)
-      select 600000+g,'test.task',case when g%3=0 then 'running' else 'queued' end,'event',case when g%5=0 then 1 end,now() from generate_series(1,1000)g; analyze job_runs;`);
+      insert into job_runs(id,type,status,source,job_id,created_at,queue,priority)
+      select 600000+g,'test.task',case when g%3=0 then 'running' else 'queued' end,'event',case when g%5=0 then 1 end,now(),'background',0 from generate_series(1,1000)g; analyze job_runs;`);
     const measure=async(name:string,query:{sql:string;params:unknown[]})=>{
       const [row]=await client.unsafe('explain(analyze,buffers,format json) '+query.sql,query.params as never[]);
       const plan=row['QUERY PLAN'][0];t.diagnostic(JSON.stringify({ name,history:500000,active:1003,ms:plan['Execution Time'],plan:plan.Plan })); return plan;

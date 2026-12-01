@@ -2,7 +2,11 @@ IMAGE ?= ghcr.io/tuor4eg/zadrotto:latest
 MIGRATOR_IMAGE ?= ghcr.io/tuor4eg/zadrotto-migrator:latest
 JOBS_IMAGE ?= ghcr.io/tuor4eg/zadrotto-jobs:latest
 
-.PHONY: push clean-next clean-docker deploy migrate seed-admin
+.PHONY: dev push clean-next clean-docker deploy migrate seed-admin
+
+# Run the local app, scheduler and all worker queues in one terminal.
+dev:
+	npm run dev:all
 
 # Drop local Next.js build/cache artifacts before building Docker images.
 clean-next:
@@ -31,8 +35,8 @@ push: clean-next
 
 # Pull fresh runtime images and restart the application with background workers.
 deploy:
-	docker compose pull app jobs-scheduler jobs-worker
-	docker compose up -d --remove-orphans app jobs-scheduler jobs-worker
+	docker compose pull app jobs-scheduler jobs-worker-critical jobs-worker-interactive jobs-worker-background
+	docker compose up -d --remove-orphans app jobs-scheduler jobs-worker-critical jobs-worker-interactive jobs-worker-background
 	$(MAKE) clean-docker
 
 # Pull the fresh migrator image and apply migrations.

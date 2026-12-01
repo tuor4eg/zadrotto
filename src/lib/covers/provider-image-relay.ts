@@ -7,6 +7,8 @@ const TOKEN_MAX_AGE_SECONDS = 5 * 60;
 const FETCH_TIMEOUT_MS = 10_000;
 const ALLOWED_CONTENT_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const PROVIDER_IMAGE_HOSTS: Record<CoverProviderCode, readonly string[]> = {
+  "fanart-tv": ["assets.fanart.tv"],
+  musicbrainz: ["upload.wikimedia.org", "thumb.wikimedia.org"],
   mangaupdates: ["cdn.mangaupdates.com"],
   bgg: ["cf.geekdo-images.com"],
   tmdb: ["image.tmdb.org"],
@@ -22,6 +24,7 @@ const PROVIDER_IMAGE_HOSTS: Record<CoverProviderCode, readonly string[]> = {
 };
 
 type ProviderImageTokenPayload = {
+  trimTransparent?: boolean;
   providerCode: CoverProviderCode;
   imageUrl: string;
   exp: number;
@@ -63,11 +66,12 @@ export function isSafeProviderImageUrl(providerCode: CoverProviderCode, value: s
   }
 }
 
-export function createProviderImageToken(providerCode: CoverProviderCode, imageUrl: string) {
+export function createProviderImageToken(providerCode: CoverProviderCode, imageUrl: string, trimTransparent = false) {
   if (!isSafeProviderImageUrl(providerCode, imageUrl)) return null;
   const payload = Buffer.from(JSON.stringify({
     providerCode,
     imageUrl,
+    ...(trimTransparent ? { trimTransparent: true } : {}),
     exp: Math.floor(Date.now() / 1000) + TOKEN_MAX_AGE_SECONDS,
   } satisfies ProviderImageTokenPayload)).toString("base64url");
   return `${payload}.${sign(payload)}`;
@@ -84,6 +88,7 @@ export function verifyProviderImageToken(token: string) {
     if (!value || typeof value.providerCode !== "string" || typeof value.imageUrl !== "string"
       || typeof value.exp !== "number" || value.exp <= Math.floor(Date.now() / 1000)
       || !(value.providerCode in PROVIDER_IMAGE_HOSTS)
+      || (value.trimTransparent !== undefined && (value.trimTransparent !== true || !["musicbrainz", "fanart-tv"].includes(value.providerCode)))
       || !isSafeProviderImageUrl(value.providerCode, value.imageUrl)) return null;
     return value;
   } catch {
@@ -91,8 +96,8 @@ export function verifyProviderImageToken(token: string) {
   }
 }
 
-export function getProviderImageRelayUrl(providerCode: CoverProviderCode, imageUrl: string) {
-  const token = createProviderImageToken(providerCode, imageUrl);
+export function getProviderImageRelayUrl(providerCode: CoverProviderCode, imageUrl: string, trimTransparent = false) {
+  const token = createProviderImageToken(providerCode, imageUrl, trimTransparent);
   return token ? `/api/provider-image?token=${encodeURIComponent(token)}` : providerCode === "bgg" ? "" : imageUrl;
 }
 

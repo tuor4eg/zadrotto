@@ -366,11 +366,15 @@ function getCoverSourceFromItem(item: {
   coverSourceProvider: string | null;
   coverSourceExternalId: string | null;
   coverSourcePageUrl: string | null;
+  coverAttribution: CoverSourceInput["attribution"];
+  coverImageType: CoverSourceInput["imageType"];
 }): CoverSourceInput {
   return {
     provider: item.coverSourceProvider as CoverSourceInput["provider"],
     externalId: item.coverSourceExternalId,
     pageUrl: item.coverSourcePageUrl,
+    attribution: item.coverAttribution,
+    imageType: item.coverImageType,
   };
 }
 

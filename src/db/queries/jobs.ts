@@ -1,3 +1,5 @@
+import { JOB_SCHEDULING_POLICY, buildJobRunValues, isJobPriority, isJobQueue, type JobQueue, type JobPriority, type JobRunValuesInput } from "@/lib/jobs/scheduling";
+export { buildJobRunValues } from "@/lib/jobs/scheduling";
 import { getRetiredJob } from "@/lib/jobs/retired";
 import { JobError } from "@/lib/jobs/types";
 import { automoderationChecks } from "@/db/schema";
@@ -10,7 +12,6 @@ import { jobRuns, jobs, adminExports, adminActivityLogs, levelSettings } from "@
 import {
   calculateJobRetryDelaySeconds,
   AD_HOC_JOB_HISTORY_RETENTION_DAYS,
-  type JobRunSource,
   type JobRunStatus,
 } from "@/lib/jobs/model";
 
@@ -21,30 +22,10 @@ export type JobRunPolicy = {
   timeoutSeconds: number;
 };
 
-export type CreateJobRunInput = JobRunPolicy & {
-  availableAt?: Date;
-  createdByAdminId?: number | null;
-  jobId?: number | null;
-  payload: Record<string, unknown>;
-  retryOfRunId?: number | null;
-  scheduledFor?: Date;
-  source: JobRunSource;
-  type: string;
-};
-
-function jobRunValues(input: CreateJobRunInput, now: Date) {
-  return {
-    ...input,
-    availableAt: input.availableAt ?? now,
-    createdByAdminId: input.createdByAdminId ?? null,
-    jobId: input.jobId ?? null,
-    retryOfRunId: input.retryOfRunId ?? null,
-    scheduledFor: input.scheduledFor ?? now,
-  };
-}
+export type CreateJobRunInput = JobRunValuesInput;
 
 export async function createJobRun(input: CreateJobRunInput, now = new Date(), executor: Pick<typeof db, "insert"> = db) {
-  const [run] = await executor.insert(jobRuns).values(jobRunValues(input, now)).returning();
+  const [run] = await executor.insert(jobRuns).values(buildJobRunValues(input, now)).returning();
   return run;
 }
 
@@ -214,7 +195,7 @@ export async function retryFailedJobRun(id: number, createdByAdminId: number | n
         .where(eq(automoderationChecks.id, checkId)).for("update").limit(1);
       if (!check || !["pending", "running"].includes(check.status)) throw new JobError("automoderation-terminal", "Проверка завершена. Повтор не переоткрывает решение автомодерации.", {retryable: false});
     }
-    const [run] = await tx.insert(jobRuns).values(jobRunValues({
+    const [run] = await tx.insert(jobRuns).values(buildJobRunValues({
       availableAt: now,
       createdByAdminId,
       jobId: source.jobId,
@@ -227,6 +208,7 @@ export async function retryFailedJobRun(id: number, createdByAdminId: number | n
       source: "manual",
       timeoutSeconds: source.timeoutSeconds,
       type: source.type,
+      ...(source.queue !== null && source.priority !== null ? { queue: source.queue, priority: source.priority } : {}),
     }, now)).onConflictDoNothing().returning();
     return run;
   });
@@ -244,7 +226,13 @@ export async function claimDueScheduledJobs(input: {
       .orderBy(asc(jobs.nextRunAt), asc(jobs.id)).limit(limit).for("update", { skipLocked: true });
     const runs = [];
     for (const job of dueJobs) {
-      const [run] = await tx.insert(jobRuns).values({
+      if (getRetiredJob(job.type) || !Object.hasOwn(JOB_SCHEDULING_POLICY, job.type)) {
+        // A stale deployment/import artifact must not roll back valid schedules in this tick.
+        await tx.update(jobs).set({ enabled: false, updatedAt: now }).where(eq(jobs.id, job.id));
+        console.warn("jobs scheduler: disabled unsupported schedule", { jobId: job.id, type: job.type });
+        continue;
+      }
+      const [run] = await tx.insert(jobRuns).values(buildJobRunValues({
         availableAt: now,
         jobId: job.id,
         maxAttempts: job.maxAttempts,
@@ -255,7 +243,7 @@ export async function claimDueScheduledJobs(input: {
         source: "schedule",
         timeoutSeconds: job.timeoutSeconds,
         type: job.type,
-      }).onConflictDoNothing().returning();
+      }, now)).onConflictDoNothing().returning();
       if (run) runs.push(run);
       await tx.update(jobs).set({ nextRunAt: input.getNextRunAt(job.cronExpression, now), updatedAt: now })
         .where(eq(jobs.id, job.id));
@@ -264,12 +252,21 @@ export async function claimDueScheduledJobs(input: {
   });
 }
 
-export async function claimNextJobRun(input: { lockedBy: string; now?: Date }) {
+export async function claimNextJobRun(input: { queue: JobQueue; lockedBy: string; now?: Date }) {
   const now = input.now ?? new Date();
   return db.transaction(async (tx) => {
-    const [candidate] = await tx.select({ id: jobRuns.id }).from(jobRuns)
-      .where(and(eq(jobRuns.status, "queued"), lte(jobRuns.availableAt, now)))
+    if (!isJobQueue(input.queue)) throw new Error("INVALID_JOB_QUEUE");
+    const eligible = [eq(jobRuns.status, "queued"), eq(jobRuns.queue, input.queue)];
+    // Separate bounded probes let both partial indexes serve queue isolation and aging.
+    let [candidate] = await tx.select({ id: jobRuns.id }).from(jobRuns)
+      .where(and(...eligible, lte(jobRuns.availableAt, new Date(now.getTime() - 30 * 60 * 1000))))
       .orderBy(asc(jobRuns.availableAt), asc(jobRuns.id)).limit(1).for("update", { skipLocked: true });
+    for (const priority of [2, 1, 0] as const) {
+      if (candidate) break;
+      [candidate] = await tx.select({ id: jobRuns.id }).from(jobRuns)
+        .where(and(...eligible, eq(jobRuns.priority, priority), lte(jobRuns.availableAt, now)))
+        .orderBy(asc(jobRuns.availableAt), asc(jobRuns.id)).limit(1).for("update", { skipLocked: true });
+    }
     if (!candidate) return null;
     const [run] = await tx.select().from(jobRuns).where(eq(jobRuns.id, candidate.id)).limit(1);
     if (!run) return null;
@@ -399,6 +396,14 @@ export async function deferJobRun(input: { id: number; lockToken: string; delayS
   }).where(and(eq(jobRuns.id, input.id), eq(jobRuns.status, "running"), eq(jobRuns.lockToken, input.lockToken)));
 }
 
+/** Priority changes never revoke a lease or move work between resource pools. */
+export async function changeQueuedJobRunPriority(input: { id: number; priority: JobPriority }, now = new Date()) {
+  if (!isJobPriority(input.priority)) throw new Error("INVALID_JOB_PRIORITY");
+  const [run] = await db.update(jobRuns).set({ priority: input.priority, updatedAt: now })
+    .where(and(eq(jobRuns.id, input.id), eq(jobRuns.status, "queued"))).returning();
+  return run ?? null;
+}
+
 export async function getAdminJobs() {
   return db.select().from(jobs).orderBy(asc(jobs.code));
 }
@@ -418,6 +423,8 @@ export async function getLatestJobRuns() {
 }
 
 export async function getAdminJobRuns(input: {
+  queue?: JobQueue | null;
+  priority?: JobPriority | null;
   jobId?: number | "adhoc";
   page: number;
   pageSize: number;
@@ -425,6 +432,8 @@ export async function getAdminJobRuns(input: {
   type?: string | null;
 }) {
   const conditions = [
+    ...(input.queue ? [eq(jobRuns.queue, input.queue)] : []),
+    ...(input.priority !== undefined && input.priority !== null ? [eq(jobRuns.priority, input.priority)] : []),
     ...(input.jobId === "adhoc" ? [isNull(jobRuns.jobId)] : input.jobId ? [eq(jobRuns.jobId, input.jobId)] : []),
     ...(input.status ? [eq(jobRuns.status, input.status)] : []),
     ...(input.type ? [eq(jobRuns.type, input.type)] : []),

@@ -116,7 +116,7 @@ describe("bounded provider image fetch", () => {
       providerCode: "jikan",
       imageUrl: "https://cdn.myanimelist.net/images/anime/1.svg",
       maxBytes: 100,
-    }), { ok: false, error: "unsupported-type" });
+    }), { ok: false, error: "unsupported-type", retryable: false });
   });
 
   it("rejects declared and streamed bodies over the configured limit", async () => {
@@ -149,7 +149,7 @@ describe("bounded provider image fetch", () => {
       providerCode: "igdb",
       imageUrl: "https://images.igdb.com/igdb/image/upload/t_cover_big/id.jpg",
       maxBytes: 100,
-    }), { ok: false, error: "unavailable" });
+    }), { ok: false, error: "unavailable", retryable: true });
   });
 });
 

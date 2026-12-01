@@ -1,3 +1,4 @@
+import { CoverAttribution } from "@/components/ui/cover-attribution";
 import { COVER_PROVIDER_LABELS } from "@/lib/covers/provider-settings";
 import { getCreatorAvatarState } from "@/db/queries/creator-avatars";
 import { CreatorAvatarEditor } from "../../creator-avatar-editor";
@@ -61,7 +62,7 @@ export default async function EditCreatorPage({params,searchParams}: {params:Pro
         <Link href="/admin/creator-requests" className="text-sm underline">Выбрать заявку провайдера</Link>
       </section>
     ) : <>
-      <div><CreatorAvatarEditor creatorType={creator.typeCode} creatorId={creatorId} authorName={creator.name} avatarObjectKey={avatar?.avatarObjectKey ?? null}/><p className="mt-2 text-sm text-stone-500">Источник: {avatar?.avatarSource === "manual" ? "ручная аватарка" : avatar?.avatarSource ? COVER_PROVIDER_LABELS[avatar.avatarSource] : "нет изображения"}{avatar?.avatarSourceExternalId ? ` · ID провайдера ${avatar.avatarSourceExternalId}` : ""}{avatar?.avatarFetchedAt ? ` · Импорт: ${avatar.avatarFetchedAt.toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })}` : ""}</p>{avatar?.avatarSourceUrl ? <a href={avatar.avatarSourceUrl} target="_blank" rel="noreferrer" className="text-sm underline">Страница источника</a> : null}</div>
+      <div><CreatorAvatarEditor creatorType={creator.typeCode} creatorId={creatorId} authorName={creator.name} avatarObjectKey={avatar?.avatarObjectKey ?? null}/><p className="mt-2 text-sm text-stone-500">Источник: {avatar?.avatarSource === "manual" ? "ручная аватарка" : avatar?.avatarSource ? COVER_PROVIDER_LABELS[avatar.avatarSource] : "нет изображения"}{avatar?.avatarSourceExternalId ? ` · ID провайдера ${avatar.avatarSourceExternalId}` : ""}{avatar?.avatarFetchedAt ? ` · Импорт: ${avatar.avatarFetchedAt.toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })}` : ""}</p>{avatar?.avatarSourceUrl ? <a href={avatar.avatarSourceUrl} target="_blank" rel="noreferrer" className="text-sm underline">Страница источника</a> : null}{avatar?.avatarObjectKey ? <CoverAttribution attribution={avatar.avatarAttribution} /> : null}</div>
       <CreatorForm creator={creator} types={types} creators={creator.relations.map(relation => ({ id: relation.targetCreatorId, name: relation.name }))}/>
       <section className="grid gap-3 rounded-lg border bg-white p-5">
         <h2 className="font-semibold">Заполнение из источников</h2>

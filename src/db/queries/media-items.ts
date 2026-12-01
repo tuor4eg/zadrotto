@@ -1,3 +1,4 @@
+import { persistedCoverImageType } from "@/lib/covers/image-type";
 import { creatorWorksCondition, entryHasRelationshipsSql } from "@/db/queries/entry-sources";
 import { getVisibleMediaItemTagsForItems } from "@/db/queries/tags";
 import { authorCanManageFranchisesForExecutor, requireFranchiseManagerForExecutor } from "@/db/queries/franchise-access";
@@ -638,8 +639,10 @@ const catalogMediaItemsQuery = (input: {
       entryCreators: entryCreatorsJsonSql(),
       coverUrl: mediaItems.coverUrl,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       coverSourceProvider: mediaItems.coverSourceProvider,
       coverSourcePageUrl: mediaItems.coverSourcePageUrl,
+      coverAttribution: mediaItems.coverAttribution,
       averageScore: mediaItemAverageScoreSql,
       ratingsCount: mediaItemRatingsCountSql,
       currentAuthorScore: currentAuthorScoreSql(input.currentAuthorId),
@@ -820,9 +823,11 @@ export async function getAuthorMediaItems(
       releaseYear: mediaItems.releaseYear,
       coverUrl: mediaItems.coverUrl,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       coverSourceProvider: mediaItems.coverSourceProvider,
       coverSourceExternalId: mediaItems.coverSourceExternalId,
       coverSourcePageUrl: mediaItems.coverSourcePageUrl,
+      coverAttribution: mediaItems.coverAttribution,
       publicationStatus: mediaItems.publicationStatus,
       adminNote: mediaItems.adminNote,
       updatedAt: mediaItems.updatedAt,
@@ -925,6 +930,7 @@ export async function getAdminMediaItems(input: {
       releaseYear: mediaItems.releaseYear,
       coverUrl: mediaItems.coverUrl,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       publicationStatus: mediaItems.publicationStatus,
       createdByAuthorId: mediaItems.createdByAuthorId,
       authorName: authors.name,
@@ -1103,6 +1109,8 @@ export async function createAuthorMediaItem(input: AuthorMediaItemInput) {
         coverSourceProvider: input.coverSource.provider,
         coverSourceExternalId: input.coverSource.externalId,
         coverSourcePageUrl: input.coverSource.pageUrl,
+        coverAttribution: input.coverSource.attribution ?? null,
+        coverImageType: persistedCoverImageType(input.mediaType, input.coverSource),
         createdByAuthorId: input.authorId,
         publicationStatus: "private",
       })
@@ -1135,6 +1143,8 @@ export async function createAdminMediaItem(input: Omit<AuthorMediaItemInput, "au
         coverSourceProvider: input.coverSource.provider,
         coverSourceExternalId: input.coverSource.externalId,
         coverSourcePageUrl: input.coverSource.pageUrl,
+        coverAttribution: input.coverSource.attribution ?? null,
+        coverImageType: persistedCoverImageType(input.mediaType, input.coverSource),
         createdByAuthorId: input.authorId,
         publicationStatus: "published",
       })
@@ -1143,6 +1153,7 @@ export async function createAdminMediaItem(input: Omit<AuthorMediaItemInput, "au
         code: mediaItems.code,
         coverUrl: mediaItems.coverUrl,
         coverThumbUrl: mediaItems.coverThumbUrl,
+        coverImageType: mediaItems.coverImageType,
       });
 
     await setMediaItemFranchisesForExecutor(tx, item.id, input.franchiseIds);
@@ -1177,9 +1188,11 @@ export async function getAuthorMediaItemForEdit(authorId: number, mediaItemId: n
       releaseYear: mediaItems.releaseYear,
       coverUrl: mediaItems.coverUrl,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       coverSourceProvider: mediaItems.coverSourceProvider,
       coverSourceExternalId: mediaItems.coverSourceExternalId,
       coverSourcePageUrl: mediaItems.coverSourcePageUrl,
+      coverAttribution: mediaItems.coverAttribution,
       publicationStatus: mediaItems.publicationStatus,
       adminNote: mediaItems.adminNote,
     })
@@ -1208,9 +1221,11 @@ export async function getAdminMediaItemForEdit(mediaItemId: number) {
       releaseYear: mediaItems.releaseYear,
       coverUrl: mediaItems.coverUrl,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       coverSourceProvider: mediaItems.coverSourceProvider,
       coverSourceExternalId: mediaItems.coverSourceExternalId,
       coverSourcePageUrl: mediaItems.coverSourcePageUrl,
+      coverAttribution: mediaItems.coverAttribution,
       publicationStatus: mediaItems.publicationStatus,
       adminNote: mediaItems.adminNote,
       createdByAuthorId: mediaItems.createdByAuthorId,
@@ -1249,6 +1264,7 @@ export async function getAuthorMediaItemForView(authorId: number, mediaItemId: n
       releaseYear: mediaItems.releaseYear,
       coverUrl: mediaItems.coverUrl,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       publicationStatus: mediaItems.publicationStatus,
       adminNote: mediaItems.adminNote,
       averageScore: mediaItemAverageScoreSql,
@@ -1293,6 +1309,8 @@ export async function updateAuthorMediaItem(input: Omit<AuthorMediaItemInput, "c
         coverSourceProvider: input.coverSource.provider,
         coverSourceExternalId: input.coverSource.externalId,
         coverSourcePageUrl: input.coverSource.pageUrl,
+        coverAttribution: input.coverSource.attribution ?? null,
+        coverImageType: persistedCoverImageType(input.mediaType, input.coverSource),
         updatedAt: new Date(),
       })
       .where(
@@ -1336,6 +1354,8 @@ export async function updateAdminMediaItem(input: Omit<AuthorMediaItemInput, "au
         coverSourceProvider: input.coverSource.provider,
         coverSourceExternalId: input.coverSource.externalId,
         coverSourcePageUrl: input.coverSource.pageUrl,
+        coverAttribution: input.coverSource.attribution ?? null,
+        coverImageType: persistedCoverImageType(input.mediaType, input.coverSource),
         createdByAuthorId: input.authorId,
         updatedAt: new Date(),
       })
@@ -1463,6 +1483,7 @@ export async function deleteAuthorDraftMediaItem(input: {
         code: mediaItems.code,
         coverUrl: mediaItems.coverUrl,
         coverThumbUrl: mediaItems.coverThumbUrl,
+        coverImageType: mediaItems.coverImageType,
         publicationStatus: mediaItems.publicationStatus,
       })
       .from(mediaItems)
@@ -1507,6 +1528,7 @@ export async function getSubmittedAuthorMediaItemsForAdmin() {
       releaseYear: mediaItems.releaseYear,
       coverUrl: mediaItems.coverUrl,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       submittedAt: mediaItems.submittedAt,
       updatedAt: mediaItems.updatedAt,
       authorId: authors.id,
@@ -1559,9 +1581,11 @@ export async function getAdminMediaItemIdentityById(mediaItemId: number) {
       publicationStatus: mediaItems.publicationStatus,
       coverUrl: mediaItems.coverUrl,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       coverSourceProvider: mediaItems.coverSourceProvider,
       coverSourceExternalId: mediaItems.coverSourceExternalId,
       coverSourcePageUrl: mediaItems.coverSourcePageUrl,
+      coverAttribution: mediaItems.coverAttribution,
     })
     .from(mediaItems)
     .where(eq(mediaItems.id, mediaItemId))
@@ -1695,9 +1719,11 @@ export async function updateAdminMediaItemPublicationStatus(input: {
       publicationStatus: mediaItems.publicationStatus,
       coverUrl: mediaItems.coverUrl,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       coverSourceProvider: mediaItems.coverSourceProvider,
       coverSourceExternalId: mediaItems.coverSourceExternalId,
       coverSourcePageUrl: mediaItems.coverSourcePageUrl,
+      coverAttribution: mediaItems.coverAttribution,
     });
 
     if (item && previous?.publicationStatus !== "published" && item.publicationStatus === "published") {
@@ -1944,8 +1970,10 @@ export async function getMediaItemByCode(
       entryCreators: entryCreatorsJsonSql(),
       coverUrl: mediaItems.coverUrl,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       coverSourceProvider: mediaItems.coverSourceProvider,
       coverSourcePageUrl: mediaItems.coverSourcePageUrl,
+      coverAttribution: mediaItems.coverAttribution,
       averageScore: mediaItemAverageScoreSql,
       ratingsCount: mediaItemRatingsCountSql,
       currentAuthorScore: currentAuthorScoreSql(currentAuthorId),
@@ -1995,6 +2023,7 @@ export async function getSourceMediaCards(
     releaseYear: mediaItems.releaseYear,
     coverUrl: mediaItems.coverUrl,
     coverThumbUrl: mediaItems.coverThumbUrl,
+    coverImageType: mediaItems.coverImageType,
     mediaCarrierCode: mediaCarriers.code,
     averageScore: mediaItemAverageScoreSql,
     ratingsCount: mediaItemRatingsCountSql,
@@ -2070,6 +2099,7 @@ export async function getOtherMediaItemsFromFranchises(
       releaseYear: mediaItems.releaseYear,
       coverUrl: mediaItems.coverUrl,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       averageScore: mediaItemAverageScoreSql,
       ratingsCount: mediaItemRatingsCountSql,
       currentAuthorScore: currentAuthorScoreSql(currentAuthorId),
@@ -2156,7 +2186,7 @@ export async function getRelatedTagSections(input: {
         ${mediaItems.originalTitle} as "originalTitle", ${mediaItemTitleAliasesSql()} as aliases,
         ${mediaItems.mediaType} as "mediaType", ${mediaCarriers.code} as "mediaCarrierCode",
         ${mediaCarriers.name} as "mediaCarrierName", ${mediaItems.releaseYear} as "releaseYear",
-        ${mediaItems.coverUrl} as "coverUrl", ${mediaItems.coverThumbUrl} as "coverThumbUrl",
+        ${mediaItems.coverUrl} as "coverUrl", ${mediaItems.coverThumbUrl} as "coverThumbUrl", ${mediaItems.coverImageType} as "coverImageType",
         ${mediaItemAverageScoreSql} as "averageScore", ${mediaItemRatingsCountSql} as "ratingsCount",
         ${currentAuthorScoreSql(input.currentAuthorId)} as "currentAuthorScore"
       from ${mediaItems}

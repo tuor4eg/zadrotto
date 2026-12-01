@@ -24,6 +24,7 @@ export type MediaItemTileItem = {
   code: string;
   coverThumbUrl?: string | null;
   coverUrl: string | null;
+  coverImageType?: import("@/lib/covers/types").CoverImageType;
   id: number;
   mediaCarrierCode?: string | null;
   mediaType: MediaType;
@@ -39,6 +40,8 @@ type ArchiveCoverProps = {
   carrierFrame?: boolean;
   item: {
     coverUrl: string | null;
+    coverThumbUrl?: string | null;
+    coverImageType?: import("@/lib/covers/types").CoverImageType;
     mediaCarrierCode?: string | null;
     mediaType?: MediaType;
     metadataFacts?: Record<string, unknown> | null;
@@ -264,7 +267,8 @@ function CartridgeCover({
   className,
   frame,
   item,
-}: Omit<ArchiveCoverProps, "mode"> & { frame: MediaCarrierFrame }) {
+  mode = "cover",
+}: ArchiveCoverProps & { frame: MediaCarrierFrame }) {
   const coverLayerClassName =
     frame.coverLayer === "above-frame" ? "z-20" : "z-0";
   const sizeClassName = getCarrierFrameSizeClassName(carrierFrameSize, frame);
@@ -296,7 +300,8 @@ function CartridgeCover({
               src={item.coverUrl}
               alt=""
               aria-hidden="true"
-              className="h-full w-full object-cover"
+              className="h-full w-full"
+              style={{ objectFit: mode }}
             />
           </span>
         ) : (
@@ -592,9 +597,13 @@ export function ArchiveCover({
   carrierFrameSize = "default",
   carrierFrame = true,
   className,
-  item,
-  mode = "cover",
+  item: sourceItem,
+  mode: requestedMode = "cover",
 }: ArchiveCoverProps) {
+  const item = sourceItem.coverImageType === "logo" && sourceItem.coverThumbUrl
+    ? { ...sourceItem, coverUrl: sourceItem.coverThumbUrl }
+    : sourceItem;
+  const mode = item.coverImageType === "logo" ? "contain" : requestedMode;
   const mediaCarrierFrame = carrierFrame ? getMediaCarrierFrame(item) : null;
 
   if (mediaCarrierFrame?.renderKind === "packaged-cover") {
@@ -637,6 +646,7 @@ export function ArchiveCover({
         className={className}
         frame={mediaCarrierFrame}
         item={item}
+        mode={mode}
       />
     );
   }
@@ -647,7 +657,7 @@ export function ArchiveCover({
       <img
         src={item.coverUrl}
         alt={`Обложка: ${item.title}`}
-        className={className}
+        className={`bg-black ${className ?? ""}`}
         style={{ objectFit: mode }}
       />
     );

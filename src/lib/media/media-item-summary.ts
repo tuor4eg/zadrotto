@@ -67,7 +67,7 @@ function formatAirYears(firstAirYear: number | null, lastAirYear: number | null)
 export function getMediaItemSummaryParts(item: MediaItemSummaryInput) {
   const facts = item.metadataFacts;
   const genreNames = (item.genres ?? []).map((genre) => genre.name);
-  const year =
+  let year =
     item.mediaType === "series"
       ? formatAirYears(
           getPositiveIntegerFact(facts, "firstAirYear"),
@@ -76,6 +76,11 @@ export function getMediaItemSummaryParts(item: MediaItemSummaryInput) {
       : item.releaseYear
         ? String(item.releaseYear)
         : null;
+  if (item.mediaType === "music" && facts?.artistType === "Group") {
+    const firstYear = year ?? getDateFactYear(facts, "beginDate");
+    const lastYear = getDateFactYear(facts, "endDate");
+    year = lastYear ? (firstYear ? `${firstYear}–${lastYear}` : `до ${lastYear}`) : firstYear;
+  }
   let details: string[] = [];
 
   if (item.mediaType === "film") {
@@ -113,6 +118,9 @@ export function getMediaItemSummaryParts(item: MediaItemSummaryInput) {
         : null,
       publisher,
     ].filter((value): value is string => Boolean(value));
+  } else if (item.mediaType === "music") {
+    const albums = getPositiveIntegerFact(facts, "albumCount");
+    details = albums ? [formatPluralCount(albums, { one: "альбом", few: "альбома", many: "альбомов" })] : [];
   } else if (item.mediaType === "series") {
     const seasons = getPositiveIntegerFact(facts, "seasonCount");
     const episodes = getPositiveIntegerFact(facts, "episodeCount");

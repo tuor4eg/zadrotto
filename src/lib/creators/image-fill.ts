@@ -1,3 +1,4 @@
+import { parseMusicBrainzPersonImage } from "./musicbrainz-person-image";
 import { parseAniListPersonImage } from "./anilist-person-image";
 import { creatorImageBindingFingerprint } from "./image-fingerprint";
 import { createHash } from "node:crypto";
@@ -8,6 +9,7 @@ import { fetchCreatorProfileSnapshot } from "@/lib/providers/creator-profile-ser
 import { parseFantlabAuthor } from "./fantlab-api";
 import { canWriteCreatorImage, creatorImageCandidates, type CreatorImageOutcome } from "./image-policy";
 import type { CreatorProfileTarget } from "@/lib/providers/creator-profile-targets";
+import type { CoverAttribution } from "@/lib/covers/types";
 import type { JSONValue } from "@/lib/providers/types";
 import { tmdbPersonPortraitUrl } from "./tmdb-person-avatar";
 import { getTmdbCompanyLogoUrl } from "./tmdb-company-images";
@@ -18,7 +20,8 @@ import { transformCompanyLogo } from "./game-company-images";
 import { JobError } from "@/lib/jobs/types";
 
 /** Pure projection of an already validated full raw profile. */
-export function creatorProfileImage(target: CreatorProfileTarget, payload: JSONValue) {
+export function creatorProfileImage(target: CreatorProfileTarget, payload: JSONValue): { urls: string[]; sourceUrl: string; attribution?: CoverAttribution | null } {
+  if (target.provider === "musicbrainz") return parseMusicBrainzPersonImage(payload, target.externalId);
   if (target.provider === "roblox") {
     const row = payload as Record<string, JSONValue>;
     const url = typeof row.imageUrl === "string" ? row.imageUrl : null;
@@ -102,7 +105,7 @@ export async function fillCreatorImage(creatorId: number, signal: AbortSignal, o
       signal.throwIfAborted();
       committed = await d.commit({ creatorId, expectedVersion: state.creator.avatarVersion, typeCode: state.typeCode, binding, bindings, target,
         refresh: Boolean(options.refreshBindingId), snapshot: { id: snapshot.id, payloadHash: snapshot.payloadHash }, objectKey: uploaded.objectKey, contentHash,
-        originalUrl, sourceUrl: image.sourceUrl, guard: options.guard, checkpoint: options.checkpoint });
+        originalUrl, sourceUrl: image.sourceUrl, attribution: image.attribution ?? null, guard: options.guard, checkpoint: options.checkpoint });
       if (committed && state.creator.avatarObjectKey && state.creator.avatarObjectKey !== uploaded.objectKey) await d.cleanup(state.creator.avatarObjectKey);
       return committed ? "stored" : "source-changed";
     } finally { if (!committed) await d.cleanup(uploaded.objectKey); }

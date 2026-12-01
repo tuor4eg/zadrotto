@@ -1,3 +1,4 @@
+import { buildJobRunValues } from "@/lib/jobs/scheduling";
 import { withSnapshotJobGuard, type SnapshotJobGuard } from "@/db/queries/provider-snapshots";
 import { mediaMetadataFactsSql } from "@/db/queries/book-metadata";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
@@ -82,7 +83,7 @@ export async function enqueueEditorialSummaryRun(input: {
   parseEditorialSummaryOptions(job.options);
   const now = new Date();
   const created = await withSnapshotJobGuard(input.jobGuard, async tx => {
-  const [row] = await tx.insert(jobRuns).values({
+  const [row] = await tx.insert(jobRuns).values(buildJobRunValues({
     jobId: job.id,
     type: EDITORIAL_SUMMARY_GENERATE_TYPE,
     payload: { mediaItemId: input.mediaItemId, ...(input.force ? { force: true } : {}) },
@@ -95,7 +96,7 @@ export async function enqueueEditorialSummaryRun(input: {
     timeoutSeconds: job.timeoutSeconds,
     retryBaseSeconds: job.retryBaseSeconds,
     retryMaxSeconds: job.retryMaxSeconds,
-  }).onConflictDoNothing().returning({ id: jobRuns.id });
+  })).onConflictDoNothing().returning({ id: jobRuns.id });
   return row;
   });
   return { created: Boolean(created), runId: created?.id ?? null };

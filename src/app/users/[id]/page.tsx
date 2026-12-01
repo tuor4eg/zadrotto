@@ -97,11 +97,11 @@ export default async function PublicUserPage({ params, searchParams }: PageProps
         profile={profile}
         returnTo={basePath}
         statistics={statistics && quizStatistics ? [
-          { label: "Оценок", value: statistics.ratingSummary.ratingsCount.toLocaleString("ru-RU") },
-          { label: "Средняя", value: formatScore(statistics.ratingSummary.averageScore) },
-          { label: "Рецензий", value: statistics.reviewCount.toLocaleString("ru-RU") },
-          { label: "Добавлено в архив", value: statistics.contributionCount.toLocaleString("ru-RU") },
-          { label: "Очков за квизы", value: quizStatistics.totalPoints.toLocaleString("ru-RU") },
+          { icon: "star", label: "Оценок", value: statistics.ratingSummary.ratingsCount.toLocaleString("ru-RU") },
+          { icon: "chart", label: "Средняя оценка", value: formatScore(statistics.ratingSummary.averageScore) },
+          { icon: "pen", label: "Рецензий", value: statistics.reviewCount.toLocaleString("ru-RU") },
+          { icon: "plus", label: "Добавлено в архив", value: statistics.contributionCount.toLocaleString("ru-RU") },
+          { icon: "quiz", label: "Очков за квизы", value: quizStatistics.totalPoints.toLocaleString("ru-RU") },
         ] : undefined}
       />
 

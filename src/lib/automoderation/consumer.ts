@@ -1,3 +1,4 @@
+import { buildJobRunValues } from "@/lib/jobs/scheduling";
 import { createHash } from "node:crypto";
 
 import { and, eq } from "drizzle-orm";
@@ -79,7 +80,7 @@ export const mediaAutomoderationConsumer: DomainEventConsumer = {
     }).onConflictDoNothing().returning({ id: automoderationChecks.id });
     if (!check) return;
 
-    await tx.insert(jobRuns).values({
+    await tx.insert(jobRuns).values(buildJobRunValues({
       type: MEDIA_AUTOMODERATION_JOB_TYPE,
       payload: { checkId: check.id },
       source: "event",
@@ -90,6 +91,6 @@ export const mediaAutomoderationConsumer: DomainEventConsumer = {
       timeoutSeconds: 60,
       retryBaseSeconds: 60,
       retryMaxSeconds: 60,
-    }).onConflictDoNothing();
+    })).onConflictDoNothing();
   },
 };

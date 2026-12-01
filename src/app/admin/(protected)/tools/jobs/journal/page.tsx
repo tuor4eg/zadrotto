@@ -1,3 +1,5 @@
+import { isJobQueue, isJobPriority } from "@/lib/jobs/scheduling";
+import { JobSchedulingControls, JobQueueFilters } from "../job-scheduling-controls";
 import { getRegisteredJobHandlers } from "@/lib/jobs/queue";
 import { JOB_RUN_STATUSES, type JobRunStatus } from "@/lib/jobs/model";
 import { getRetiredJob } from "@/lib/jobs/retired";
@@ -48,8 +50,10 @@ export default async function JobJournalPage({
   const pageSize = [25, 50, 100].includes(Number(query.pageSize)) ? Number(query.pageSize) : 25;
   const page = parsePositiveInteger(query.page, 1);
   const status = JOB_RUN_STATUSES.find((value) => value === query.status);
-  const result = await getAdminJobRuns({ jobId, page, pageSize, status, type });
-  const href = (targetPage: number) => buildJobJournalHref({ job: jobFilter, page: targetPage, pageSize, status, type });
+  const queue = isJobQueue(query.queue) ? query.queue : undefined;
+  const priority = query.priority !== undefined && query.priority !== "" && isJobPriority(Number(query.priority)) ? Number(query.priority) as 0|1|2 : undefined;
+  const result = await getAdminJobRuns({ jobId, page, pageSize, status, type, queue, priority });
+  const href = (targetPage: number) => buildJobJournalHref({ job: jobFilter, page: targetPage, pageSize, status, type, queue, priority });
   const currentHref = href(result.page);
 
   const actions = (run: typeof result.items[number]) => (
@@ -79,7 +83,10 @@ export default async function JobJournalPage({
           Проверка автомодерации уже завершена. Повтор задания не переоткрывает её решение; запись можно проверить вручную.
         </p>
       ) : null}
-      <JobJournalFilters type={type} jobFilter={jobFilter} jobs={jobs} pageSize={pageSize} status={status} statusLabels={STATUS_LABELS} />
+      {query.priorityError ? <p role="alert" className="text-sm text-red-700">Не удалось изменить приоритет. Возможно, задача уже запущена.</p> : null}
+      {query.priorityUpdated ? <p role="status" className="text-sm text-stone-600">Приоритет сохранён.</p> : null}
+      <JobQueueFilters query={query} />
+      <JobJournalFilters queue={queue} priority={priority} type={type} jobFilter={jobFilter} jobs={jobs} pageSize={pageSize} status={status} statusLabels={STATUS_LABELS} />
       {type ? <p className="text-sm text-stone-500">Тип задачи: {type}</p> : null}
       <p className="text-sm text-stone-500">Всего запусков: {result.totalCount}</p>
       <div className="grid min-w-0 gap-3 xl:hidden">
@@ -90,7 +97,7 @@ export default async function JobJournalPage({
             <div><dt className="text-stone-500">Попытки</dt><dd>{run.attempts}/{run.maxAttempts}</dd></div>
             {run.errorMessage ? <div className="col-span-2"><dt className="text-stone-500">Ошибка</dt><dd className="text-xs text-red-700">{run.errorMessage}</dd></div> : null}
           </dl>
-          <div className="flex flex-wrap items-center gap-2">{actions(run)}</div>
+          <JobSchedulingControls run={run} returnTo={currentHref} /><div className="flex flex-wrap items-center gap-2">{actions(run)}</div>
         </article>)}
         {result.items.length === 0 ? <p className="text-sm text-stone-500">Запусков пока нет.</p> : null}
       </div>
@@ -101,7 +108,7 @@ export default async function JobJournalPage({
             {result.items.map((run) => (
               <TR key={run.id} id={`run-${run.id}`}>
                 <TD>#{run.id}<div className="text-xs text-stone-500">{getRetiredJob(run.type)?.label ?? run.type}{run.retryOfRunId ? ` · повтор #${run.retryOfRunId}` : ""}</div></TD>
-                <TD>{STATUS_LABELS[run.status] ?? run.status}</TD>
+                <TD>{STATUS_LABELS[run.status] ?? run.status}<JobSchedulingControls run={run} returnTo={currentHref} /></TD>
                 <TD><ActivityLogTime value={run.scheduledFor.toISOString()} /></TD>
                 <TD>{run.attempts}/{run.maxAttempts}</TD>
                 <TD className="max-w-72 break-words text-xs text-red-700">{run.errorMessage ?? "—"}</TD>

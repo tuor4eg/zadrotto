@@ -34,7 +34,22 @@ export function createCoverRecoveryResolver(loadRuntime: () => Promise<RecoveryR
     policy.signal.throwIfAborted();
     const providers = getCoverProvidersForMediaType(item.mediaType, runtime.providers, runtime.settings);
     const savedProvider = item.coverSourceProvider;
-    const saved = savedProvider && item.coverSourceExternalId ? parseSavedCoverSource(savedProvider, item.coverSourceExternalId) : null;
+    let saved = savedProvider && item.coverSourceExternalId ? parseSavedCoverSource(savedProvider, item.coverSourceExternalId) : null;
+    if (savedProvider === "musicbrainz" && item.coverSourceExternalId && item.coverAttribution) {
+      const identity = /^musicbrainz:([0-9a-f-]{36}):Q[1-9]\d*:[1-9]\d*:photo$/.exec(item.coverSourceExternalId);
+      const original = URL.canParse(item.coverAttribution.originalUrl) ? new URL(item.coverAttribution.originalUrl) : null;
+      if (identity && original && original.protocol === "https:" && original.hostname === "upload.wikimedia.org") {
+        saved = { externalId: identity[1], imageUrl: original.href, specificImage: true };
+      }
+    }
+    if (savedProvider === "fanart-tv" && item.coverSourceExternalId && item.coverAttribution) {
+      const identity = /^music:([0-9a-f-]{36}):(hdmusiclogo|musiclogo|artistthumb):[0-9]+$/.exec(item.coverSourceExternalId);
+      const original = URL.canParse(item.coverAttribution.originalUrl) ? new URL(item.coverAttribution.originalUrl) : null;
+      if (identity && original && original.protocol === "https:" && original.hostname === "assets.fanart.tv" &&
+          !original.username && !original.password && !original.port) {
+        saved = { externalId: identity[1], imageUrl: original.href, specificImage: true };
+      }
+    }
     const attempts: { provider: string; source: SavedSource; saved: boolean }[] = [];
     if (savedProvider === 'tmdb' && item.coverSourceExternalId && ((item.mediaType === 'film' && !item.coverSourceExternalId.startsWith('movie:')) || (item.mediaType === 'series' && !item.coverSourceExternalId.startsWith('tv:')))) return { kind: 'skip', code: 'source-media-type-mismatch' };
     if (saved && savedProvider) attempts.push({ provider: savedProvider, source: saved, saved: true });
@@ -45,7 +60,7 @@ export function createCoverRecoveryResolver(loadRuntime: () => Promise<RecoveryR
       const provider = providers.find(p => p.code === attempt.provider);
       if (!provider) continue;
       const exact = attempt.saved && attempt.source.imageUrl && !policy.forceReplacement;
-      if (exact) return { kind: 'candidate', exactImage: true, replacement: false, candidate: { id: item.coverSourceExternalId!, provider: provider.code, title: item.title, imageUrl: attempt.source.imageUrl!, sourcePageUrl: item.coverSourcePageUrl } };
+      if (exact) return { kind: 'candidate', exactImage: true, replacement: false, candidate: { id: item.coverSourceExternalId!, provider: provider.code, title: item.title, imageType: item.coverImageType ?? "cover", imageUrl: attempt.source.imageUrl!, sourcePageUrl: item.coverSourcePageUrl, ...(item.coverAttribution ? { attribution: item.coverAttribution } : {}) } };
       if (attempt.source.specificImage && !policy.allowReplacement) continue;
       if (!provider.getCoverCandidatesByTitleSource || (coverProviderRequiresCredentials(provider.code) && !runtime.options.providerCredentials?.[provider.code])) continue;
       try {
@@ -53,6 +68,16 @@ export function createCoverRecoveryResolver(loadRuntime: () => Promise<RecoveryR
         // MangaUpdates reserves at the HTTP boundary, like the shared registry exact path.
         const permission = provider.code === 'mangaupdates' ? true : await runtime.options.beforeProviderSearch?.(provider.code) ?? true;
         if (permission !== true) throw new CoverRecoveryError(permission === false ? 'provider-daily-limit' : permission, true, permission === 'rate-limit-unavailable' ? 60 : 3600);
+        if (provider.code === "fanart-tv" && attempt.saved) {
+          const { getFanartMusicCandidateById } = await import("./providers/fanart-tv");
+          const selected = await runWithProviderRequestTimeout(runtime.options.requestTimeoutMs ?? 15000,
+            () => getFanartMusicCandidateById(item.coverSourceExternalId!, runtime.options), policy.signal);
+          if (selected) return {
+            kind: "candidate", candidate: { ...selected, title: item.title },
+            exactImage: true, replacement: false,
+          };
+          continue;
+        }
         const candidates = await runWithProviderRequestTimeout(runtime.options.requestTimeoutMs ?? 15000, () => provider.getCoverCandidatesByTitleSource!({ title: item.title, originalTitle: item.originalTitle, mediaType: item.mediaType as Parameters<NonNullable<MediaProvider['getCoverCandidatesByTitleSource']>>[0]['mediaType'], releaseYear: item.releaseYear, titleSource: { provider: provider.code, externalId: attempt.source.externalId } }, { ...runtime.options, signal: policy.signal } as CoverSearchOptions), policy.signal, { strictHttpErrors: true });
         policy.signal.throwIfAborted();
         const candidate = candidates.find(c => {

@@ -12,6 +12,7 @@ export const CREATOR_IMAGE_KINDS = [
   { type: "organization", provider: "tmdb", resourceType: "company", prefix: "company:" },
   { type: "organization", provider: "tmdb", resourceType: "network", prefix: "network:" },
   { type: "organization", provider: "igdb", resourceType: "company", prefix: "company:" },
+  { type: "person", provider: "musicbrainz", resourceType: "artist", prefix: "" },
 ] as const;
 export type ImageBinding = { id: number; provider: string; externalCreatorId: string };
 export function creatorImageCandidates(type: string, bindings: ImageBinding[]) {

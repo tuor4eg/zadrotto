@@ -39,7 +39,7 @@ test("invalid payload fails terminally without requeue", async () => {
       finish: async (input) => { completions.push(input); return null; },
       requeue: async () => { requeues += 1; return null; },
     },
-    run: { attempts: 1, id: 10, jobId: null, lockToken: "token", maxAttempts: 3, payload: {}, source: "event", timeoutSeconds: 1, type: "test.job" } as never,
+    run: { queue: "interactive", priority: 1, attempts: 1, id: 10, jobId: null, lockToken: "token", maxAttempts: 3, payload: {}, source: "event", timeoutSeconds: 1, type: "test.job" } as never,
   });
   assert.equal(requeues, 0);
   assert.equal(completions[0]?.status, "failed");
@@ -59,7 +59,7 @@ test("unknown exceptions store a safe generic message", async () => {
         finish: async (input) => { completions.push(input); return null; },
         requeue: async () => null,
       },
-      run: { attempts: 1, id: 11, jobId: null, lockToken: "token", maxAttempts: 1, payload: {}, source: "event", timeoutSeconds: 1, type: "test.job" } as never,
+      run: { queue: "interactive", priority: 1, attempts: 1, id: 11, jobId: null, lockToken: "token", maxAttempts: 1, payload: {}, source: "event", timeoutSeconds: 1, type: "test.job" } as never,
     });
   } finally {
     console.error = originalConsoleError;
@@ -83,7 +83,7 @@ test("timeout aborts a cooperative handler and requeues the same run", async () 
       finish: async () => null,
       requeue: async (input) => { requeues.push(input); return null; },
     },
-    run: { attempts: 1, id: 12, jobId: null, lockToken: "same-run-token", maxAttempts: 2, payload: {}, source: "event", timeoutSeconds: 0.01, type: "test.job" } as never,
+    run: { queue: "interactive", priority: 1, attempts: 1, id: 12, jobId: null, lockToken: "same-run-token", maxAttempts: 2, payload: {}, source: "event", timeoutSeconds: 0.01, type: "test.job" } as never,
   });
   assert.equal(requeues.length, 1);
   assert.equal(requeues[0]?.id, 12);
@@ -101,7 +101,7 @@ test("rate-limit deferral keeps the same run without consuming retry attempts", 
       requeue: async () => null,
       defer: async (input) => { deferred.push(input); return null as never; },
     },
-    run: { attempts: 3, id: 13, jobId: 1, lockToken: "token", maxAttempts: 3, payload: {}, source: "event", timeoutSeconds: 10, type: "test.job" } as never,
+    run: { queue: "interactive", priority: 1, attempts: 3, id: 13, jobId: 1, lockToken: "token", maxAttempts: 3, payload: {}, source: "event", timeoutSeconds: 10, type: "test.job" } as never,
   });
   assert.equal(deferred[0]?.delaySeconds, 120);
   assert.equal(deferred[0]?.id, 13);
@@ -120,7 +120,7 @@ test("worker shutdown aborts the running handler and requeues its work", async (
       }),
     }),
     operations: { isCurrent: async () => true, finish: async () => null, requeue: async (input) => { requeues.push(input); return null; } },
-    run: { attempts: 1, id: 14, jobId: null, lockToken: "token", maxAttempts: 2, payload: {}, source: "manual", timeoutSeconds: 3600, type: "test.job" } as never,
+    run: { queue: "interactive", priority: 1, attempts: 1, id: 14, jobId: null, lockToken: "token", maxAttempts: 2, payload: {}, source: "manual", timeoutSeconds: 3600, type: "test.job" } as never,
   });
   assert.equal(requeues[0]?.errorCode, "interrupted");
 });
@@ -135,7 +135,7 @@ test("worker refuses stale ownership before entering the handler", async () => {
       finish: async () => { mutations++; return null; },
       requeue: async () => { mutations++; return null; },
     },
-    run: { attempts: 1, id: 20, jobId: null, lockToken: "cancelled-token", maxAttempts: 3, payload: {}, source: "manual", timeoutSeconds: 10, type: "test.job" } as never,
+    run: { queue: "interactive", priority: 1, attempts: 1, id: 20, jobId: null, lockToken: "cancelled-token", maxAttempts: 3, payload: {}, source: "manual", timeoutSeconds: 10, type: "test.job" } as never,
   });
   assert.equal(entered, false);
   assert.equal(mutations, 0);
@@ -155,7 +155,7 @@ test("worker detects cancellation during execution and aborts without reviving t
       requeue: async () => { mutations++; return null; },
       defer: async () => { mutations++; return null as never; },
     },
-    run: { attempts: 1, id: 21, jobId: null, lockToken: "cancelled-token", maxAttempts: 3, payload: {}, source: "manual", timeoutSeconds: 10, type: "test.job" } as never,
+    run: { queue: "interactive", priority: 1, attempts: 1, id: 21, jobId: null, lockToken: "cancelled-token", maxAttempts: 3, payload: {}, source: "manual", timeoutSeconds: 10, type: "test.job" } as never,
   });
   assert.ok(checks >= 2);
   assert.equal(aborted, true);
@@ -173,16 +173,22 @@ test("queue queries retain locking, deduplication, and token guards", async () =
   assert.match(source, /eq\(jobRuns\.status, "running"\), lte\(jobRuns\.lockExpiresAt, now\)/);
 });
 
-test("standalone worker has an independent recovery loop and server-only runtime support", async () => {
+test("standalone critical worker runs recovery independently and all workers support server-only runtime", async () => {
   const [runner, handlers, makefile, packageJson] = await Promise.all([
     readFile(new URL("../src/jobs/worker.ts", import.meta.url), "utf8"),
     readFile(new URL("../src/lib/jobs/handlers.ts", import.meta.url), "utf8"),
     readFile(new URL("../Makefile", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8"),
   ]);
-  assert.match(runner, /Promise\.all\(\[runClaimLoop\(\), runRecoveryLoop\(\)\]\)/);
+  assert.match(runner, /Promise\.all\(\[runClaimLoop\(\),/);
+  assert.match(runner, /queue === "critical" \? \[runRecoveryLoop\(\)\] : \[\]/);
   assert.match(handlers, /server-only/);
-  assert.match(packageJson, /NODE_PATH=\.\/node_modules\/next\/dist\/compiled NODE_OPTIONS=--conditions=react-server tsx src\/jobs\/worker\.ts/);
+  const scripts = JSON.parse(packageJson).scripts as Record<string, string>;
+  assert.match(scripts["jobs:worker"], /--conditions=react-server/);
+  assert.match(scripts["jobs:worker"], /--import tsx src\/jobs\/worker\.ts/);
+  assert.match(scripts["jobs:worker:critical"], /--queue critical/);
+  assert.match(scripts["jobs:worker:interactive"], /--queue interactive/);
+  assert.match(scripts["jobs:worker:background"], /--queue background/);
   assert.match(makefile, /--target jobs-runner/);
   assert.match(makefile, /docker push \$\(JOBS_IMAGE\)/);
 });

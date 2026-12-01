@@ -12,6 +12,7 @@ function submittedPayload(type: string, payload: Record<string, unknown>) {
 }
 test("untouched typed schedule forms preserve configured values, zero reserve and other payload fields", () => {
   for (const [type, payload] of [
+    ["media.musicbrainz-tracklists", { limit: 25, maxAlbums: 42, maxRuntimeSeconds: 90 }],
     ["media.metadata-backfill", { limit: 13, quotaReserve: 0, mediaType: "film", force: false, partsOnly: false }],
     ["media.metadata-refresh", { limit: 11, staleDays: 123, quotaReserve: 432 }],
     ["media.cover-thumbnails-backfill", { limit: 37, mediaItemId: 42 }],

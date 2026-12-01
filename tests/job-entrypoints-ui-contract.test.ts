@@ -17,13 +17,13 @@ test("schedule editing retains payload and uses typed fields instead of empty JS
   assert.match(source, /initialPayload=\{selectedType === job\?\.type \? job.payload : \{\}\}/);
   assert.doesNotMatch(source, /name="payload" value="\{\}"/);
   assert.match(manage, /input.payload === undefined && current.type === input.type \? current.payload/);
-  assert.match(source, /grid gap-3 xl:hidden/);
+  assert.match(source, /grid(?: min-w-0)? gap-3 xl:hidden/);
 });
 
 test("migration catalog has an empty state and its own typed forms", () => {
   const page = read("src/app/admin/(protected)/tools/jobs/migrations/page.tsx");
   const form = read("src/app/admin/(protected)/tools/jobs/migrations/migration-form.tsx");
-  assert.match(page, /Сейчас нет доступных миграций/);
+  assert.match(page, /доступных миграций сейчас нет/);
   assert.match(page, /manualPlacement === "migration"/);
   assert.match(form, /useState\(true\)/);
   assert.match(form, /enqueueMigrationJobAction/);

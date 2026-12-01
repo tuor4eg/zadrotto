@@ -37,9 +37,9 @@ const signal = () => new AbortController().signal;
 
 test("image policy separates namespaces and deterministically prioritizes sources", () => {
   const people = creatorImageCandidates("person", [...personBindings, { id: 3, provider: "tmdb", externalCreatorId: "company:7" }]);
-  assert.deepEqual(people.map(c => [c.kind.provider, c.target?.externalId]), [["fantlab", "8"], ["anilist", undefined], ["tmdb", "7"]]);
+  assert.deepEqual(people.map(c => [c.kind.provider, c.target?.externalId]), [["roblox", undefined], ["comic-vine", undefined], ["fantlab", "8"], ["anilist", undefined], ["tmdb", "7"], ["musicbrainz", undefined]]);
   const organizations = creatorImageCandidates("organization", [...personBindings, { id: 3, provider: "tmdb", externalCreatorId: "company:7" }, { id: 4, provider: "igdb", externalCreatorId: "company:9" }, { id: 5, provider: "tmdb", externalCreatorId: "network:7" }, { id: 6, provider: "tmdb", externalCreatorId: "network:x" }]);
-  assert.deepEqual(organizations.map(c => [c.kind.provider, c.kind.resourceType, c.target?.externalId]), [["tmdb", "company", "7"], ["tmdb", "network", "7"], ["igdb", "company", "9"]]);
+  assert.deepEqual(organizations.map(c => [c.kind.provider, c.kind.resourceType, c.target?.externalId]), [["roblox", "group", undefined], ["comic-vine", "publisher", undefined], ["tmdb", "company", "7"], ["tmdb", "network", "7"], ["igdb", "company", "9"]]);
   assert.equal(organizations.find(c => c.kind.resourceType === "network")?.bindings.length, 1);
 });
 
@@ -208,4 +208,25 @@ serviceTest("concurrent edit during refresh aborts image download",async()=>{
   const f=fixture();const fetch=f.deps.fetchProfile!;
   f.deps.fetchProfile=async(...args)=>{const raw=await fetch(...args);f.setState([{...f.getState()[0],creator:{...f.getState()[0].creator,avatarObjectKey:"manual.webp",avatarSource:"manual",avatarVersion:3}}] as State);return raw;};
   assert.equal(await fillCreatorImage(1,signal(),{refreshBindingId:2},f.deps),"source-changed");assert.deepEqual(f.calls,["profile:tmdb","attach"]);
+});
+
+serviceTest("MusicBrainz fills a confirmed person through shared avatar storage with Commons attribution", async () => {
+  const { commonsPhotoCandidate } = await import("../src/lib/providers/musicbrainz-photos");
+  const id = "0944e98f-0b9f-4574-babc-7badf4cd0f74";
+  const candidate = commonsPhotoCandidate({ url: "https://upload.wikimedia.org/person.jpg", thumburl: "https://upload.wikimedia.org/thumb.jpg", descriptionurl: "https://commons.wikimedia.org/wiki/File:Person.jpg", width: 600, height: 800, extmetadata: { Artist: { value: "Photographer" }, LicenseUrl: { value: "https://creativecommons.org/licenses/by/2.0" } } }, "Person", id)!;
+  candidate.imageType = "photo";
+  const f = fixture();
+  f.setBindings([{ id: 15, provider: "musicbrainz", externalCreatorId: id }]);
+  f.profiles.musicbrainz = { id, name: "Person", photos: [candidate] } as unknown as JSONValue;
+  assert.equal(await fillCreatorImage(1, signal(), {}, f.deps), "stored");
+  assert.deepEqual(f.calls, ["profile:musicbrainz", "attach", "image:musicbrainz", "portrait", "upload", "commit"]);
+  assert.equal(f.commits[0].attribution?.author, "Photographer");
+  assert.equal(f.commits[0].attribution?.licenseName, "CC BY 2.0");
+  assert.match(f.commits[0].attribution!.changes, /квадрата/);
+  assert.equal(f.commits[0].binding.externalCreatorId, id);
+  f.profiles.musicbrainz = { id, name: "Person", photos: [] };
+  assert.equal(await fillCreatorImage(1, signal(), {}, f.deps), "missing-image");
+  f.deps.fetchProfile = async () => { throw new Error("Commons unavailable"); };
+  await assert.rejects(fillCreatorImage(1, signal(), {}, f.deps), /Commons unavailable/);
+  assert.equal(f.commits.length, 1);
 });

@@ -1,8 +1,9 @@
 import "dotenv/config";
 
-import { getDbClient } from "@/db";
+import { configureRuntimeRole } from "@/lib/services/runtime-profile";
 import { JOB_SCHEDULER_BATCH_SIZE, JOB_SCHEDULER_POLL_MS } from "./runtime";
-import { runSchedulerTick } from "@/lib/jobs/scheduler";
+
+configureRuntimeRole("scheduler");
 
 let stopping = false;
 const shutdownController = new AbortController();
@@ -27,6 +28,7 @@ function wait(ms: number) {
 }
 
 async function main() {
+  const { runSchedulerTick } = await import("@/lib/jobs/scheduler");
   while (!stopping) {
     try {
       const runs = await runSchedulerTick({ limit: JOB_SCHEDULER_BATCH_SIZE });
@@ -38,11 +40,10 @@ async function main() {
   }
 }
 
-void main().then(
-  () => getDbClient().end({ timeout: 5 }).catch(() => undefined),
-  async (error) => {
-    console.error("jobs scheduler: fatal error", error);
-    process.exitCode = 1;
-    await getDbClient().end({ timeout: 5 }).catch(() => undefined);
-  },
-);
+void main().catch((error) => {
+  console.error("jobs scheduler: fatal error", error);
+  process.exitCode = 1;
+}).finally(async () => {
+  const { getDbClient } = await import("@/db");
+  await getDbClient().end({ timeout: 5 }).catch(() => undefined);
+});

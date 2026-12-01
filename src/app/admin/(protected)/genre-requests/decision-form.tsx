@@ -16,8 +16,8 @@ function SubmitDecision() {
   return <Button type="submit" disabled={pending}>{pending ? "Сохранение…" : "Сохранить решение"}</Button>;
 }
 
-export function GenreRequestDecisionForm({ requestId, genres, franchiseOptions = [], action }: {
-  franchiseOptions?: SearchableFranchiseOption[]; requestId: number; genres: readonly MediaItemGenre[]; action: (formData: FormData) => Promise<void>;
+export function GenreRequestDecisionForm({ requestId, name, genres, franchiseOptions = [], action }: {
+  franchiseOptions?: SearchableFranchiseOption[]; requestId: number; name: string; genres: readonly MediaItemGenre[]; action: (formData: FormData) => Promise<void>;
 }) {
   const [replacementFranchiseId, setReplacementFranchiseId] = useState("");
   const [decision, setDecision] = useState("map");
@@ -43,7 +43,7 @@ export function GenreRequestDecisionForm({ requestId, genres, franchiseOptions =
       </label>)}
     </fieldset>
     {decision === "create" ? <div className="grid gap-2">
-      <Label htmlFor="new-genre-name">Название</Label><Input id="new-genre-name" name="name" required aria-describedby="new-genre-hint" />
+      <Label htmlFor="new-genre-name">Название</Label><Input id="new-genre-name" name="name" defaultValue={name} required aria-describedby="new-genre-hint" />
       <p id="new-genre-hint" className="text-xs leading-5 text-stone-500">Название используется во всех карточках записей с этим жанром.</p>
       <Label htmlFor="new-genre-series">Заменяющая серия</Label>
       <SearchableFranchiseSelect id="new-genre-series" name="replacementFranchiseId" options={franchiseOptions}

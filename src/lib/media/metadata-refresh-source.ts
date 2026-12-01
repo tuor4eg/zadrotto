@@ -32,6 +32,7 @@ const MEDIA_PROVIDER_CODES = [
   "anilist",
   "fantlab",
   "roblox",
+  "musicbrainz",
 ] as const satisfies readonly MediaProviderCode[];
 
 function isMediaProviderCode(value: string | null | undefined): value is MediaProviderCode {
@@ -76,6 +77,11 @@ export function normalizeMetadataExternalId(
   pageUrl?: string | null,
 ) {
   const value = externalId?.trim() || "";
+
+  if (provider === "musicbrainz") {
+    const id = value || pageUrl?.match(/musicbrainz\.org\/artist\/([0-9a-f-]+)/i)?.[1] || "";
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id.toLowerCase() : null;
+  }
 
   if (provider === "mangaupdates") {
     const id = getColonPartExternalId(value, "series") ?? value;

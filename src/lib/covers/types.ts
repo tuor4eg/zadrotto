@@ -1,6 +1,8 @@
 import type { MediaType } from "@/lib/media/types";
 
 export type MediaProviderCode =
+  | "fanart-tv"
+  | "musicbrainz"
   | "mangaupdates"
   | "bgg"
   | "tmdb"
@@ -17,6 +19,8 @@ export type MediaProviderCode =
 export type CoverProviderCode = MediaProviderCode;
 
 export const COVER_PROVIDER_CODES = [
+  "fanart-tv",
+  "musicbrainz",
   "mangaupdates",
   "bgg",
   "tmdb",
@@ -35,7 +39,23 @@ export function isCoverProviderCode(value: string): value is CoverProviderCode {
   return COVER_PROVIDER_CODES.some((providerCode) => providerCode === value);
 }
 
+export type CoverAttribution = {
+  copyright?: string;
+  sourceLink?: string;
+  author: string;
+  licenseName: string;
+  licenseUrl: string;
+  sourceUrl: string;
+  originalUrl: string;
+  changes: string;
+};
+
+export type CoverImageType = "cover" | "logo" | "photo";
+
 export type CoverCandidate = {
+  imageType?: CoverImageType;
+  thumbnailUrl?: string;
+  attribution?: CoverAttribution;
   id: string;
   provider: CoverProviderCode;
   title: string;
@@ -138,9 +158,13 @@ export type TitleMetadataOptions = ProviderSearchOptions & {
   enrichTitleFields?: boolean;
 };
 
+export type ProviderConnectionError = "missing-credentials" | "invalid-credentials" | "timeout" | "unavailable";
+
 export type MediaProvider = {
   code: MediaProviderCode;
   mediaTypes: readonly MediaType[];
+  supportsTitleSource?(input: TitleMetadataInput): boolean;
+  checkConnection?(credentials?: Record<string, string>): Promise<ProviderConnectionError | null>;
   searchCoverCandidates?(
     input: CoverSearchInput,
     options: CoverSearchOptions,
@@ -167,6 +191,8 @@ export type CoverProvider = MediaProvider & {
 };
 
 export type CoverSourceInput = {
+  imageType?: CoverImageType;
+  attribution?: CoverAttribution | null;
   provider: CoverProviderCode | null;
   externalId: string | null;
   pageUrl: string | null;

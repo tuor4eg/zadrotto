@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { MediaItemRatingModal } from "@/app/media-item-rating-dialog";
 import { AuthorLoginModal } from "@/app/author/login/author-login-modal";
@@ -10,11 +11,16 @@ import { TitlePartDescriptionDialog } from "@/components/archive/title-part-desc
 import type { TitlePartView } from "@/db/queries/title-parts";
 import { MEDIA_IDENTITY_FONT_CLASS_NAME } from "@/lib/media/carrier-frame";
 import type { MediaType } from "@/lib/media/types";
+import { SearchInput } from "@/components/ui/search-input";
+import { normalizeSearchText } from "@/lib/search/normalize";
+import { filterMusicDiscography } from "@/lib/media/music-discography-search";
+import { getVisibleMusicDiscography } from "@/lib/media/music-discography-visibility";
 import { getTitlePartLabel, getTitlePartsHeading, isTitlePartRateable } from "@/lib/media/title-parts";
 import { getDemoPartRating, deleteDemoPartRating } from "@/lib/user-state/demo-actions";
 import { useDemoProfile } from "@/lib/user-state/use-demo-profile";
 
-export function TitlePartsSection({ parts, mediaItemCode, mediaType, title, currentAuthor }: {
+export function TitlePartsSection({ parts, mediaItemCode, mediaType, title, currentAuthor, heading }: {
+  heading?: string;
   parts: TitlePartView[];
   mediaItemCode: string;
   mediaType: MediaType;
@@ -28,6 +34,7 @@ export function TitlePartsSection({ parts, mediaItemCode, mediaType, title, curr
   const isDemo = !currentAuthor && profile?.import.importedAt == null && Boolean(profile);
   const [columns, setColumns] = useState(3);
   const [expanded, setExpanded] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedPartId, setSelectedPartId] = useState<number | null>(null);
   const [descriptionPartId, setDescriptionPartId] = useState<number | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
@@ -55,7 +62,12 @@ export function TitlePartsSection({ parts, mediaItemCode, mediaType, title, curr
       }
     }
   }, [isDemo, mediaItemCode, parts, profile]);
-  const visibleParts = parts.filter((part) => part.type !== "season" || part.number !== 0);
+  const visibleParts = useMemo(() => {
+    const discographyParts = mediaType === "music" ? getVisibleMusicDiscography(parts) : parts;
+    return discographyParts.filter(part => part.type !== "season" || part.number !== 0);
+  }, [parts, mediaType]);
+  const searching = mediaType === "music" && normalizeSearchText(searchQuery) !== "";
+  const matchingParts = useMemo(() => mediaType === "music" ? filterMusicDiscography(visibleParts, searchQuery) : visibleParts, [visibleParts, searchQuery, mediaType]);
   const selected = visibleParts.find((part) => part.id === selectedPartId && isTitlePartRateable(part));
   const describedPart = visibleParts.find((part) => part.id === descriptionPartId);
   function myRating(part: TitlePartView) {
@@ -64,23 +76,35 @@ export function TitlePartsSection({ parts, mediaItemCode, mediaType, title, curr
   if (visibleParts.length === 0) return null;
   return <section aria-labelledby={`${id}-heading`} className="w-full min-w-0">
     <div className="flex items-center justify-between gap-3">
-      <h2 id={`${id}-heading`} className={`min-w-0 text-xs font-semibold uppercase leading-6 text-stone-600 ${MEDIA_IDENTITY_FONT_CLASS_NAME}`}>{getTitlePartsHeading(visibleParts)}</h2>
-      {visibleParts.length > columns ? (
+      <h2 id={`${id}-heading`} className={`min-w-0 text-xs font-semibold uppercase leading-6 text-stone-600 ${MEDIA_IDENTITY_FONT_CLASS_NAME}`}>{heading ?? getTitlePartsHeading(visibleParts)}</h2>
+      {!searching && visibleParts.length > columns ? (
         <button type="button" aria-expanded={expanded} aria-controls={`${id}-parts`}
-          className="shrink-0 text-sm underline underline-offset-4" onClick={() => setExpanded((value) => !value)}>
+          className="shrink-0 cursor-pointer text-sm underline underline-offset-4" onClick={() => setExpanded((value) => !value)}>
           {expanded ? "Свернуть" : `Показать все ${visibleParts.length} →`}
         </button>
       ) : null}
     </div>
+    {mediaType === "music" ? <div className="relative mb-2 mt-2 w-full max-w-xs">
+      <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-stone-400" />
+      <SearchInput
+      aria-label="Поиск по альбомам и песням"
+      aria-controls={`${id}-parts`}
+      placeholder="введите альбом или песню"
+      value={searchQuery}
+      onChange={event => setSearchQuery(event.currentTarget.value)}
+      clearLabel="Очистить поиск по дискографии"
+      className="h-8 pl-10 text-xs"
+    /></div> : null}
     <div ref={container} id={`${id}-parts`} className="mt-1 grid gap-2.5 sm:gap-3"
       style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-      {(expanded ? visibleParts : visibleParts.slice(0, columns)).map((part) => <TitlePartCard key={part.id} part={part} mediaType={mediaType} myRating={myRating(part)}
+      {(expanded || searching ? matchingParts : matchingParts.slice(0, columns)).map((part) => <TitlePartCard key={part.id} part={part} mediaType={mediaType} myRating={myRating(part)}
         onDescribe={() => setDescriptionPartId(part.id)}
         onRate={() => {
           if (!isTitlePartRateable(part)) return;
           setSelectedPartId(part.id);
           if (!currentAuthor && !isDemo) setLoginOpen(true);
         }} />)}
+      {matchingParts.length === 0 ? <p role="status" className="col-span-full py-3 text-sm text-stone-500">Альбомы и песни не найдены.</p> : null}
     </div>
     {describedPart?.description?.trim() ? <TitlePartDescriptionDialog
       title={`${title} — ${getTitlePartLabel(describedPart)}`}

@@ -1,4 +1,6 @@
+import type { JobQueue, JobPriority } from "@/lib/jobs/scheduling";
 import { sql } from "drizzle-orm";
+import type { CoverAttribution, CoverImageType } from "@/lib/covers/types";
 import type { GameCompanyReference } from "@/lib/creators/game-companies";
 import {
   check,
@@ -281,6 +283,7 @@ export const providerRateLimits = pgTable(
   {
     providerCode: text("provider_code").notNull(),
     searchesPerDay: integer("searches_per_day").default(1000).notNull(),
+    httpIntervalSeconds: integer("http_interval_seconds").default(10).notNull(),
     ...timestamps(),
   },
   (table) => [
@@ -288,6 +291,7 @@ export const providerRateLimits = pgTable(
       columns: [table.providerCode],
       name: "provider_rate_limits_pk",
     }),
+    check("provider_rate_limits_http_interval_seconds_check", sql`${table.httpIntervalSeconds} between 2 and 3600`),
     check("provider_rate_limits_searches_per_day_check", sql`${table.searchesPerDay} >= 1`),
   ],
 );
@@ -951,6 +955,8 @@ export const jobRuns = pgTable(
       onDelete: "set null",
     }),
     type: text("type").notNull(),
+    queue: text("queue").$type<JobQueue>(),
+    priority: integer("priority").$type<JobPriority>(),
     payload: jsonb("payload").$type<Record<string, unknown>>().default({}).notNull(),
     source: text("source").notNull(),
     status: text("status").default("queued").notNull(),
@@ -978,7 +984,10 @@ export const jobRuns = pgTable(
     index("job_runs_platform_catalogue_idx").on(table.id).where(sql`${table.type}='media.platform-logos-sync' and ${table.payload}->'checkpoint'->>'stage'='complete'`),
     uniqueIndex("job_runs_platform_logos_active_idx").on(table.type).where(sql`${table.type} = 'media.platform-logos-sync' and ${table.status} in ('queued','running')`),
     uniqueIndex("job_runs_creator_name_localization_active_unique").on(table.type).where(sql`${table.type} = 'media.creator-name-localization' and ${table.status} in ('queued','running')`),
-    index("job_runs_queue_idx").on(table.availableAt, table.id).where(sql`${table.status} = 'queued'`),
+    index("job_runs_queue_priority_available_idx").on(table.queue, table.priority, table.availableAt, table.id).where(sql`${table.status} = 'queued'`),
+    index("job_runs_queue_available_idx").on(table.queue, table.availableAt, table.id).where(sql`${table.status} = 'queued'`),
+    uniqueIndex("job_runs_musicbrainz_tracklists_active_unique").on(table.jobId).where(sql`${table.type} = 'media.musicbrainz-tracklists' and ${table.jobId} is not null and ${table.status} in ('queued','running')`),
+    check("job_runs_scheduling_check", sql`(${table.queue} is null and ${table.priority} is null and ${table.status} not in ('queued','running')) or (${table.queue} is not null and ${table.queue} in ('critical','interactive','background') and ${table.priority} is not null and ${table.priority} in (0,1,2))`),
     index("job_runs_recovery_idx").on(table.lockExpiresAt).where(sql`${table.status} = 'running'`),
     index("job_runs_job_created_idx").on(table.jobId, table.createdAt),
     index("job_runs_job_finished_idx").on(table.jobId, table.finishedAt),
@@ -1570,6 +1579,8 @@ export const mediaItems = pgTable(
     coverSourceProvider: text("cover_source_provider"),
     coverSourceExternalId: text("cover_source_external_id"),
     coverSourcePageUrl: text("cover_source_page_url"),
+    coverImageType: text("cover_image_type").$type<CoverImageType>().notNull().default("cover"),
+    coverAttribution: jsonb("cover_attribution").$type<CoverAttribution>(),
     authorCreationRequestId: text("author_creation_request_id"),
     createdByAuthorId: integer("created_by_author_id").references(() => authors.id),
     publicationStatus: publicationStatusEnum("publication_status")
@@ -1584,6 +1595,7 @@ export const mediaItems = pgTable(
     ...timestamps(),
   },
   (table) => [
+    check("media_items_cover_image_type_check", sql`${table.coverImageType} in ('cover', 'logo', 'photo')`),
     index("media_items_shikimori_pending_idx").on(table.mediaType, table.id).where(sql`${table.shikimoriEnrichmentAttemptedAt} is null`),
     index("media_items_feed_author_created_idx").on(table.createdByAuthorId, sql`${table.createdAt} desc`, sql`${table.id} desc`).where(sql`${table.publicationStatus}='published'`),
     index("media_items_feed_created_idx").on(sql`${table.createdAt} desc`, sql`${table.id} desc`).where(sql`${table.publicationStatus}='published'`),
@@ -2058,7 +2070,8 @@ export const creators = pgTable("creators", {
   birthDate: text("birth_date"),
   deathDate: text("death_date"),
   avatarObjectKey: text("avatar_object_key"),
-  avatarSource: text("avatar_source").$type<"manual" | "fantlab" | "igdb" | "rawg" | "tmdb" | "anilist" | "comic-vine" | "roblox">(),
+  avatarSource: text("avatar_source").$type<"manual" | "fantlab" | "igdb" | "rawg" | "tmdb" | "anilist" | "comic-vine" | "roblox" | "musicbrainz">(),
+  avatarAttribution: jsonb("avatar_attribution").$type<CoverAttribution>(),
   avatarSourceExternalId: text("avatar_source_external_id"),
   avatarSourceUrl: text("avatar_source_url"),
   avatarOriginalUrl: text("avatar_original_url"),
@@ -2080,12 +2093,12 @@ export const creators = pgTable("creators", {
   index("creators_type_id_idx").on(t.typeId), check("creators_values_check", sql`btrim(${t.name}) <> '' and btrim(${t.slug}) <> ''`),
   check("creators_avatar_check", sql`(
     (${t.avatarObjectKey} is null and ${t.avatarSource} is null and ${t.avatarContentHash} is null
-      and ${t.avatarSourceExternalId} is null and ${t.avatarSourceUrl} is null and ${t.avatarOriginalUrl} is null and ${t.avatarFetchedAt} is null)
-    or (${t.avatarObjectKey} is not null and ${t.avatarSource} is not null and ${t.avatarSource} in ('manual','fantlab','igdb','rawg','tmdb','anilist','comic-vine','roblox')
+      and ${t.avatarSourceExternalId} is null and ${t.avatarSourceUrl} is null and ${t.avatarOriginalUrl} is null and ${t.avatarFetchedAt} is null and ${t.avatarAttribution} is null)
+    or (${t.avatarObjectKey} is not null and ${t.avatarSource} is not null and ${t.avatarSource} in ('manual','fantlab','igdb','rawg','tmdb','anilist','comic-vine','roblox','musicbrainz')
       and ${t.avatarContentHash} is not null and ${t.avatarContentHash} ~ '^[0-9a-f]{64}$'
       and ${t.avatarObjectKey} ~ '^avatars/creators/[1-9][0-9]*/[0-9a-f-]{36}[.]webp$'
-      and ((${t.avatarSource} = 'manual' and ${t.avatarSourceExternalId} is null and ${t.avatarSourceUrl} is null and ${t.avatarOriginalUrl} is null and ${t.avatarFetchedAt} is null)
-        or (${t.avatarSource} in ('fantlab','igdb','rawg','tmdb','anilist','comic-vine','roblox') and ${t.avatarSourceExternalId} is not null and ((${t.avatarSource} = 'fantlab' and ${t.avatarSourceExternalId} ~ '^[1-9][0-9]*$') or (${t.avatarSource} = 'anilist' and ${t.avatarSourceExternalId} ~ '^person:[1-9][0-9]*$') or (${t.avatarSource} = 'igdb' and ${t.avatarSourceExternalId} ~ '^company:[1-9][0-9]*$') or (${t.avatarSource} = 'tmdb' and ${t.avatarSourceExternalId} ~ '^(company|network|person):[1-9][0-9]*$') or (${t.avatarSource} = 'rawg' and ${t.avatarSourceExternalId} ~ '^(developer|publisher):[1-9][0-9]*$') or (${t.avatarSource} = 'comic-vine' and ${t.avatarSourceExternalId} ~ '^(person|publisher):[1-9][0-9]*$') or (${t.avatarSource} = 'roblox' and ${t.avatarSourceExternalId} ~ '^(user|group):[1-9][0-9]*$'))
+      and ((${t.avatarSource} = 'manual' and ${t.avatarSourceExternalId} is null and ${t.avatarSourceUrl} is null and ${t.avatarOriginalUrl} is null and ${t.avatarFetchedAt} is null and ${t.avatarAttribution} is null)
+        or (${t.avatarSource} in ('fantlab','igdb','rawg','tmdb','anilist','comic-vine','roblox','musicbrainz') and ${t.avatarSourceExternalId} is not null and ((${t.avatarSource} = 'fantlab' and ${t.avatarSourceExternalId} ~ '^[1-9][0-9]*$') or (${t.avatarSource} = 'anilist' and ${t.avatarSourceExternalId} ~ '^person:[1-9][0-9]*$') or (${t.avatarSource} = 'igdb' and ${t.avatarSourceExternalId} ~ '^company:[1-9][0-9]*$') or (${t.avatarSource} = 'tmdb' and ${t.avatarSourceExternalId} ~ '^(company|network|person):[1-9][0-9]*$') or (${t.avatarSource} = 'rawg' and ${t.avatarSourceExternalId} ~ '^(developer|publisher):[1-9][0-9]*$') or (${t.avatarSource} = 'comic-vine' and ${t.avatarSourceExternalId} ~ '^(person|publisher):[1-9][0-9]*$') or (${t.avatarSource} = 'musicbrainz' and ${t.avatarSourceExternalId} ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') or (${t.avatarSource} = 'roblox' and ${t.avatarSourceExternalId} ~ '^(user|group):[1-9][0-9]*$'))
           and ${t.avatarSourceUrl} is not null and ${t.avatarOriginalUrl} is not null and ${t.avatarFetchedAt} is not null)))
   ) and ${t.avatarVersion} >= 0`),
   uniqueIndex("creators_avatar_object_key_unique").on(t.avatarObjectKey).where(sql`${t.avatarObjectKey} is not null`),
@@ -2148,7 +2161,7 @@ export const providerCreatorBindings = pgTable("provider_creator_bindings", {
   index("provider_creator_bindings_history_idx").on(t.provider, t.externalCreatorId),
   index("provider_creator_bindings_active_creator_idx").on(t.provider, t.creatorId).where(sql`${t.active}`),
   index("provider_creator_bindings_name_search_idx").using("gin", normalizedSearchIndexSql(t.externalCreatorName)).where(sql`${t.active}`),
-  check("provider_creator_bindings_values_check", sql`((${t.provider} in ('fantlab','bgg') and ${t.externalCreatorId} ~ '^[1-9][0-9]*$') or (${t.provider} = 'igdb' and ${t.externalCreatorId} ~ '^company:[1-9][0-9]*$') or (${t.provider} = 'tmdb' and ${t.externalCreatorId} ~ '^(company|network|person):[1-9][0-9]*$') or (${t.provider} = 'anilist' and ${t.externalCreatorId} ~ '^(person|studio):[1-9][0-9]*$') or (${t.provider} = 'rawg' and ${t.externalCreatorId} ~ '^(developer|publisher):[1-9][0-9]*$') or (${t.provider} in ('comic-vine','mangaupdates') and ${t.externalCreatorId} ~ '^(person|publisher):[1-9][0-9]*$') or (${t.provider} = 'roblox' and ${t.externalCreatorId} ~ '^(user|group):[1-9][0-9]*$')) and (${t.provider} <> 'bgg' or ${t.externalCreatorName} is not null)`),
+  check("provider_creator_bindings_values_check", sql`((${t.provider} in ('fantlab','bgg') and ${t.externalCreatorId} ~ '^[1-9][0-9]*$') or (${t.provider} = 'igdb' and ${t.externalCreatorId} ~ '^company:[1-9][0-9]*$') or (${t.provider} = 'tmdb' and ${t.externalCreatorId} ~ '^(company|network|person):[1-9][0-9]*$') or (${t.provider} = 'anilist' and ${t.externalCreatorId} ~ '^(person|studio):[1-9][0-9]*$') or (${t.provider} = 'rawg' and ${t.externalCreatorId} ~ '^(developer|publisher):[1-9][0-9]*$') or (${t.provider} in ('comic-vine','mangaupdates') and ${t.externalCreatorId} ~ '^(person|publisher):[1-9][0-9]*$') or (${t.provider} = 'roblox' and ${t.externalCreatorId} ~ '^(user|group):[1-9][0-9]*$') or (${t.provider} = 'musicbrainz' and ${t.externalCreatorId} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')) and (${t.provider} <> 'bgg' or ${t.externalCreatorName} is not null)`),
 ]);
 export const providerCreatorMappings = pgTable("provider_creator_mappings", {
   bindingId: integer("binding_id"),
@@ -2173,7 +2186,7 @@ export const creatorRequests = pgTable("creator_requests", {
   applyStatus: text("apply_status").$type<"pending" | "applying" | "processed" | "failed">().default("pending").notNull(), jobError: text("job_error"),
   firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).defaultNow().notNull(), lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).defaultNow().notNull(),
   manuallyReopened: boolean("manually_reopened").notNull().default(false), ...timestamps(),
-}, (t) => [uniqueIndex("creator_requests_key_unique").on(t.provider, t.mediaType, t.normalizedExternalCreatorName).where(sql`${t.externalCreatorId} is null`), uniqueIndex("creator_requests_identity_unique").on(t.provider, t.externalCreatorId).where(sql`${t.externalCreatorId} is not null`), check("creator_requests_identity_check", sql`${t.externalCreatorId} is null or (((${t.provider} in ('fantlab','bgg') and ${t.externalCreatorId} ~ '^[1-9][0-9]*$') or (${t.provider} = 'igdb' and ${t.externalCreatorId} ~ '^company:[1-9][0-9]*$') or (${t.provider} = 'tmdb' and ${t.externalCreatorId} ~ '^(company|network|person):[1-9][0-9]*$') or (${t.provider} = 'anilist' and ${t.externalCreatorId} ~ '^(person|studio):[1-9][0-9]*$') or (${t.provider} = 'rawg' and ${t.externalCreatorId} ~ '^(developer|publisher):[1-9][0-9]*$') or (${t.provider} in ('comic-vine','mangaupdates') and ${t.externalCreatorId} ~ '^(person|publisher):[1-9][0-9]*$') or (${t.provider} = 'roblox' and ${t.externalCreatorId} ~ '^(user|group):[1-9][0-9]*$')))`), index("creator_requests_auto_approval_idx").on(t.id).where(sql`${t.decision} is null and ${t.manuallyReopened} = false and ${t.applyStatus}='pending'`), index("creator_requests_pending_idx").on(t.firstSeenAt, t.id).where(sql`${t.decision} is null`), index("creator_requests_seen_idx").on(t.firstSeenAt, t.id), index("creator_requests_job_idx").on(t.jobRunId), check("creator_requests_decision_check", sql`${t.decision} is null or ${t.decision} in ('create','map','exclude')`), check("creator_requests_status_check", sql`${t.applyStatus} in ('pending','applying','processed','failed')`)]);
+}, (t) => [uniqueIndex("creator_requests_key_unique").on(t.provider, t.mediaType, t.normalizedExternalCreatorName).where(sql`${t.externalCreatorId} is null`), uniqueIndex("creator_requests_identity_unique").on(t.provider, t.externalCreatorId).where(sql`${t.externalCreatorId} is not null`), check("creator_requests_identity_check", sql`${t.externalCreatorId} is null or (((${t.provider} in ('fantlab','bgg') and ${t.externalCreatorId} ~ '^[1-9][0-9]*$') or (${t.provider} = 'igdb' and ${t.externalCreatorId} ~ '^company:[1-9][0-9]*$') or (${t.provider} = 'tmdb' and ${t.externalCreatorId} ~ '^(company|network|person):[1-9][0-9]*$') or (${t.provider} = 'anilist' and ${t.externalCreatorId} ~ '^(person|studio):[1-9][0-9]*$') or (${t.provider} = 'rawg' and ${t.externalCreatorId} ~ '^(developer|publisher):[1-9][0-9]*$') or (${t.provider} in ('comic-vine','mangaupdates') and ${t.externalCreatorId} ~ '^(person|publisher):[1-9][0-9]*$') or (${t.provider} = 'roblox' and ${t.externalCreatorId} ~ '^(user|group):[1-9][0-9]*$') or (${t.provider} = 'musicbrainz' and ${t.externalCreatorId} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')))`), index("creator_requests_auto_approval_idx").on(t.id).where(sql`${t.decision} is null and ${t.manuallyReopened} = false and ${t.applyStatus}='pending'`), index("creator_requests_pending_idx").on(t.firstSeenAt, t.id).where(sql`${t.decision} is null`), index("creator_requests_seen_idx").on(t.firstSeenAt, t.id), index("creator_requests_job_idx").on(t.jobRunId), check("creator_requests_decision_check", sql`${t.decision} is null or ${t.decision} in ('create','map','exclude')`), check("creator_requests_status_check", sql`${t.applyStatus} in ('pending','applying','processed','failed')`)]);
 export const creatorRequestMediaItems = pgTable("creator_request_media_items", {
   roleId: integer("role_id").notNull().references(() => creatorRoles.id, { onDelete: "restrict" }),
   requestId: integer("request_id").notNull().references(() => creatorRequests.id, { onDelete: "cascade" }),
@@ -2201,7 +2214,7 @@ export const providerCreatorExclusions = pgTable("provider_creator_exclusions", 
   externalCreatorId: text("external_creator_id"),
   id: serial("id").primaryKey(), provider: text("provider").notNull(), mediaType: text("media_type").notNull().references(() => mediaTypes.code),
   externalCreatorName: text("external_creator_name").notNull(), normalizedExternalCreatorName: text("normalized_external_creator_name").notNull(), ...timestamps(),
-}, (t) => [uniqueIndex("provider_creator_exclusions_key_unique").on(t.provider, t.mediaType, t.normalizedExternalCreatorName).where(sql`${t.externalCreatorId} is null`), uniqueIndex("provider_creator_exclusions_identity_unique").on(t.provider, t.externalCreatorId).where(sql`${t.externalCreatorId} is not null`), check("provider_creator_exclusions_identity_check", sql`${t.externalCreatorId} is null or (((${t.provider} in ('fantlab','bgg') and ${t.externalCreatorId} ~ '^[1-9][0-9]*$') or (${t.provider} = 'igdb' and ${t.externalCreatorId} ~ '^company:[1-9][0-9]*$') or (${t.provider} = 'tmdb' and ${t.externalCreatorId} ~ '^(company|network|person):[1-9][0-9]*$') or (${t.provider} = 'anilist' and ${t.externalCreatorId} ~ '^(person|studio):[1-9][0-9]*$') or (${t.provider} = 'rawg' and ${t.externalCreatorId} ~ '^(developer|publisher):[1-9][0-9]*$') or (${t.provider} in ('comic-vine','mangaupdates') and ${t.externalCreatorId} ~ '^(person|publisher):[1-9][0-9]*$') or (${t.provider} = 'roblox' and ${t.externalCreatorId} ~ '^(user|group):[1-9][0-9]*$')))`)]);
+}, (t) => [uniqueIndex("provider_creator_exclusions_key_unique").on(t.provider, t.mediaType, t.normalizedExternalCreatorName).where(sql`${t.externalCreatorId} is null`), uniqueIndex("provider_creator_exclusions_identity_unique").on(t.provider, t.externalCreatorId).where(sql`${t.externalCreatorId} is not null`), check("provider_creator_exclusions_identity_check", sql`${t.externalCreatorId} is null or (((${t.provider} in ('fantlab','bgg') and ${t.externalCreatorId} ~ '^[1-9][0-9]*$') or (${t.provider} = 'igdb' and ${t.externalCreatorId} ~ '^company:[1-9][0-9]*$') or (${t.provider} = 'tmdb' and ${t.externalCreatorId} ~ '^(company|network|person):[1-9][0-9]*$') or (${t.provider} = 'anilist' and ${t.externalCreatorId} ~ '^(person|studio):[1-9][0-9]*$') or (${t.provider} = 'rawg' and ${t.externalCreatorId} ~ '^(developer|publisher):[1-9][0-9]*$') or (${t.provider} in ('comic-vine','mangaupdates') and ${t.externalCreatorId} ~ '^(person|publisher):[1-9][0-9]*$') or (${t.provider} = 'roblox' and ${t.externalCreatorId} ~ '^(user|group):[1-9][0-9]*$') or (${t.provider} = 'musicbrainz' and ${t.externalCreatorId} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')))`)]);
 // One source per provider value preserves aliases mapped to the same creator.
 export const entryCreatorSources = pgTable("entry_creator_sources", {
   bindingId: integer("binding_id"),
@@ -2225,6 +2238,8 @@ export const mediaItemMetadata = pgTable("media_item_metadata", {
   ...timestamps(),
 }, (t) => [index("media_item_metadata_source_entry_idx").on(t.sourceProvider,t.mediaItemId),
   index("media_item_metadata_comic_vine_issues_pending_idx").on(sql`coalesce(${t.facts}->>'comicVineIssueLastAttemptAt', '')`, t.mediaItemId).where(sql`${t.sourceProvider} = 'comic-vine' and not (${t.facts} @> '{"comicVineIssuesComplete":true}'::jsonb)`),
+  index("media_item_metadata_musicbrainz_tracklist_turn_idx").on(sql`coalesce(${t.facts}->>'musicbrainzTracklistLastAttemptAt','')`, t.mediaItemId)
+    .where(sql`${t.sourceProvider}='musicbrainz'`),
   index("media_item_metadata_anilist_creators_pending_idx").on(t.mediaItemId).where(sql`${t.sourceProvider} in ('anilist','jikan') and ${t.sourceExternalId} ~ '^[1-9][0-9]*$' and not (${t.facts} @> '{"anilistCreatorsComplete":true}'::jsonb or ${t.facts} @> '{"anilistCreatorsUnavailable":true}'::jsonb)`),
 ]);
 
@@ -2345,6 +2360,7 @@ export const titleParts = pgTable("title_parts", {
   coverUrl: text("cover_url"),
   coverThumbUrl: text("cover_thumb_url"),
   sortOrder: integer("sort_order").notNull(),
+  facts: jsonb("facts").$type<Record<string, unknown>>().default({}).notNull(),
   ...timestamps(),
 }, (table) => [
   unique("title_parts_media_type_number_unique").on(table.mediaItemId, table.type, table.number),
@@ -2352,7 +2368,12 @@ export const titleParts = pgTable("title_parts", {
   uniqueIndex("title_parts_provider_external_unique").on(table.mediaItemId, table.sourceProvider, table.externalId)
     .where(sql`${table.sourceProvider} is not null and ${table.externalId} is not null`),
   index("title_parts_media_sort_idx").on(table.mediaItemId, table.sortOrder, table.id),
-  check("title_parts_type_check", sql`${table.type} in ('season', 'issue', 'volume', 'part')`),
+  index("title_parts_musicbrainz_pending_idx").on(table.mediaItemId, sql`coalesce(${table.facts}->'tracklistError'->>'nextRetryAt','')`, table.id)
+    .where(sql`${table.type}='album' and ${table.sourceProvider}='musicbrainz' and jsonb_typeof(${table.facts}->'tracklist') is distinct from 'array'`),
+  index("title_parts_musicbrainz_release_idx").on(sql`lower(${table.facts}->>'releaseMbid')`, table.mediaItemId, table.id)
+    .where(sql`${table.type}='album' and ${table.sourceProvider}='musicbrainz'`),
+  check("title_parts_type_check", sql`${table.type} in ('season', 'issue', 'volume', 'part', 'album')`),
+  check("title_parts_facts_check", sql`jsonb_typeof(${table.facts}) = 'object'`),
   check("title_parts_number_check", sql`${table.number} >= 0`),
   check("title_parts_episode_count_check", sql`${table.episodeCount} >= 0`),
   check("title_parts_source_check", sql`(${table.sourceProvider} is null and ${table.externalId} is null) or

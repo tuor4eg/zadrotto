@@ -280,6 +280,10 @@ export function ProvidersForm({
                           onClick={() =>
                             updateProviderAndSave(settingKey, {
                               enabled: !provider.enabled,
+                              ...(provider.providerCode === "musicbrainz" &&
+                              !provider.enabled && provider.titleSearchMode === "off"
+                                ? { titleSearchMode: "parallel" as const }
+                                : {}),
                             })
                           }
                         >
@@ -479,7 +483,9 @@ function ProviderSmokeTestModal({
           title: "Провайдер доступен",
           description: result.candidateTitle
             ? `Найден пример: ${result.candidateTitle}`
-            : "Запрос выполнен, но ничего не найдено.",
+            : provider.providerCode === "musicbrainz"
+              ? "Подключение к PostgreSQL работает."
+              : "Запрос выполнен, но ничего не найдено.",
           className: "border-emerald-200 bg-emerald-50 text-emerald-900",
         }
       : {
@@ -510,7 +516,9 @@ function ProviderSmokeTestModal({
             Проверка · {COVER_PROVIDER_LABELS[provider.providerCode]}
           </h2>
           <p id={descriptionId} className="mt-2 text-sm leading-6 text-stone-600">
-            Выполняем тестовый поиск записи у провайдера.
+            {provider.providerCode === "musicbrainz"
+              ? "Проверяем подключение к PostgreSQL."
+              : "Выполняем тестовый поиск записи у провайдера."}
           </p>
         </div>
 

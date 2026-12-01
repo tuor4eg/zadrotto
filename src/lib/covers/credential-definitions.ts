@@ -12,6 +12,8 @@ export type CoverProviderCredentialDefinition = {
 };
 
 export const COVER_PROVIDER_CREDENTIAL_DEFINITIONS = [
+  { providerCode: "fanart-tv", fields: [{ name: "apiKey", label: "Project API key" }] },
+  { providerCode: "musicbrainz", fields: [{ name: "dsn", label: "DSN PostgreSQL" }] },
   { providerCode: "bgg", fields: [{ name: "accessToken", label: "BGG Application Token" }] },
   {
     providerCode: "tmdb",

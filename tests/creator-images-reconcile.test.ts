@@ -97,3 +97,11 @@ test("operational report records missing, restored and completion with run id", 
   assert.deepEqual(events.map(e => e.metadata?.outcome), ["missing", "restored", "completed"]);
   assert.equal(events.every(e => e.metadata?.runId === 1), true);
 });
+
+test("CAS compares avatar attribution structurally and rejects changed license evidence", () => {
+  const attribution = { author: "Photographer", licenseName: "CC BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/", sourceUrl: "https://commons.wikimedia.org/wiki/File:Artist.jpg", originalUrl: "https://upload.wikimedia.org/artist.jpg", changes: "Кадрирование" };
+  const expected = { ...row.creator, avatarAttribution: attribution };
+  assert.equal(creatorImageReconcileStateMatches({ ...expected, avatarAttribution: structuredClone(attribution) }, expected), true);
+  assert.equal(creatorImageReconcileStateMatches({ ...expected, avatarAttribution: { ...attribution, author: "Other author" } }, expected), false);
+  assert.equal(creatorImageReconcileStateMatches({ ...expected, avatarAttribution: null }, expected), false);
+});

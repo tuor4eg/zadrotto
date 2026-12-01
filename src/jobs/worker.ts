@@ -1,11 +1,10 @@
 import "dotenv/config";
 
-import { getDbClient } from "@/db";
-import { claimNextJobRun, recoverExpiredJobRuns } from "@/db/queries/jobs";
-import { jobHandlerRegistry } from "@/lib/jobs/handlers";
-import { executeClaimedJobRun } from "@/lib/jobs/worker";
-import { closeRedisClient } from "@/lib/services/redis";
+import { configureRuntimeRole, parseWorkerQueue } from "@/lib/services/runtime-profile";
 import { JOB_RECOVERY_POLL_MS, JOB_WORKER_POLL_MS } from "./runtime";
+
+const queue = parseWorkerQueue(process.argv.slice(2));
+configureRuntimeRole(queue);
 
 let stopping = false;
 const shutdownController = new AbortController();
@@ -31,9 +30,12 @@ function wait(ms: number) {
 }
 
 async function runClaimLoop() {
+  const [{ claimNextJobRun }, { jobHandlerRegistry }, { executeClaimedJobRun }] = await Promise.all([
+    import("@/db/queries/jobs"), import("@/lib/jobs/handlers"), import("@/lib/jobs/worker"),
+  ]);
   while (!stopping) {
     try {
-      const run = await claimNextJobRun({ lockedBy });
+      const run = await claimNextJobRun({ queue, lockedBy });
       if (run) await executeClaimedJobRun({ getHandler: (type) => jobHandlerRegistry.get(type), run, signal: shutdownController.signal });
     } catch (error) {
       console.error("jobs worker: iteration failed", error);
@@ -43,6 +45,7 @@ async function runClaimLoop() {
 }
 
 async function runRecoveryLoop() {
+  const { recoverExpiredJobRuns } = await import("@/db/queries/jobs");
   while (!stopping) {
     try {
       await recoverExpiredJobRuns();
@@ -54,11 +57,15 @@ async function runRecoveryLoop() {
 }
 
 async function main() {
+  const [{ getDbClient }, { closeRedisClient }, { closeMusicBrainzClient }] = await Promise.all([
+    import("@/db"), import("@/lib/services/redis"), import("@/lib/providers/musicbrainz"),
+  ]);
   try {
-    await Promise.all([runClaimLoop(), runRecoveryLoop()]);
+    await Promise.all([runClaimLoop(), ...(queue === "critical" ? [runRecoveryLoop()] : [])]);
   } finally {
     await Promise.all([
       closeRedisClient().catch(() => undefined),
+      closeMusicBrainzClient().catch(() => undefined),
       getDbClient().end({ timeout: 5 }).catch(() => undefined),
     ]);
   }

@@ -4,6 +4,9 @@ import { useState } from "react";
 import { Input, Select } from "@/components/ui/form";
 
 const FIELDS: Record<string, { key: string; label: string; min: number; max?: number }[]> = {
+  "media.musicbrainz-tracklists": [{ key: "limit", label: "HTTP-попыток за запуск (по умолчанию 25)", min: 1, max: 200 }, { key: "maxAlbums", label: "Альбомов за запуск (по умолчанию 100)", min: 1, max: 1000 }, { key: "maxRuntimeSeconds", label: "Время запуска, сек (по умолчанию 120)", min: 10, max: 240 }],
+  "media.musicbrainz-discography-cleanup": [{ key: "batchSize", label: "Частей за партию (по умолчанию 25)", min: 1, max: 100 }],
+  "media.musicbrainz-discography-backfill": [{ key: "batchSize", label: "Исполнителей за партию (по умолчанию 25)", min: 1, max: 100 }],
   "media.comic-vine-issue-creators": [{ key: "limit", label: "Лимит выпусков за запуск (по умолчанию 25)", min: 1, max: 200 }, { key: "mediaItemId", label: "ID записи (необязательно)", min: 1, max: 2147483647 }],
   "media.creator-name-localization": [{ key: "batchSize", label: "Персон за запрос (по умолчанию 20)", min: 1, max: 50 }, { key: "requestsPerMinute", label: "Запросов в минуту (по умолчанию 5)", min: 1, max: 100 }, { key: "requestsPerDay", label: "Запросов в сутки (по умолчанию 200)", min: 1, max: 100000 }],
   "media.metadata-backfill": [{ key: "limit", label: "Лимит записей", min: 1, max: 200 }, { key: "quotaReserve", label: "Резерв квоты", min: 0, max: 10000 }, { key: "mediaItemId", label: "ID записи (необязательно)", min: 1 }],

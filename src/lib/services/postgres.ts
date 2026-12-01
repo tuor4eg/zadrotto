@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { getRuntimeProfile } from "./runtime-profile";
 
 import {
   buildMissingServiceConfigHealthCheck,
@@ -9,7 +10,8 @@ import {
 
 export function createPostgresClient() {
   const connectionString = process.env.DATABASE_URL;
-  const maxConnections = Number(process.env.DATABASE_MAX_CONNECTIONS ?? 3);
+  const budget = getRuntimeProfile().mainDatabaseConnections;
+  const maxConnections = Number(process.env.DATABASE_MAX_CONNECTIONS ?? budget);
 
   if (!connectionString) {
     throw new Error("DATABASE_URL is not set");
@@ -17,7 +19,7 @@ export function createPostgresClient() {
 
   return postgres(connectionString, {
     idle_timeout: 20,
-    max: Number.isSafeInteger(maxConnections) && maxConnections > 0 ? maxConnections : 3,
+    max: Number.isSafeInteger(maxConnections) && maxConnections > 0 ? Math.min(maxConnections, budget) : budget,
     prepare: false,
   });
 }

@@ -49,7 +49,7 @@ export default async function GenreRequestPage({ params, searchParams }: {
       </li>)}</ul> : <p className="break-words text-sm text-stone-500">{genreProviderName(request.provider, request.externalGenreName)} · Нет текущих связанных записей.</p>}
     </section>
     <section className="grid gap-3 border-t border-stone-200 pt-5"><h3 className="font-semibold">Решение</h3>
-      {request.status === "pending" ? <GenreRequestDecisionForm requestId={id} genres={choices} franchiseOptions={franchiseOptions} action={resolveGenreRequestAction} /> : <>
+      {request.status === "pending" ? <GenreRequestDecisionForm requestId={id} name={request.externalGenreName} genres={choices} franchiseOptions={franchiseOptions} action={resolveGenreRequestAction} /> : <>
         {request.decision === null ? <p className="text-sm">Снимаем прежние соответствия. Выбор жанров станет доступен после пересчёта записей.</p> : <>
         <p className="text-sm">{request.decision === "exclude" ? "Не считать жанром" : request.decision === "create" ? "Создан наш жанр" : "Связано с существующими жанрами"}</p>
         {genres.length ? <p className="text-sm font-medium">{genres.map((genre) => genre.name).join(", ")}</p> : null}

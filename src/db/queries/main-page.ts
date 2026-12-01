@@ -67,6 +67,7 @@ function createDailyDossierQuery(input: {
       averageScore: mediaItemAverageScoreSql,
       code: mediaItems.code,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       coverUrl: mediaItems.coverUrl,
       currentAuthorScore: input.currentAuthorId
         ? sql<number | null>`(

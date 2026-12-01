@@ -148,6 +148,62 @@
       "when": 1795549267663,
       "tag": "0020_media_item_tags_author_created_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795968000000,
+      "tag": "0021_music_musicbrainz",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795996800000,
+      "tag": "0022_media_cover_attribution",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796043102125,
+      "tag": "0023_music_fanart_tv",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796043102126,
+      "tag": "0024_cover_image_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796043102127,
+      "tag": "0025_creator_avatar_attribution",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796072650649,
+      "tag": "0026_musicbrainz_tracklists",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796073929069,
+      "tag": "0027_musicbrainz_http_interval",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796073929070,
+      "tag": "0028_job_queues",
+      "breakpoints": true
     }
   ]
 }

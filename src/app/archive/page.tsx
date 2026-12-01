@@ -178,6 +178,13 @@ export default async function Home({ searchParams }: HomeProps) {
       creatorIncludedWorksMediaTypeCodes: creatorScope ? undefined : accessibleMediaTypeCodes,
     }))
     : null;
+  const creatorWorksMediaTypeCodes = selectedCreator
+    ? creatorScope ? creatorMediaTypeCodes : await getCreatorMediaTypeCodes(
+      selectedCreator.id,
+      accessibleMediaTypeCodes,
+      creatorArchiveCondition({ creatorId: selectedCreator.id, creatorSourceMediaTypeCodes: accessibleMediaTypeCodes }),
+    )
+    : null;
   const mediaTypes = effectiveMediaTypes.filter(({ isEnabled, code }) =>
     creatorMediaTypeCodes ? creatorMediaTypeCodes.includes(code) : isEnabled);
   const enabledMediaTypeCodes = mediaTypes.map(({ code }) => code);
@@ -329,7 +336,7 @@ export default async function Home({ searchParams }: HomeProps) {
     creatorSlug:selectedCreator.slug,roleCode:role.code,searchParams:creatorRoleParams.toString(),
   })])):{};
   const creatorAllRolesHref=selectedCreator?buildCreatorArchiveHref({creatorSlug:selectedCreator.slug,searchParams:creatorRoleParams.toString()}):undefined;
-  const creatorWorksHref = selectedCreator ? buildCreatorArchiveHref({
+  const creatorWorksHref = selectedCreator && creatorWorksMediaTypeCodes?.length ? buildCreatorArchiveHref({
     creatorSlug: selectedCreator.slug, scope: "works", searchParams: creatorRoleParams.toString(),
   }) : undefined;
   const getArchiveSeriesHref = (seriesCode?: string) => {

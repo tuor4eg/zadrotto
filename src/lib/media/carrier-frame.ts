@@ -98,6 +98,17 @@ type MediaCarrierFrameInput = {
 };
 
 const MEDIA_CARRIER_FRAMES: Record<string, MediaCarrierFrame> = {
+  "music/record": {
+    assetPath: "/mediaCarriers/music/record.webp",
+    aspectRatioClassName: "aspect-[100/77]",
+    compactSizeClassName: "w-full max-w-[min(40vh,390px)]",
+    compactViewportClassName: "aspect-[100/77] w-full max-w-[min(40vh,390px)]",
+    coverAreaClassName: "left-[6%] top-[8%] h-[83.5%] w-[63.8%] bg-black",
+    placeholderVariant: "dvd-label",
+    renderKind: "cartridge",
+    sizeClassName: "w-full max-w-[min(70vh,675px)]",
+    viewportClassName: "aspect-[100/77] w-full max-w-[min(70vh,675px)]",
+  },
   "manga/manga": {
     assetPath: "/mediaCarriers/manga/cover.webp",
     detailBackgroundPath: "/mediaCarriers/manga/background.webp",
@@ -578,6 +589,10 @@ export function getMediaCarrierFrame(
 
   if (item.mediaType === "manga") {
     return MEDIA_CARRIER_FRAMES["manga/manga"] ?? null;
+  }
+
+  if (item.mediaType === "music") {
+    return MEDIA_CARRIER_FRAMES["music/record"] ?? null;
   }
 
   if (item.mediaType === "roblox") {

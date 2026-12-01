@@ -6,6 +6,7 @@ import { normalizeSearchText } from "@/lib/search/normalize";
 import { CreatorRequestError } from "@/lib/creators/creator-request-error";
 import { isOrganizationCreatorRequest } from "@/lib/creators/request-kind";
 import { getCreatorAutoApprovalCandidates } from "./creator-auto-approval-candidates";
+import { getMusicBrainzCreatorProfile } from "./musicbrainz-creator-profile";
 import type { CreatorTransaction } from "./creators";
 
 /** Must run under the shared approval lock, before any creation. Person names never prove identity. */
@@ -41,7 +42,13 @@ export async function prepareAutomaticCreatorDecision(tx: CreatorTransaction, re
     .where(eq(creatorRequestMediaItems.requestId, request.id));
   const organization = isOrganizationCreatorRequest(request.provider, request.externalCreatorId)
     || roles.every(role => role.code === "publisher");
-  const typeCode = organization ? "organization" : "person";
+  let typeCode: "person" | "collective" | "organization" = organization ? "organization" : "person";
+  if (request.provider === "musicbrainz") {
+    if (!request.externalCreatorId) throw new CreatorRequestError("auto-skip", "Отсутствует ID MusicBrainz.");
+    const profile = await getMusicBrainzCreatorProfile(tx, request.id, request.externalCreatorId);
+    if (normalizeSearchText(profile.name) !== normalizedName) throw new CreatorRequestError("auto-skip", "Имя профиля MusicBrainz требует проверки.");
+    typeCode = profile.typeCode!;
+  }
   if (request.externalCreatorId !== null) {
     const [binding] = await tx.select({ creatorId: providerCreatorBindings.creatorId, active: providerCreatorBindings.active, type: creatorTypes.code })
       .from(providerCreatorBindings)

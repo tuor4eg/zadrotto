@@ -19,7 +19,7 @@ export async function getTitlePartsForMediaItem(mediaItemId: number, authorId?: 
   }).from(ratings).where(and(eq(ratings.mediaItemId, mediaItemId), rateableRatingSql)).groupBy(ratings.partId).as("part_ratings");
   const rows = await db.select({
     id: titleParts.id, mediaItemId: titleParts.mediaItemId, type: titleParts.type,
-    number: titleParts.number, name: titleParts.name, description: titleParts.description, year: titleParts.year,
+    number: titleParts.number, facts: titleParts.facts, name: titleParts.name, description: titleParts.description, year: titleParts.year,
     episodeCount: titleParts.episodeCount,
     sortOrder: titleParts.sortOrder, coverUrl: titleParts.coverUrl, coverThumbUrl: titleParts.coverThumbUrl,
     myRating: aggregated.myRating, archiveRating: aggregated.archiveRating,

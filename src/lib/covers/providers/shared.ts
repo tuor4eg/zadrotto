@@ -92,6 +92,7 @@ export class ProviderHttpError extends Error {
   constructor(
     readonly status: number,
     readonly providerMessage: string | null,
+    readonly retryAfterSeconds: number | null = null,
   ) {
     super(`Provider search failed with HTTP ${status}.`);
     this.name = "ProviderHttpError";

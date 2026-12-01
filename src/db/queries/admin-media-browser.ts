@@ -198,6 +198,7 @@ export async function searchAdminMediaBrowser(
         averageScore: mediaItemAverageScoreSql,
         code: mediaItems.code,
         coverThumbUrl: mediaItems.coverThumbUrl,
+        coverImageType: mediaItems.coverImageType,
         coverUrl: mediaItems.coverUrl,
         id: mediaItems.id,
         mediaCarrierName: mediaCarriers.name,

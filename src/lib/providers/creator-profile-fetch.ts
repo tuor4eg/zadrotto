@@ -1,3 +1,5 @@
+import { parseMusicBrainzPersonImage } from "@/lib/creators/musicbrainz-person-image";
+import { getMusicBrainzArtistPhotos } from "./musicbrainz-photos";
 import { parseAniListPersonImage } from "@/lib/creators/anilist-person-image";
 import { fetchAniList } from "@/lib/covers/anilist-request";
 import { getFantlabAuthorRaw, parseFantlabAuthorSnapshot, retryAfterMs } from "@/lib/creators/fantlab-api";
@@ -11,6 +13,7 @@ import { creatorFillDatesDescriptor, creatorProfileDescriptor, parseCreatorProfi
 import type { JSONValue } from "./types";
 
 export function validateCreatorProfilePayload(target: CreatorProfileTarget, payload: JSONValue, includeDates = false) {
+  if (target.provider === "musicbrainz") { parseMusicBrainzPersonImage(payload, target.externalId); return; }
   if (target.provider === "comic-vine") {
     if (!payload || typeof payload !== "object" || Array.isArray(payload) || payload.status_code !== 1 || !payload.results || typeof payload.results !== "object" || Array.isArray(payload.results) || String(payload.results.id) !== target.externalId || typeof payload.results.name !== "string" || !payload.results.name.trim()) throw new Error("INVALID_CREATOR_PROFILE_RESPONSE");
     return;
@@ -35,13 +38,22 @@ export type CreatorProfileRawOptions = {
   gameFetch?: typeof fetchGameProvider;
   igdbToken?: typeof getIgdbAccessToken;
   fantlabRaw?: typeof getFantlabAuthorRaw;
+  musicbrainzPhotos?: typeof getMusicBrainzArtistPhotos;
 };
 export async function fetchCreatorProfileRaw(input: CreatorProfileTarget, options: CreatorProfileRawOptions) {
   const target = parseCreatorProfileTarget(input);
   options.signal.throwIfAborted();
   let requestStartedAt: Date | undefined;
   let payload: JSONValue;
-  if (target.provider === "roblox") {
+  if (target.provider === "musicbrainz") {
+    await options.beforeRequest?.(target.provider);
+    requestStartedAt = await options.requestStartedAt();
+    const photos = await (options.musicbrainzPhotos ?? getMusicBrainzArtistPhotos)({
+      title: target.externalId, originalTitle: null, mediaType: "music", releaseYear: null,
+      titleSource: { provider: "musicbrainz", externalId: target.externalId },
+    }, { candidateLimit: 1, tmdbResultScanLimit: 1, photoOnly: true, requestTimeoutMs: getActiveProviderRequestTimeoutMs() });
+    payload = { id: target.externalId, name: target.externalId, photos: photos as unknown as JSONValue };
+  } else if (target.provider === "roblox") {
     const user = target.resourceType === "user";
     const get = async (url: URL) => {
       await options.beforeRequest?.("roblox");

@@ -96,7 +96,7 @@ export function AdHocJobButton({ handlers, mediaTypes, creatorTypes, creatorRole
             {manualHandlers.map((item) => <option key={item.type} value={item.type}>{item.label}</option>)}
           </Select>
         </Field>
-        {["media.creator-images-reconcile", "media.covers-reconcile", "media.cover-thumbnails-backfill", "media.rating-stats-reconcile", "media.creator-name-localization"].includes(selectedType) ? <JobPayloadFields key={selectedType} type={selectedType} mediaTypes={mediaTypes} /> : <input type="hidden" name="payload" value={JSON.stringify(payload)} />}
+        {["media.creator-images-reconcile", "media.covers-reconcile", "media.cover-thumbnails-backfill", "media.rating-stats-reconcile", "media.creator-name-localization", "media.musicbrainz-discography-backfill", "media.musicbrainz-discography-cleanup", "media.musicbrainz-tracklists"].includes(selectedType) ? <JobPayloadFields key={selectedType} type={selectedType} mediaTypes={mediaTypes} /> : <input type="hidden" name="payload" value={JSON.stringify(payload)} />}
         {isCreatorImagesBackfill ? <>
           <p className="rounded-md border bg-stone-50 p-3 text-sm text-stone-600">Заполняет только отсутствующие изображения по подтверждённым источникам; существующие сохраняет.</p>
           <Field label="Тип создателя" hint="Тип и роль применяются совместно.">

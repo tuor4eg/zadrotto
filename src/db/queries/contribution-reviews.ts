@@ -188,6 +188,7 @@ const publishedReviewCardSelection = {
   mediaItemCarrierCode: mediaCarriers.code,
   mediaItemReleaseYear: mediaItems.releaseYear,
   coverThumbUrl: mediaItems.coverThumbUrl,
+  coverImageType: mediaItems.coverImageType,
   coverUrl: mediaItems.coverUrl,
   publishedAt: contributions.reviewedAt,
   updatedAt: contributions.updatedAt,
@@ -284,6 +285,7 @@ export async function getLatestPublishedReviewCard(accessibleMediaTypeCodes: rea
       body: contributionReviews.body,
       bodyFormat: contributionReviews.bodyFormat,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       coverUrl: mediaItems.coverUrl,
       id: contributions.id,
       mediaItemCode: mediaItems.code,
@@ -431,6 +433,7 @@ export async function getPublishedReviewsCatalog(filters: PublishedReviewsCatalo
       mediaItemReleaseYear: mediaItems.releaseYear,
       mediaItemCarrierCode: mediaCarriers.code,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       coverUrl: mediaItems.coverUrl,
     })
     .from(contributions)
@@ -539,6 +542,7 @@ export async function getLatestPublishedReviewCards(
       mediaItemCarrierCode: mediaCarriers.code,
       mediaItemReleaseYear: mediaItems.releaseYear,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       coverUrl: mediaItems.coverUrl,
       publishedAt: contributions.reviewedAt,
       updatedAt: contributions.updatedAt,
@@ -712,6 +716,7 @@ export async function getMyReviewsCatalog(filters: MyReviewsCatalogFilters) {
       mediaItemReleaseYear: mediaItems.releaseYear,
       mediaItemCarrierCode: mediaCarriers.code,
       coverThumbUrl: mediaItems.coverThumbUrl,
+      coverImageType: mediaItems.coverImageType,
       coverUrl: mediaItems.coverUrl,
     })
     .from(contributions)

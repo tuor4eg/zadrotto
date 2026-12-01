@@ -22,8 +22,8 @@ test("P1 jobs: real recovery, terminal states, manual retry and guarded export r
     const jobs=await import("../src/db/queries/jobs");
     const {markAdminExportReady,markAdminExportFailed}=await import("../src/db/queries/admin-exports");
     const addJob=async(id:number,checkId:number,expired=true,attempts=1,maxAttempts=1)=>{
-      await client`insert into job_runs(id,type,payload,status,source,attempts,max_attempts,timeout_seconds,retry_base_seconds,retry_max_seconds,lock_token,lock_expires_at,available_at,scheduled_for)
-      values(${id},'moderation.auto-check',${JSON.stringify({checkId})}::text::jsonb,'running','event',${attempts},${maxAttempts},60,60,3600,${`token-${id}`},clock_timestamp()+${expired?'-1 hour':'1 hour'}::interval,now(),now())`;
+      await client`insert into job_runs(id,type,payload,status,source,attempts,max_attempts,timeout_seconds,retry_base_seconds,retry_max_seconds,lock_token,lock_expires_at,available_at,scheduled_for,queue,priority)
+      values(${id},'moderation.auto-check',${JSON.stringify({checkId})}::text::jsonb,'running','event',${attempts},${maxAttempts},60,60,3600,${`token-${id}`},clock_timestamp()+${expired?'-1 hour':'1 hour'}::interval,now(),now(),'interactive',2)`;
       await client`insert into automoderation_checks(id,status,subject_type,subject_key,subject_revision,policy_code,policy_version,mode,input_fingerprint)
       values(${checkId},'running','media-item',${String(checkId)},1,'test',1,'enforce','test')`;
     };

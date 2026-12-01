@@ -1,3 +1,5 @@
+import { withJobExecutionContext } from "./execution-context";
+import { isJobQueue, isJobPriority } from "./scheduling";
 import { deferJobRun, finishJobRun, requeueJobRun, isJobRunLeaseCurrent } from "@/db/queries/jobs";
 import { sanitizeJobError } from "./model";
 import { JobError, type AnyJobHandlerDefinition } from "./types";
@@ -43,7 +45,8 @@ export async function executeClaimedJobRun(input: {
     } catch {
       throw new JobError("invalid-payload", "Параметры задачи не прошли проверку.", { retryable: false });
     }
-    await handler.execute({ lockToken: run.lockToken, attempt: run.attempts, jobId: run.jobId, payload, runId: run.id, signal, source: run.source as import("./model").JobRunSource } as never);
+    if (!isJobQueue(run.queue) || !isJobPriority(run.priority)) throw new JobError("invalid-scheduling", "У запуска не задана очередь.", { retryable: false });
+    await withJobExecutionContext({ type: run.type, queue: run.queue, priority: run.priority }, () => handler.execute({ lockToken: run.lockToken, attempt: run.attempts, jobId: run.jobId, payload, runId: run.id, signal, source: run.source as import("./model").JobRunSource } as never));
     if (input.signal?.aborted) throw new JobError("interrupted", "Задача прервана при остановке worker.");
     if (controller.signal.reason instanceof JobError) throw controller.signal.reason;
     if (controller.signal.aborted) {

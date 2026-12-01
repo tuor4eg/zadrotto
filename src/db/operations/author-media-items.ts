@@ -1,3 +1,4 @@
+import { persistedCoverImageType } from "@/lib/covers/image-type";
 import { requireFranchiseManagerForExecutor } from "@/db/queries/franchise-access";
 import { assignExistingTagsToNewDraft } from "@/db/queries/tags";
 import { getAccessibleMediaTypeCodes, getMediaTypeCodeFilterSql } from "@/db/queries/media-types";
@@ -119,6 +120,8 @@ export async function createAuthorPrivateMediaItemWithLimitCheck(
         coverSourceProvider: input.coverSource.provider,
         coverSourceExternalId: input.coverSource.externalId,
         coverSourcePageUrl: input.coverSource.pageUrl,
+        coverAttribution: input.coverSource.attribution ?? null,
+        coverImageType: persistedCoverImageType(input.mediaType, input.coverSource),
         authorCreationRequestId: input.authorCreationRequestId,
         createdByAuthorId: input.authorId,
         publicationStatus: "private",

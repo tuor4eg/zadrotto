@@ -1,3 +1,4 @@
+export type { JobQueue, JobPriority } from "./scheduling";
 import type { JobManualPlacement } from "./catalog";
 import type { JobRunSource } from "./model";
 

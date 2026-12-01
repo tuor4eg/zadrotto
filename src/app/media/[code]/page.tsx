@@ -1,3 +1,4 @@
+import { getVisibleMusicDiscography } from "@/lib/media/music-discography-visibility";
 import { getFriendsWantingMediaItem } from "@/db/queries/author-media-statuses";
 import { FriendRatings } from "@/components/archive/friend-ratings";
 import { getFriendRatingsForMediaItem } from "@/db/queries/ratings";
@@ -7,6 +8,7 @@ import { canManageFranchises } from "@/lib/franchises/access";
 import { getVisibleMediaItemTags } from "@/db/queries/tags";
 import { MediaItemTags } from "@/components/archive/media-item-tags";
 import { buildPublicPageMetadata, NO_INDEX_METADATA } from "@/lib/seo/metadata";
+import { getMusicCreatorWork } from "@/db/queries/music-creator-work";
 import { getComicArtistWork } from "@/db/queries/comic-artist-work";
 import { getAnimeCreatorDisplay } from "@/db/queries/anilist-creator-display";
 import { getSeriesCreatorDisplay } from "@/db/queries/tmdb-series-display";
@@ -114,7 +116,7 @@ export default async function MediaItemPage({ params, searchParams }: MediaItemP
   );
   const enabledMediaTypeCodes = await getEnabledMediaTypeCodes(currentAuthor?.id);
   const firstFranchiseCode = publishedFranchiseLinks[0]?.code ?? null;
-  const [relatedTagSections, relatedFranchiseSections, reviews, mediaTypes, publishedFranchises, canSuggestFranchises, activeQuiz, parts, gameCompanies, filmCompanies, filmDirectors, seriesCreators, animeCreators, comicArtistWork, [entrySources, adaptations, sourceCards]] = await Promise.all([
+  const [relatedTagSections, relatedFranchiseSections, reviews, mediaTypes, publishedFranchises, canSuggestFranchises, activeQuiz, parts, gameCompanies, filmCompanies, filmDirectors, seriesCreators, animeCreators, comicArtistWork, musicCreatorWork, [entrySources, adaptations, sourceCards]] = await Promise.all([
     getRelatedTagSections({ tags: visibleTags, currentMediaItemId: item.id, enabledMediaTypeCodes, currentAuthorId: currentAuthor?.id }),
     getRelatedFranchiseSections({
       franchises: publishedFranchiseLinks,
@@ -136,6 +138,7 @@ export default async function MediaItemPage({ params, searchParams }: MediaItemP
     item.mediaType === "series" ? getSeriesCreatorDisplay(item.id) : Promise.resolve(undefined),
     item.mediaType === "anime" ? getAnimeCreatorDisplay(item.id) : Promise.resolve(undefined),
     item.mediaType === "comic" ? getComicArtistWork(item.id) : Promise.resolve(undefined),
+    item.mediaType === "music" ? getMusicCreatorWork(item.id) : Promise.resolve(undefined),
     Promise.all([
       getEntrySources(item.id, accessibleMediaTypeCodes),
       getWorksBasedOn("entry", item.id, accessibleMediaTypeCodes),
@@ -149,12 +152,14 @@ export default async function MediaItemPage({ params, searchParams }: MediaItemP
       return [sources, adaptations, cards] as const;
     }),
   ]);
-  const visibleParts = parts.filter((part) => part.type !== "season" || part.number !== 0);
+  const discographyParts = item.mediaType === "music" ? getVisibleMusicDiscography(parts) : parts;
+  const visibleParts = discographyParts.filter((part) => part.type !== "season" || part.number !== 0);
   const partsUnderPoster = visibleParts.length > 0 && visibleParts.length <= 3 &&
-    visibleParts.every((part) => part.type === "season");
+    visibleParts.every((part) => part.type === "season" || item.mediaType === "music" && part.type === "album");
   const partsSection = visibleParts.length > 0 ? (
     <TitlePartsSection
-      parts={parts}
+      heading={item.mediaType === "music" ? "Дискография" : undefined}
+      parts={visibleParts}
       mediaItemCode={item.code}
       mediaType={item.mediaType}
       title={displayTitle}
@@ -189,7 +194,7 @@ export default async function MediaItemPage({ params, searchParams }: MediaItemP
           ) : null}
           friendRatingsSlot={<><FriendRatings friends={friendRatings} /><FriendRatings friends={friendsWanting} variant="wanted" /></>}
           tagsSlot={<MediaItemTags tags={visibleTags} mediaItemCode={item.code} canAssign={Boolean(currentAuthor)} />}
-          item={{ ...item, description: publicDescription, gameCompanies, filmCompanies, filmDirectors, seriesCreators, animeCreators, comicArtistWork }}
+          item={{ ...item, metadataFacts: item.mediaType === "music" ? { ...item.metadataFacts, albumCount: visibleParts.filter(part => part.type === "album").length } : item.metadataFacts, description: publicDescription, gameCompanies, filmCompanies, filmDirectors, seriesCreators, animeCreators, comicArtistWork, musicCreatorWork }}
           variant="archive"
           headerActions={
             headerState.currentAdminUser ? (

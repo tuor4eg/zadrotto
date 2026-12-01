@@ -1,3 +1,4 @@
+import { buildJobRunValues } from "@/lib/jobs/scheduling";
 import { creatorImageBindingFingerprint } from "@/lib/creators/image-fingerprint";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { creators, jobRuns, providerCreatorBindings } from "@/db/schema";
@@ -55,5 +56,5 @@ export async function enqueueCreatorImageFills(tx: CreatorTransaction, creatorId
       payload: { creatorId, bindingFingerprint }, source: "event" as const,
       maxAttempts: 3, timeoutSeconds: 300, retryBaseSeconds: 60, retryMaxSeconds: 3600, availableAt: now, scheduledFor: now }];
   });
-  return values.length ? tx.insert(jobRuns).values(values).onConflictDoNothing().returning({ id: jobRuns.id }) : [];
+  return values.length ? tx.insert(jobRuns).values(values.map(value => buildJobRunValues(value))).onConflictDoNothing().returning({ id: jobRuns.id }) : [];
 }

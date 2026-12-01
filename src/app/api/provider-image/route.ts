@@ -1,3 +1,4 @@
+import { trimLogoTransparency } from "@/lib/covers/logo-image";
 import { NextResponse } from "next/server";
 
 import { getCoverProviderImageSetting, getCoverSettings } from "@/db/queries/cover-settings";
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
     getCoverProviderImageSetting(payload.providerCode),
     getCoverSettings(),
   ]);
-  if (!enabled) return new NextResponse(null, { status: 404 });
+  if (!enabled && !payload.trimTransparent) return new NextResponse(null, { status: 404 });
 
   const image = await fetchProviderImage({
     providerCode: payload.providerCode,
@@ -44,9 +45,13 @@ export async function GET(request: Request) {
     return new NextResponse(null, { status });
   }
 
-  return new NextResponse(new Uint8Array(image.body), {
+  let body = image.body;
+  if (payload.trimTransparent) {
+    try { body = await trimLogoTransparency(body); } catch { return new NextResponse(null, { status: 415 }); }
+  }
+  return new NextResponse(new Uint8Array(body), {
     headers: {
-      "content-type": image.contentType,
+      "content-type": payload.trimTransparent ? "image/png" : image.contentType,
       "cache-control": "private, max-age=300",
       "x-content-type-options": "nosniff",
     },

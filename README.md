@@ -146,6 +146,17 @@ TURNSTILE_REGISTRATION_BYPASS=false
 
 В production пропуск проверки email игнорируется, а для Turnstile нужно указать реальные ключи виджета. Официальные тестовые ключи выше предназначены только для development и тестов. При длительной недоступности Cloudflare оператор может временно включить server-side флаг `TURNSTILE_REGISTRATION_BYPASS=true`: он отключает Turnstile только для регистрации, не затрагивая rate limits, honeypot и проверку времени заполнения. Состояние обхода показывается в `/admin/tools/services` и отмечается в журнале успешной регистрации. Email credentials и очередь настраиваются в `/admin/tools/email`; для них нужны `EMAIL_OUTBOX_ENCRYPTION_KEY` и `EMAIL_PROVIDER_CREDENTIALS_KEY`. Доставку писем и очистку auth-данных выполняет универсальный jobs worker.
 
+Для совместного локального запуска приложения, scheduler и трёх очередей воркеров:
+
+```bash
+make dev
+```
+
+Эквивалент без Make: `npm run dev:all`. Ctrl+C останавливает все процессы;
+при неожиданном завершении одного остальные также останавливаются. Используются текущий
+`.env` и настроенные PostgreSQL/Redis/S3. Команда не применяет миграции и не запускает
+Docker-сервисы. Обычный `npm run dev` по-прежнему запускает только приложение.
+
 ## Универсальные фоновые задачи
 
 Периодические определения хранятся в `jobs`, а каждый запуск — в `job_runs`. Scheduler читает только cron-расписания (пять частей, UTC) и создаёт запуски; worker получает только `job_runs` и выбирает обработчик по типу. Ручные и событийные операции используют тот же `enqueueJobRun` из `src/lib/jobs/queue.ts`.
@@ -154,7 +165,15 @@ TURNSTILE_REGISTRATION_BYPASS=false
 
 ```bash
 npm run jobs:scheduler
-npm run jobs:worker
+npm run jobs:workers # все три очереди, остановка вместе по Ctrl+C
+```
+
+Для отдельного запуска одной очереди:
+
+```bash
+npm run jobs:worker:critical
+npm run jobs:worker:interactive
+npm run jobs:worker:background
 ```
 
 Миграция `0097_anime_shikimori_markup_refresh` однократно возвращает в очередь
@@ -174,12 +193,13 @@ npm run anime:requeue-shikimori
 Описания обновляет существующее задание `media.anime-shikimori-backfill`;
 scheduler, worker и расписание задания должны быть включены.
 
-В Compose используются образы `ghcr.io/tuor4eg/zadrotto-jobs:latest`; worker можно масштабировать без изменения логики очереди:
+В Compose используются образы `ghcr.io/tuor4eg/zadrotto-jobs:latest` и отдельный worker каждой очереди:
 
 ```bash
-docker compose up -d jobs-scheduler jobs-worker
-docker compose up -d --scale jobs-worker=2 jobs-worker
+docker compose up -d jobs-scheduler jobs-worker-critical jobs-worker-interactive jobs-worker-background
 ```
+
+На VPS 2 CPU / 4 ГБ запускается по одному процессу каждой очереди. Масштабирование требует повторной ресурсной проверки.
 
 Миграция создаёт задания `auth.email-outbox-delivery` и `auth.cleanup` выключенными. После первого развёртывания их нужно включить в `/admin/tools/jobs`; расписание и история запусков управляются там же.
 
@@ -190,7 +210,7 @@ docker compose up -d --scale jobs-worker=2 jobs-worker
 ```bash
 docker compose --profile migrate run --rm migrate
 docker compose --profile seed run --rm seed-admin
-docker compose up -d app redis jobs-scheduler jobs-worker
+docker compose up -d app redis jobs-scheduler jobs-worker-critical jobs-worker-interactive jobs-worker-background
 ```
 
 Перед запуском заполни production `.env` и установи `SECURE_COOKIES=true`.
@@ -199,7 +219,7 @@ docker compose up -d app redis jobs-scheduler jobs-worker
 
 Миграция `0103_unified_genres` создаёт справочник жанров, provider mappings и заполняет
 нормализованные связи из сохранённых metadata. Отдельные команды seed/backfill не нужны.
-Перед её применением сделай резервную копию и останови `app`, `jobs-scheduler`, `jobs-worker`;
+Перед её применением сделай резервную копию и останови `app`, `jobs-scheduler` и все воркеры очередей;
 после успешного завершения запусти новые образы. Неизвестные значения, некорректные форматы
 и отсутствующие provider выводятся как `WARNING` в журнал migrator, итог — как `NOTICE`.
 Raw metadata остаются неизменными. Поддерживаются массивы строк и целое строковое название;
@@ -445,7 +465,9 @@ npm run db:generate      # создать миграцию Drizzle
 npm run db:migrate       # применить миграции
 npm run db:seed:admin    # создать первого администратора
 npm run jobs:scheduler   # scheduler фоновых задач
-npm run jobs:worker      # worker фоновых задач
+npm run jobs:worker:critical    # доставка и события
+npm run jobs:worker:interactive # точечные операции
+npm run jobs:worker:background  # массовые операции
 ```
 
 Production build автоматически после обычных изменений не запускается:
@@ -533,3 +555,9 @@ FK на произвольную доменную таблицу. Raw JSON не 
 Прежние 162 миграции, включая 0157–0161, и их metadata сохранены в `drizzle-archive/pre-baseline/` для истории и регрессионных тестов. Migrator их не читает. Новые изменения создаются штатным `npm run db:generate` относительно активного snapshot. Подробности: [жизненный цикл схемы](docs/architecture/DATABASE_BASELINE.md).
 
 Этот baseline предназначен для новой пустой БД. Его нельзя применять поверх существующей БД со старым журналом миграций. Перенос существующей БД и восстановление пользовательских данных требуют отдельной процедуры; эта правка не выполняет production deployment.
+
+
+Разделение очередей требует миграцию `0028_job_queues` и согласованное обновление приложения,
+scheduler и всех workers. До миграции штатно останови scheduler и старый `jobs-worker`;
+после обновления старый общий worker не запускается. Не включай три новых воркера до
+ресурсной приёмки на VPS: [очереди, бюджеты и проверка ресурсов](docs/architecture/JOBS.md).

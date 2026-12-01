@@ -7,6 +7,7 @@ const ARCHIVE_NOTE_MIN_HIDDEN_LENGTH = 250;
 
 type ArchiveNoteProps = {
   text?: string | null;
+  heading?: string;
   maxWidthClassName?: string;
   collapsible?: boolean;
 };
@@ -30,7 +31,7 @@ export function getArchiveNotePreview(
   return `${previewText}…`;
 }
 
-export function ArchiveNote({ text, maxWidthClassName = "max-w-[620px]", collapsible = true }: ArchiveNoteProps) {
+export function ArchiveNote({ heading = "Про что", text, maxWidthClassName = "max-w-[620px]", collapsible = true }: ArchiveNoteProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const visibleText = text?.trim() || "Здесь пока пусто...";
   const preview = collapsible ? getArchiveNotePreview(visibleText) : null;
@@ -41,7 +42,7 @@ export function ArchiveNote({ text, maxWidthClassName = "max-w-[620px]", collaps
     <div className={`archive-notebook-note mx-auto w-full ${maxWidthClassName}`}>
       <div className="archive-notebook-tape" aria-hidden="true" />
       <div className="media-carrier-font-streaming mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">
-        Про что
+        {heading}
       </div>
       <div className="media-carrier-font-streaming space-y-4 [overflow-wrap:anywhere] text-[15px] leading-6 text-stone-800 sm:text-base sm:leading-7">
         {paragraphs.map((paragraph, index) => (

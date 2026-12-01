@@ -1,6 +1,8 @@
 import type { JobRunStatus } from "@/lib/jobs/model"
 
 export function buildJobJournalHref(input: {
+  queue?: string
+  priority?: number
   type?: string
   job?: string
   status?: JobRunStatus
@@ -8,6 +10,8 @@ export function buildJobJournalHref(input: {
   pageSize?: number
 }) {
   const params = new URLSearchParams()
+  if (input.queue) params.set("queue", input.queue)
+  if (input.priority !== undefined) params.set("priority", String(input.priority))
   if (input.type) params.set("type", input.type)
   if (input.job && input.job !== "all") params.set("job", input.job)
   if (input.status) params.set("status", input.status)

@@ -26,7 +26,8 @@ describe("provider image relay data contracts", () => {
     const coverRoute = readProjectFile("src/app/api/cover-candidates/route.ts");
     const titleRoute = readProjectFile("src/app/api/media-title-candidates/route.ts");
 
-    assert.match(coverRoute, /imageUrl: proxyEnabled[\s\S]*getProviderImageRelayUrl\(candidate\.provider, candidate\.imageUrl\)/);
+    assert.match(coverRoute, /imageUrl: proxyEnabled[\s\S]*getProviderImageRelayUrl\(candidate\.provider, previewImageUrl, trimLogo\)/);
+    assert.match(coverRoute, /previewImageUrl = trimLogo \? candidate\.imageUrl : candidate\.thumbnailUrl \?\? candidate\.imageUrl/);
     assert.match(coverRoute, /token: createCoverCandidateToken\(candidate\)/);
     assert.doesNotMatch(coverRoute, /createCoverCandidateToken\([^)]*getProviderImageRelayUrl/);
     assert.match(titleRoute, /coverUrl:[\s\S]*getProviderImageRelayUrl\(candidate\.provider, candidate\.coverUrl\)/);
@@ -56,7 +57,7 @@ describe("provider image relay data contracts", () => {
     const route = readProjectFile("src/app/api/provider-image/route.ts");
 
     assert.match(route, /if \(!payload\) return new NextResponse\(null, \{ status: 400 \}\)/);
-    assert.match(route, /if \(!enabled\) return new NextResponse\(null, \{ status: 404 \}\)/);
+    assert.match(route, /if \(!enabled && !payload\.trimTransparent\) return new NextResponse\(null, \{ status: 404 \}\)/);
     assert.match(route, /image\.error === "too-large" \? 413/);
     assert.match(route, /image\.error === "unsupported-type" \? 415 : 502/);
     assert.match(route, /"cache-control": "private, max-age=300"/);

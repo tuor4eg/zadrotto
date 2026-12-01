@@ -1,3 +1,4 @@
+import { MUSICBRAINZ_HTTP_INTERVAL_SECONDS } from "@/lib/providers/musicbrainz-http-settings";
 import {
   DEFAULT_COVER_CANDIDATE_LIMIT,
   DEFAULT_COVER_MAX_BYTES,
@@ -52,6 +53,7 @@ export type CoverProviderSettingsFormInput = {
 export type CoverProviderRateLimitFormInput = {
   providerCode: CoverProviderCode;
   searchesPerDay: number;
+  httpIntervalSeconds?: number;
 };
 
 export const COVER_SETTINGS_ERROR_MESSAGES = {
@@ -222,9 +224,16 @@ export function parseCoverProviderRateLimitsFormInput(formData: FormData) {
       return { ok: false as const, error: "invalid-limit" as const };
     }
 
+    const interval = providerCode === "musicbrainz" ? parseBoundedInteger({
+      value: String(formData.get("musicbrainzHttpIntervalSeconds") ?? MUSICBRAINZ_HTTP_INTERVAL_SECONDS.defaultValue),
+      min: MUSICBRAINZ_HTTP_INTERVAL_SECONDS.min,
+      max: MUSICBRAINZ_HTTP_INTERVAL_SECONDS.max,
+    }) : null;
+    if (interval && !interval.ok) return { ok: false as const, error: "invalid-limit" as const };
     limits.push({
       providerCode,
       searchesPerDay: searchesPerDay.value,
+      ...(interval?.ok ? { httpIntervalSeconds: interval.value } : {}),
     });
   }
 

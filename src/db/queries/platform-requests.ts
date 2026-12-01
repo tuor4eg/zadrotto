@@ -1,3 +1,4 @@
+import { buildJobRunValues } from "@/lib/jobs/scheduling";
 import { getGameSnapshotFacts } from "@/lib/providers/game-service";
 import { withSnapshotJobGuard, type SnapshotJobGuard } from "@/db/queries/provider-snapshots";
 import { appendDomainEvent } from "@/lib/domain-events/persistence";
@@ -143,9 +144,9 @@ export async function syncPlatformRequestOccurrences(tx: PlatformTransaction, in
 
 async function enqueueApply(tx: PlatformTransaction, requestId: number, adminId: number) {
   const now = new Date();
-  const [run] = await tx.insert(jobRuns).values({ type: PLATFORM_REQUEST_JOB_TYPE, payload: { requestId }, source: "manual",
+  const [run] = await tx.insert(jobRuns).values(buildJobRunValues({ type: PLATFORM_REQUEST_JOB_TYPE, payload: { requestId }, source: "manual",
     createdByAdminId: adminId, scheduledFor: now, availableAt: now,
-    maxAttempts: 3, timeoutSeconds: 300, retryBaseSeconds: 60, retryMaxSeconds: 3600 }).returning({ id: jobRuns.id });
+    maxAttempts: 3, timeoutSeconds: 300, retryBaseSeconds: 60, retryMaxSeconds: 3600 })).returning({ id: jobRuns.id });
   await tx.update(platformRequests).set({ jobRunId: run.id, applyStatus: "applying", jobError: null, updatedAt: now })
     .where(eq(platformRequests.id, requestId));
   return { requestId, jobRunId: run.id };

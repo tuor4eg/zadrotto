@@ -238,7 +238,7 @@ export async function getCreatorLinkIdentityBySlug(slug: string) {
 }
 
 export async function getCreatorBySlug(slug: string) {
-    const [creator] = await db.select({ id: creators.id, name: creatorDisplayNameSql(), avatarObjectKey: creators.avatarObjectKey, originalName: creators.originalName, slug: creators.slug, typeId: creators.typeId, typeCode: creatorTypes.code }).from(creators).innerJoin(creatorTypes, eq(creatorTypes.id, creators.typeId)).where(eq(creators.slug, slug));
+    const [creator] = await db.select({ id: creators.id, name: creatorDisplayNameSql(), avatarObjectKey: creators.avatarObjectKey, avatarAttribution: creators.avatarAttribution, originalName: creators.originalName, slug: creators.slug, typeId: creators.typeId, typeCode: creatorTypes.code }).from(creators).innerJoin(creatorTypes, eq(creatorTypes.id, creators.typeId)).where(eq(creators.slug, slug));
     if (!creator)
         return null;
     const [pseudonymAuthors, pseudonyms, roles] = await Promise.all([

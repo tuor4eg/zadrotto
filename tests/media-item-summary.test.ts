@@ -292,3 +292,36 @@ describe("media item summary", () => {
     );
   });
 });
+
+describe("music group years", () => {
+  const group = { mediaType: "music", mediaTypeLabel: "Музыка", releaseYear: 1988 };
+  it("shows the known end year of a group", () => {
+    assert.match(formatMediaItemSummary({ ...group, metadataFacts: {
+      artistType: "Group", beginDate: "1988", endDate: "2014-01-01", ended: true,
+    } }), /1988–2014/);
+  });
+  it("keeps a single year when the end date is unknown", () => {
+    assert.match(formatMediaItemSummary({ ...group, metadataFacts: { artistType: "Group" } }), /1988/);
+    assert.doesNotMatch(formatMediaItemSummary({ ...group, metadataFacts: { artistType: "Group" } }), /–/);
+  });
+  it("does not show a person's death date as a group end year", () => {
+    assert.doesNotMatch(formatMediaItemSummary({ ...group, releaseYear: null, metadataFacts: {
+      artistType: "Person", endDate: "2013-07-19",
+    } }), /2013/);
+  });
+});
+
+describe("music discography count", () => {
+  it("puts the count after the group years and uses Russian plural forms", () => {
+    for (const [albumCount, label] of [[1, "1 альбом"], [2, "2 альбома"], [5, "5 альбомов"], [21, "21 альбом"], [25, "25 альбомов"]] as const) {
+      assert.equal(formatMediaItemSummary({ mediaType: "music", mediaTypeLabel: "Музыка", releaseYear: 1988,
+        metadataFacts: { artistType: "Group", endDate: "2013", albumCount } }), `Музыка · 1988–2013 · ${label}`);
+    }
+  });
+  it("shows a person's discography without a year and hides unknown or empty counts", () => {
+    assert.equal(formatMediaItemSummary({ mediaType: "music", mediaTypeLabel: "Музыка", releaseYear: null, metadataFacts: { albumCount: 7 } }), "Музыка · 7 альбомов");
+    for (const albumCount of [undefined, null, 0, -1, 1.5, "25"]) {
+      assert.equal(formatMediaItemSummary({ mediaType: "music", mediaTypeLabel: "Музыка", releaseYear: 1988, metadataFacts: { albumCount } }), "Музыка · 1988");
+    }
+  });
+});

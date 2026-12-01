@@ -34,7 +34,7 @@ describe("genre request decisions", () => {
     assert.deepEqual(parseGenreRequestDecision(form({ requestId: "1", decision: "exclude", replacementFranchiseId: "42" })), { requestId: 1, decision: "exclude" });
   });
   it("renders multiple choices without a slug field", () => {
-    const html = renderToStaticMarkup(createElement(GenreRequestDecisionForm, { requestId: 1,
+    const html = renderToStaticMarkup(createElement(GenreRequestDecisionForm, { requestId: 1, name: "Входящее значение",
       genres: [{ id: 10, name: "Драма", slug: "drama" }, { id: 11, name: "Комедия", slug: "comedy" }], action: async () => {} }));
     for (const text of ["Создать наш жанр", "Связать с существующими", "Не считать жанром", "Драма", "Комедия"]) assert.ok(html.includes(text));
     assert.equal((html.match(/type="checkbox"/g) ?? []).length, 2);

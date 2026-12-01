@@ -1,6 +1,5 @@
 import { DEFAULT_TMDB_COVER_RESULT_SCAN_LIMIT } from "@/lib/covers/config";
 import { coverProviderRequiresCredentials } from "@/lib/covers/credential-definitions";
-import { COVER_PROVIDERS } from "@/lib/covers/providers";
 import { ProviderHttpError } from "@/lib/covers/providers/shared";
 import { BggRequestError } from "@/lib/covers/providers/bgg-runtime";
 import type { CoverProviderCode, MediaProvider } from "@/lib/covers/types";
@@ -95,10 +94,26 @@ export async function runCoverProviderSmokeTest(input: {
   providerCredentials: Partial<Record<CoverProviderCode, Record<string, string>>>;
 }, dependencies: SmokeTestDependencies = {}): Promise<CoverProviderSmokeTestResult> {
   const now = dependencies.now ?? Date.now;
-  const providers = dependencies.providers ?? COVER_PROVIDERS;
+  const providers: readonly MediaProvider[] = dependencies.providers ?? (await import("@/lib/covers/providers")).COVER_PROVIDERS;
   const provider = providers.find(
     (candidate) => candidate.code === input.providerCode && candidate.mediaTypes.includes(input.mediaType),
   );
+
+  if (provider?.checkConnection) {
+    const startedAt = now();
+    let error: Extract<CoverProviderSmokeTestResult, { ok: false }>["error"] | null;
+
+    try {
+      error = await runWithTimeout(provider.checkConnection(input.providerCredentials[input.providerCode]), dependencies.timeoutMs ?? COVER_PROVIDER_SMOKE_TEST_TIMEOUT_MS);
+    } catch (cause) {
+      error = cause instanceof CoverProviderSmokeTestTimeoutError ? "timeout" : "unavailable";
+    }
+
+    const latencyMs = now() - startedAt;
+    return error
+      ? { ok: false, error, httpStatus: null, latencyMs, providerMessage: null }
+      : { ok: true, candidateTitle: null, latencyMs };
+  }
 
   if (!provider?.searchTitleCandidates) {
     return {

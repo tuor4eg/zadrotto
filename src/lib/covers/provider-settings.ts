@@ -6,6 +6,8 @@ export type TitleSearchMode = (typeof TITLE_SEARCH_MODES)[number];
 
 // This module is also consumed by client forms. Keep server adapters out of its import graph.
 const DEFAULT_PROVIDER_CATALOG = [
+  { code: "fanart-tv", mediaTypes: ["music"] },
+  { code: "musicbrainz", mediaTypes: ["music"] },
   { code: "mangaupdates", mediaTypes: ["manga"] },
   { code: "bgg", mediaTypes: ["boardgame"] },
   { code: "tmdb", mediaTypes: ["film"] },
@@ -32,6 +34,8 @@ export type CoverProviderMediaSetting = {
 };
 
 export const COVER_PROVIDER_LABELS = {
+  "fanart-tv": "Fanart.tv",
+  musicbrainz: "MusicBrainz",
   mangaupdates: "MangaUpdates",
   bgg: "BoardGameGeek",
   tmdb: "TMDB",
@@ -76,9 +80,11 @@ export function getCoverProviderDefaultSettings(
       settingsByKey.set(key, {
         mediaType,
         providerCode: provider.code,
-        enabled: true,
+        enabled: provider.code !== "musicbrainz" && provider.code !== "fanart-tv",
         titleSearchMode:
-          mediaType === "anime" && provider.code === "tmdb" ? "off" : "parallel",
+          provider.code === "musicbrainz" || provider.code === "fanart-tv" || (mediaType === "anime" && provider.code === "tmdb")
+            ? "off"
+            : "parallel",
         coverSearchEnabled: provider.code !== "bgg",
         priority,
       });

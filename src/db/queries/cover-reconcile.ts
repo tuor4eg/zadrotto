@@ -1,3 +1,4 @@
+import { persistedCoverImageType } from "@/lib/covers/image-type";
 import 'server-only';
 import { and, asc, eq, gt, inArray, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
@@ -20,7 +21,7 @@ export async function getCoverReconcileBatch(p: CoverReconcilePayload): Promise<
   const common=[p.mediaType ? eq(mediaItems.mediaType,p.mediaType) : undefined,p.mediaItemId ? eq(mediaItems.id,p.mediaItemId) : undefined];
   if(c.phase==='media-items') {
     const rows=await db.select({ id:mediaItems.id,code:mediaItems.code,title:mediaItems.title,originalTitle:mediaItems.originalTitle,mediaType:mediaItems.mediaType,releaseYear:mediaItems.releaseYear,
-      coverUrl:mediaItems.coverUrl,coverThumbUrl:mediaItems.coverThumbUrl,coverSourceProvider:mediaItems.coverSourceProvider,coverSourceExternalId:mediaItems.coverSourceExternalId,coverSourcePageUrl:mediaItems.coverSourcePageUrl }).from(mediaItems)
+      coverUrl:mediaItems.coverUrl,coverThumbUrl:mediaItems.coverThumbUrl,coverSourceProvider:mediaItems.coverSourceProvider,coverSourceExternalId:mediaItems.coverSourceExternalId,coverSourcePageUrl:mediaItems.coverSourcePageUrl,coverImageType:mediaItems.coverImageType,coverAttribution:mediaItems.coverAttribution }).from(mediaItems)
       .where(and(gt(mediaItems.id,c.afterId),lte(mediaItems.id,c.throughMediaItemId),...common)).orderBy(asc(mediaItems.id)).limit(p.batchSize+1);
     // Bound the parent page before reading metadata: a merge join can rescan the
     // metadata prefix on each cursor page. This is two bounded reads, never N+1.
@@ -48,9 +49,9 @@ export async function commitCoverReconcileItem(input:{item:CoverReconcileItem;up
       const [parent]=await tx.select().from(mediaItems).where(eq(mediaItems.id,item.mediaItemId)).for('update');
       if(item.kind==='media-item') {
         const [metadata]=await tx.select({provider:mediaItemMetadata.sourceProvider,externalId:mediaItemMetadata.sourceExternalId}).from(mediaItemMetadata).where(eq(mediaItemMetadata.mediaItemId,item.id));
-        if(parent && parent.mediaType===item.mediaType && parent.coverUrl===item.coverUrl && parent.coverThumbUrl===item.coverThumbUrl && parent.coverSourceProvider===item.coverSourceProvider && parent.coverSourceExternalId===item.coverSourceExternalId && parent.coverSourcePageUrl===item.coverSourcePageUrl && (metadata?.provider??null)===item.metadataSourceProvider && (metadata?.externalId??null)===item.metadataSourceExternalId) {
+        if(parent && parent.mediaType===item.mediaType && parent.coverImageType===(item.coverImageType??'cover') && parent.coverUrl===item.coverUrl && parent.coverThumbUrl===item.coverThumbUrl && parent.coverSourceProvider===item.coverSourceProvider && parent.coverSourceExternalId===item.coverSourceExternalId && parent.coverSourcePageUrl===item.coverSourcePageUrl && JSON.stringify(parent.coverAttribution??null)===JSON.stringify(item.coverAttribution??null) && (metadata?.provider??null)===item.metadataSourceProvider && (metadata?.externalId??null)===item.metadataSourceExternalId) {
           await tx.update(mediaItems).set({coverUrl:update.coverUrl,coverThumbUrl:update.coverThumbUrl,coverThumbAttemptedAt:null,updatedAt:new Date(),
-            ...(update.source ? {coverSourceProvider:update.source.provider,coverSourceExternalId:update.source.externalId,coverSourcePageUrl:update.source.pageUrl} : {})}).where(eq(mediaItems.id,item.id));applied=true;
+            ...(update.source ? {coverSourceProvider:update.source.provider,coverSourceExternalId:update.source.externalId,coverSourcePageUrl:update.source.pageUrl,coverImageType:persistedCoverImageType(parent.mediaType,update.source),coverAttribution:update.source.attribution??null} : {})}).where(eq(mediaItems.id,item.id));applied=true;
         }
       } else if(parent && parent.mediaType===item.mediaType) {
         const [part]=await tx.select().from(titleParts).where(eq(titleParts.id,item.id)).for('update');

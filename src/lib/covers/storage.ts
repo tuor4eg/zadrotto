@@ -1,3 +1,4 @@
+import { trimLogoTransparency } from "./logo-image";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 
@@ -96,12 +97,13 @@ export async function deleteUploadedCoverFilesIfNeeded(input: {
   }
 }
 
-async function createCoverThumbBuffer(body: Buffer) {
+async function createCoverThumbBuffer(body: Buffer, trimLogo = false) {
   try {
-    return await sharp(body)
+    const source = trimLogo ? await trimLogoTransparency(body) : body;
+    return await sharp(source)
       .rotate()
       .resize({
-        width: 240,
+        width: trimLogo ? 1000 : 240,
         withoutEnlargement: true,
       })
       .webp({ quality: 72 })
@@ -225,7 +227,7 @@ async function uploadCoverBuffer(input: {
     return { ok: false, error: "cover-type" };
   }
 
-  const thumbBody = await createCoverThumbBuffer(input.body);
+  const thumbBody = await createCoverThumbBuffer(input.body, input.source.imageType === "logo");
   if (!thumbBody) return { ok: false, error: "cover-type", retryable: false };
 
   try {
@@ -392,6 +394,11 @@ export async function uploadExternalCoverCandidate(input: {
       provider: candidate.provider,
       externalId: candidate.id,
       pageUrl: candidate.sourcePageUrl,
+      imageType: candidate.imageType ?? "cover",
+      attribution: candidate.attribution ? {
+        ...candidate.attribution,
+        changes: (candidate.imageType === "logo" ? "Прозрачные поля миниатюры обрезаны. " : "") + "Миниатюра уменьшена и преобразована в WebP с сохранением пропорций. Оригинал сохранён без изменений.",
+      } : null,
     },
   });
 }
@@ -435,4 +442,16 @@ export async function uploadTitlePartPoster(input: { partId: number; imageUrl: s
   return uploadCoverBuffer({ signal: input.signal, body: image.body, contentType: image.contentType,
     objectKey: extension ? `covers/title-parts/${input.partId}-${randomUUID()}.${extension}` : null,
     source: { provider: "tmdb", externalId: String(input.partId), pageUrl: null } });
+}
+
+/** CAA has its own strict redirect downloader; original bytes and aspect ratio are retained. */
+export async function uploadMusicBrainzTitlePartPoster(input: {
+  partId: number; image: { body: Buffer; contentType: string }; sourceUrl: string; releaseMbid: string; signal?: AbortSignal;
+}): Promise<CoverUploadResult> {
+  const validation = validateCoverFileInput({ size: input.image.body.byteLength, type: input.image.contentType, maxBytes: 5 * 1024 * 1024 });
+  if (!validation.ok) return validation;
+  const extension = getCoverFileExtension(input.image.contentType);
+  return uploadCoverBuffer({ signal: input.signal, body: input.image.body, contentType: input.image.contentType,
+    objectKey: extension ? `covers/title-parts/${input.partId}-${randomUUID()}.${extension}` : null,
+    source: { provider: "musicbrainz", externalId: input.releaseMbid, pageUrl: input.sourceUrl } });
 }

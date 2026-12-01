@@ -251,6 +251,48 @@ export async function searchCoverCandidates(
       (candidate) => candidate.code === input.titleSource?.provider,
     );
 
+    const titleSource: TitleMetadataInput = {
+      ...input.titleSource,
+      mediaType: input.mediaType,
+    };
+    const supplementalProviders = configuredProviders.filter(
+      (candidate) => candidate.code !== titleSource.provider &&
+        candidate.getCoverCandidatesByTitleSource &&
+        candidate.supportsTitleSource?.(titleSource),
+    );
+
+    if (supplementalProviders.length > 0) {
+      const selectedProviders = configuredProviders.filter(
+        (candidate) => (candidate === provider || supplementalProviders.includes(candidate)) &&
+          candidate.getCoverCandidatesByTitleSource &&
+          (!coverProviderRequiresCredentials(candidate.code) ||
+            options.providerCredentials?.[candidate.code]),
+      );
+      const results = await Promise.allSettled(selectedProviders.map(async (candidate) => {
+        const permission = await canSearchProvider(candidate.code, options);
+        if (!permission.allowed) return { candidates: [], error: permission.error };
+        return {
+          candidates: await withProviderRequestTimeout(options, () =>
+            candidate.getCoverCandidatesByTitleSource!(input, options),
+          ),
+          error: null,
+        };
+      }));
+
+      for (const result of results) {
+        if (result.status === "rejected") {
+          errors.push(getProviderExecutionError(result.reason));
+          retryAfterSeconds = getRetryAfterSeconds(result.reason) ?? retryAfterSeconds;
+        } else if (result.value.error) {
+          errors.push(result.value.error);
+        }
+      }
+      const candidates = normalizeCoverCandidates(results.flatMap((result) =>
+        result.status === "fulfilled" ? result.value.candidates : [],
+      )).slice(0, options.candidateLimit);
+      return buildProviderSearchResult(candidates, errors, retryAfterSeconds);
+    }
+
     const canUseExactProvider = Boolean(
       provider?.getCoverCandidatesByTitleSource &&
         (!coverProviderRequiresCredentials(provider.code) ||

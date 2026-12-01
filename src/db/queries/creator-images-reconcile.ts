@@ -1,3 +1,4 @@
+import { snapshotHash } from "@/lib/providers/snapshot-values";
 import { and, asc, desc, eq, gt, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { creators, creatorTypes, jobRuns } from "@/db/schema";
@@ -19,7 +20,7 @@ export async function saveCreatorImagesReconcileCheckpoint(guard: SnapshotJobGua
 }
 const sourceFields = ["typeId", "avatarVersion", "avatarObjectKey", "avatarSource", "avatarSourceExternalId", "avatarSourceUrl", "avatarOriginalUrl", "avatarContentHash", "avatarFetchedAt"] as const;
 export function creatorImageReconcileStateMatches(current: CreatorImagesReconcileRow["creator"], expected: CreatorImagesReconcileRow["creator"]) {
-  return sourceFields.every(key => {
+  return snapshotHash(current.avatarAttribution ?? null) === snapshotHash(expected.avatarAttribution ?? null) && sourceFields.every(key => {
     const a = current[key], b = expected[key];
     return a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b;
   });

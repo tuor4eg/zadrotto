@@ -2476,21 +2476,7 @@ describe("cover settings form", () => {
   it("parses provider enabled flags and priorities", () => {
     const formData = new FormData();
 
-    for (const [mediaType, providerCode] of [
-      ["boardgame", "bgg"],
-      ["film", "tmdb"],
-      ["series", "tmdb"],
-      ["comic", "comic-vine"],
-      ["book", "open-library"],
-      ["book", "google-books"],
-      ["book", "fantlab"],
-      ["game", "igdb"],
-      ["game", "rawg"],
-      ["anime", "jikan"],
-      ["anime", "anilist"],
-      ["anime", "tmdb"],
-      ["roblox", "roblox"],
-    ]) {
+    for (const { mediaType, providerCode } of getCoverProviderDefaultSettings()) {
       const settingKey = `${mediaType}:${providerCode}`;
 
       formData.append("providerSettingKey", settingKey);
@@ -2580,19 +2566,7 @@ describe("cover settings form", () => {
   it("parses provider daily rate limits", () => {
     const formData = new FormData();
 
-    for (const providerCode of [
-      "bgg",
-      "tmdb",
-      "comic-vine",
-      "open-library",
-      "google-books",
-      "fantlab",
-      "igdb",
-      "rawg",
-      "jikan",
-      "anilist",
-      "roblox",
-    ]) {
+    for (const { providerCode } of getCoverProviderDefaultSettings()) {
       formData.set(`providerSearchesPerDay:${providerCode}`, "1000");
     }
 

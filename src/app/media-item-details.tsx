@@ -1,4 +1,7 @@
+import type { CoverAttribution } from "@/lib/covers/types";
 import { MangaCreatorDetailsFacts } from "@/components/archive/manga-creator-details-facts";
+import { MusicCreatorDetailsFacts } from "@/components/archive/music-creator-details-facts";
+import type { MusicCreatorWork } from "@/db/queries/music-creator-work";
 import { ComicCreatorDetailsFacts } from "@/components/archive/comic-creator-details-facts";
 import { RobloxDetailsFacts } from "@/components/archive/roblox-details-facts";
 import { RobloxCreatorDetails } from "@/components/archive/roblox-creator-details";
@@ -59,6 +62,7 @@ type MediaItemDetailsItem = {
   platforms?: MediaItemPlatform[];
   writerCreators?: WriterCreatorLink[];
   entryCreators?: EntryRoleCreatorLink[];
+  musicCreatorWork?: MusicCreatorWork[];
   comicArtistWork?: { creatorId: number; work: string[] }[];
   gameCompanies?: GameCompanyDisplay[];
   filmCompanies?: FilmCompanyDisplay[];
@@ -69,6 +73,7 @@ type MediaItemDetailsItem = {
   coverUrl: string | null;
   coverSourceProvider?: string | null;
   coverSourcePageUrl?: string | null;
+  coverAttribution?: CoverAttribution | null;
   averageScore: number | null;
   ratingsCount: number;
 };
@@ -274,6 +279,7 @@ export function MediaItemDetails({
             <CoverSourceAttribution
               provider={item.metadataFacts?.bggItemType ? "bgg" : item.coverSourceProvider}
               pageUrl={item.coverSourcePageUrl}
+              attribution={item.coverAttribution}
             />
           </div>
 
@@ -301,6 +307,7 @@ export function MediaItemDetails({
                 {item.mediaType === "series" ? <SeriesCreatorDetailsFacts creators={item.seriesCreators} facts={item.metadataFacts} /> : null}
                 {item.mediaType === "anime" ? <AnimeCreatorDetailsFacts creators={item.animeCreators} facts={item.metadataFacts} /> : null}
                 {item.mediaType === "manga" ? <MangaCreatorDetailsFacts creators={item.entryCreators} separatorBefore={detailsMetaLabels.length > 0 || Boolean(detailsYearLabel) || item.genres.length > 0} /> : null}
+                {item.mediaType === "music" ? <MusicCreatorDetailsFacts creators={item.entryCreators} creatorWork={item.musicCreatorWork} separatorBefore={detailsMetaLabels.length > 0 || Boolean(detailsYearLabel) || item.genres.length > 0} /> : null}
                 {item.mediaType === "comic" ? <ComicCreatorDetailsFacts creators={item.entryCreators} artistWork={item.comicArtistWork} separatorBefore={detailsMetaLabels.length > 0 || Boolean(detailsYearLabel) || item.genres.length > 0} /> : null}
                 {isBoardgame ? <BoardgameDetailsFacts facts={item.metadataFacts} creators={item.entryCreators} genres={item.genres} hasUnifiedGenres={item.hasUnifiedGenres} separatorBefore /> : null}
                 {meta}
@@ -465,7 +472,7 @@ function ArchiveMediaItemDetails({
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
 
       <article className="archive-paper archive-panel archive-panel-overflow-visible relative z-10 flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className={`relative z-10 grid flex-1 grid-cols-[minmax(0,1fr)] pt-8 lg:grid-rows-[minmax(0,1fr)] ${
+        <div className={`relative z-10 grid flex-1 grid-cols-[minmax(0,1fr)] pt-8 ${partsSlot ? "lg:content-start" : "lg:grid-rows-[minmax(0,1fr)]"} ${
           posterPartsSlot ? "lg:grid-cols-[calc(444px_+_2rem)_minmax(0,1fr)]" : "lg:grid-cols-[max-content_minmax(0,1fr)]"
         }`}>
           {cornerActions ? <div className="absolute left-6 top-3 z-40 sm:left-10 lg:left-8">{cornerActions}</div> : null}
@@ -565,6 +572,7 @@ function ArchiveMediaItemDetails({
                 <CoverSourceAttribution
                   provider={item.metadataFacts?.bggItemType ? "bgg" : item.coverSourceProvider}
                   pageUrl={item.coverSourcePageUrl}
+                  attribution={item.coverAttribution}
                 />
               </div>
             </div>
@@ -605,7 +613,7 @@ function ArchiveMediaItemDetails({
             </div>
           </div>
 
-          <div className="order-4 flex flex-col justify-between gap-8 px-6 pb-6 pt-0 sm:px-8 sm:pb-8 sm:pt-0 lg:flex-1 lg:min-h-[560px]">
+          <div className={`order-4 flex flex-col justify-between gap-8 px-6 pb-6 pt-0 sm:px-8 sm:pb-8 sm:pt-0 lg:flex-1 ${partsSlot ? "" : "lg:min-h-[560px]"}`}>
             <div>
               <div className="w-full max-w-[584px] pr-16 sm:pr-20 lg:pr-0">
                 {titleActions}
@@ -648,6 +656,7 @@ function ArchiveMediaItemDetails({
                 {item.mediaType === "series" ? <SeriesCreatorDetailsFacts creators={item.seriesCreators} facts={item.metadataFacts} /> : null}
                 {item.mediaType === "anime" ? <AnimeCreatorDetailsFacts creators={item.animeCreators} facts={item.metadataFacts} /> : null}
                 {item.mediaType === "manga" ? <MangaCreatorDetailsFacts creators={item.entryCreators} separatorBefore={archiveInfoLabels.length > 0 || item.genres.length > 0} /> : null}
+                {item.mediaType === "music" ? <MusicCreatorDetailsFacts creators={item.entryCreators} creatorWork={item.musicCreatorWork} separatorBefore={archiveInfoLabels.length > 0 || item.genres.length > 0} /> : null}
                 {item.mediaType === "comic" ? <ComicCreatorDetailsFacts creators={item.entryCreators} artistWork={item.comicArtistWork} separatorBefore={archiveInfoLabels.length > 0 || item.genres.length > 0} /> : null}
                 {isBoardgame ? <BoardgameDetailsFacts facts={item.metadataFacts} creators={item.entryCreators} genres={item.genres} hasUnifiedGenres={item.hasUnifiedGenres} separatorBefore={archiveInfoLabels.length > 0} /> : null}
                 {meta && (archiveInfoLabels.length > 0 || hasBoardgameFacts || (!isBoardgame && item.genres.length > 0)) ? <span className="mx-1.5">•</span> : null}
@@ -739,7 +748,7 @@ function ArchiveMediaItemDetails({
 
               {item.description?.trim() ? (
                 <div className="-mx-6 mt-6 w-[calc(100%+3rem)] sm:mx-0 sm:w-full sm:max-w-[584px]">
-                  <ArchiveNote text={item.description} maxWidthClassName="max-w-none" collapsible={!item.editorialSummary} />
+                  <ArchiveNote heading={item.mediaType === "music" ? "Об исполнителе" : undefined} text={item.description} maxWidthClassName="max-w-none" collapsible={!item.editorialSummary} />
                 </div>
               ) : null}
 

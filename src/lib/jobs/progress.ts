@@ -42,6 +42,27 @@ export function getJobProgress(type: string, payloadValue: unknown): JobProgress
       stats,
     };
   }
+  if (type === "media.musicbrainz-discography-cleanup") {
+    return { done: count(checkpoint.processed), total: null, percent: null, stage: "Очистка дискографий",
+      stats: [["processed", "Проверено частей"], ["removed", "Удалено"], ["skippedUnknown", "Недостаточно данных"], ["skippedProtected", "Есть оценки или рецензии"]].flatMap(([key, label]) => {
+        const value = count(checkpoint[key]); return value === null ? [] : [{ label, value }];
+      }) };
+  }
+  if (type === "media.musicbrainz-discography" || type === "media.musicbrainz-discography-backfill") {
+    return { done: count(checkpoint.processed), total: null, percent: null,
+      stage: type === "media.musicbrainz-discography" ? "Импорт дискографии" : "Постановка исполнителей в очередь",
+      stats: [["processed", "Обработано"], ["editionWarnings", "Неполных данных издания"], ["enqueued", "Поставлено задач"]].flatMap(([key, label]) => {
+        const value = count(checkpoint[key]); return value === null ? [] : [{ label, value }];
+      }) };
+  }
+  if (type === "media.musicbrainz-tracklists") {
+    const stages: Record<string, string> = { "provider-disabled": "MusicBrainz выключен", tracklists: "Треклисты", complete: "Обработка завершена", "budget-exhausted": "Лимит HTTP-попыток исчерпан", "album-budget-exhausted": "Лимит альбомов исчерпан", "time-budget-exhausted": "Время запуска исчерпано" };
+    return { done: (count(checkpoint.processed) ?? 0) + (count(checkpoint.failed) ?? 0), total: null, percent: null,
+      stage: typeof checkpoint.stage === "string" ? stages[checkpoint.stage] ?? null : null,
+      stats: [["attempts", "HTTP-попыток"], ["albumsProcessed", "Альбомов обработано"], ["processed", "Релизов обработано"], ["cached", "Из кеша"], ["failed", "Ошибок"]].flatMap(([key, label]) => {
+        const value = count(checkpoint[key]); return value === null ? [] : [{ label, value }];
+      }) };
+  }
   const values = { ...payload, ...checkpoint, ...counters };
   const stats: JobProgress["stats"] = [];
   for (const [key, label] of STATS) {

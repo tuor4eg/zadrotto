@@ -1,4 +1,4 @@
-export const TITLE_PART_TYPES = ["season", "issue", "volume", "part"] as const;
+export const TITLE_PART_TYPES = ["season", "issue", "volume", "part", "album"] as const;
 export type TitlePartType = typeof TITLE_PART_TYPES[number];
 
 const LABELS: Record<TitlePartType, { singular: string; plural: string }> = {
@@ -6,6 +6,7 @@ const LABELS: Record<TitlePartType, { singular: string; plural: string }> = {
   issue: { singular: "Выпуск", plural: "Выпуски" },
   volume: { singular: "Том", plural: "Тома" },
   part: { singular: "Часть", plural: "Части" },
+  album: { singular: "Альбом", plural: "Альбомы" },
 };
 
 export function getTitlePartLabel(part: { type: TitlePartType; number: number; name?: string | null }) {
@@ -23,6 +24,8 @@ export function getEffectiveRating(overall: number | null, parts: readonly numbe
 }
 
 export type TitlePartProviderInput = {
+  /** Undefined preserves existing provider facts. */
+  facts?: Record<string, unknown>;
   /** Undefined preserves the saved description when a provider has no translation. */
   description?: string;
   type: TitlePartType;

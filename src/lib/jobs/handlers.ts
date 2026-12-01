@@ -1,3 +1,6 @@
+import { musicBrainzDiscographyCleanupHandler } from "@/lib/providers/musicbrainz-discography-cleanup-job";
+import { musicBrainzTracklistHandler } from "@/lib/providers/musicbrainz-tracklist-job";
+import { musicBrainzDiscographyHandler, musicBrainzDiscographyBackfillHandler } from "@/lib/providers/musicbrainz-discography-job";
 import { classificationApplyHandler, classificationRollbackHandler } from "@/lib/classification-migration/jobs";
 import { reviewBodyLengthHandler } from "@/lib/reviews/body-length-job";
 import { tierPreviewGenerateHandler, tierPreviewCleanupHandler } from '@/lib/tier-lists/preview-job';
@@ -576,6 +579,10 @@ const creatorRequestApplyHandler: JobHandlerDefinition<{ requestId: number }> = 
   async execute({ payload, signal, runId, lockToken }) { await applyCreatorRequest(payload.requestId, { signal, jobRunId: runId, jobGuard: jobGuard(runId, lockToken) }); },
 };
 export const jobHandlerRegistry = createJobHandlerRegistry([
+  musicBrainzTracklistHandler,
+  musicBrainzDiscographyCleanupHandler,
+  musicBrainzDiscographyHandler,
+  musicBrainzDiscographyBackfillHandler,
   classificationApplyHandler,
   classificationRollbackHandler,
   reviewBodyLengthHandler,

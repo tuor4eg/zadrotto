@@ -15,8 +15,8 @@ function SubmitDecision() {
   return <Button type="submit" disabled={pending}>{pending ? "Сохранение…" : "Сохранить решение"}</Button>;
 }
 
-export function PlatformRequestDecisionForm({ requestId, platforms, action }: {
-  requestId: number; platforms: readonly MediaItemPlatform[]; action: (formData: FormData) => Promise<void>;
+export function PlatformRequestDecisionForm({ requestId, name, platforms, action }: {
+  requestId: number; name: string; platforms: readonly MediaItemPlatform[]; action: (formData: FormData) => Promise<void>;
 }) {
   const [decision, setDecision] = useState("map");
   const [search, setSearch] = useState("");
@@ -41,7 +41,7 @@ export function PlatformRequestDecisionForm({ requestId, platforms, action }: {
       </label>)}
     </fieldset>
     {decision === "create" ? <div className="grid gap-2">
-      <Label htmlFor="new-platform-name">Название</Label><Input id="new-platform-name" name="name" required aria-describedby="new-platform-hint" />
+      <Label htmlFor="new-platform-name">Название</Label><Input id="new-platform-name" name="name" defaultValue={name} required aria-describedby="new-platform-hint" />
       <p id="new-platform-hint" className="text-xs leading-5 text-stone-500">Название используется во всех карточках записей с этой платформой.</p>
     </div> : null}
     {decision === "map" ? <fieldset><legend className="mb-3 text-sm font-medium">Наши платформы</legend>

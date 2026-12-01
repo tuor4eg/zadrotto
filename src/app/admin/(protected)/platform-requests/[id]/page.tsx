@@ -49,7 +49,7 @@ export default async function PlatformRequestPage({ params, searchParams }: {
       </li>)}</ul> : <p className="break-words text-sm text-stone-500">{platformProviderName(request.provider, request.externalPlatformName)} · Нет текущих связанных записей.</p>}
     </section>
     <section className="grid gap-3 border-t border-stone-200 pt-5"><h3 className="font-semibold">Решение</h3>
-      {request.status === "pending" ? <PlatformRequestDecisionForm requestId={id} platforms={choices} action={resolvePlatformRequestAction} /> : <>
+      {request.status === "pending" ? <PlatformRequestDecisionForm requestId={id} name={request.externalPlatformName} platforms={choices} action={resolvePlatformRequestAction} /> : <>
         {request.decision === null ? <p className="text-sm">Снимаем прежние соответствия. Выбор платформ станет доступен после пересчёта записей.</p> : <>
         <p className="text-sm">{request.decision === "exclude" ? "Не считать платформой" : request.decision === "create" ? "Создана наша платформа" : "Связано с существующими платформами"}</p>
         {platforms.length ? <p className="text-sm font-medium">{platforms.map((platform) => platform.name).join(", ")}</p> : null}

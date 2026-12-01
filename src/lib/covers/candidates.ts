@@ -111,6 +111,23 @@ export function verifyCoverCandidateToken(token: string) {
       sourcePageUrl: decodedPayload.sourcePageUrl,
     };
 
+    if (decodedPayload.imageType !== undefined) {
+      if (decodedPayload.imageType !== "cover" && decodedPayload.imageType !== "logo" && decodedPayload.imageType !== "photo") return null;
+      candidate.imageType = decodedPayload.imageType;
+    }
+    if (decodedPayload.thumbnailUrl && isAbsoluteHttpUrl(decodedPayload.thumbnailUrl)) {
+      candidate.thumbnailUrl = decodedPayload.thumbnailUrl;
+    }
+    if (decodedPayload.attribution) {
+      const attribution = decodedPayload.attribution;
+      if (!["author", "licenseName", "licenseUrl", "sourceUrl", "originalUrl", "changes"]
+        .every(key => typeof attribution[key as keyof typeof attribution] === "string")) return null;
+      if (!["copyright", "sourceLink"].every(key => {
+        const value = attribution[key as keyof typeof attribution];
+        return value === undefined || typeof value === "string";
+      })) return null;
+      candidate.attribution = attribution;
+    }
     withOptionalNumber(candidate, "width", decodedPayload.width);
     withOptionalNumber(candidate, "height", decodedPayload.height);
     withOptionalNumber(candidate, "year", decodedPayload.year);

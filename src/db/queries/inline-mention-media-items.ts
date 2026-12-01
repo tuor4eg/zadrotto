@@ -51,6 +51,7 @@ export async function searchPublishedMediaItems(input: {
     releaseYear: mediaItems.releaseYear,
     coverUrl: mediaItems.coverUrl,
     coverThumbUrl: mediaItems.coverThumbUrl,
+    coverImageType: mediaItems.coverImageType,
     existingReviewId: contributions.id,
   };
 
