@@ -39,7 +39,7 @@ describe("author display name", () => {
       "changeAuthorPasswordAction",
     );
 
-    assert.match(action, /const current = await getCurrentAuthorSession\(\)/);
+    assert.match(action, /const current = await requireAuthorSession\(\)/);
     assert.match(action, /formData\.get\("displayName"\)/);
     assert.match(action, /normalizeAuthorDisplayName/);
     assert.match(action, /updateAuthorDisplayName\(current\.author\.id, name\)/);

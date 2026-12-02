@@ -125,6 +125,11 @@ export async function upsertMediaItemMetadata(
     const [item] = await tx.select({ mediaType: mediaItems.mediaType, title: mediaItems.title })
       .from(mediaItems).where(eq(mediaItems.id, input.mediaItemId)).for("update");
     if (!item) throw new Error("Media item not found");
+    if (item.mediaType === "music") {
+      const [source] = await tx.select({ facts: mediaItemMetadata.facts }).from(mediaItemMetadata)
+        .where(eq(mediaItemMetadata.mediaItemId, input.mediaItemId));
+      if (source?.facts.musicBrainzWork === true) throw new Error("PROVIDER_SOURCE_CHANGED");
+    }
     const musicPrepared = input.snapshotReferences && provider === "musicbrainz" && item.mediaType === "music" && input.sourceExternalId
       ? await prepareMusicBrainzSnapshotReferences(input.sourceExternalId, input.snapshotReferences, tx) : null;
     if (input.snapshotReferences && provider === "musicbrainz" && !musicPrepared) throw new Error("INVALID_PROVIDER_SNAPSHOT_TARGET");
@@ -446,6 +451,11 @@ export async function deleteMediaItemMetadata(mediaItemId: number) {
     if (item?.mediaType === "series") await clearTmdbSeriesCreators(tx, mediaItemId);
     if (item?.mediaType === "anime") await clearAniListCreators(tx, mediaItemId);
     if (item?.mediaType === "manga") await syncMangaUpdatesCreators(tx, mediaItemId, [], false);
+    if (item?.mediaType === "music") {
+      const [source] = await tx.select({ facts: mediaItemMetadata.facts }).from(mediaItemMetadata)
+        .where(eq(mediaItemMetadata.mediaItemId, mediaItemId));
+      if (source?.facts.musicBrainzWork === true) throw new Error("PROVIDER_SOURCE_CHANGED");
+    }
     await tx.delete(mediaItemMetadata).where(eq(mediaItemMetadata.mediaItemId, mediaItemId));
     await tx.delete(gameCompanyRosters).where(eq(gameCompanyRosters.mediaItemId, mediaItemId));
     await syncProviderCreators(tx, { mediaItemId, provider: null, mediaType: "", facts: {} });
@@ -532,6 +542,7 @@ export function getMediaItemsMissingMetadataQuery(input: MissingMetadataSelectio
   const unmatched = sql`not ${hasMetadataSourceSql}`
   const conditions = [
     eq(mediaItems.metadataSearchDisabled, false),
+    sql`not coalesce(${mediaItemMetadata.facts} @> '{"musicBrainzWork":true}'::jsonb, false)`,
     input.partsOnly && input.mediaItemId ? undefined : eq(mediaItems.publicationStatus, PUBLISHED_PUBLICATION_STATUS),
     input.partsOnly ? and(eq(mediaItems.mediaType, "series"), eq(mediaItemMetadata.sourceProvider, "tmdb"), hasMetadataSourceSql,
       input.mediaItemId || input.force ? undefined : sql`not exists (select 1 from ${titleParts} where ${titleParts.mediaItemId} = ${mediaItems.id} and ${titleParts.sourceProvider} = 'tmdb')`) : input.force ? undefined : or(knownMissing, unmatched),
@@ -569,6 +580,7 @@ export async function getMediaItemsStaleMetadata(input: {
 }) {
   const conditions = [
     eq(mediaItems.metadataSearchDisabled, false),
+    sql`not coalesce(${mediaItemMetadata.facts} @> '{"musicBrainzWork":true}'::jsonb, false)`,
     eq(mediaItems.publicationStatus, PUBLISHED_PUBLICATION_STATUS),
     hasMetadataSourceSql,
     sql`not ${missingMetadataFactsSql}`,

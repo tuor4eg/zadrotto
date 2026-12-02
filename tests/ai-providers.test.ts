@@ -805,7 +805,7 @@ describe("AI persistence and UI security contracts", () => {
     assert.match(operation, /Number\.isSafeInteger\(id\) && Number\(id\) > 0/);
 
     assert.match(route, /Promise\.all\(\[getCurrentAdminUser\(\), getCurrentAuthor\(\)\]\)/);
-    assert.match(route, /if \(!admin && !author\)/);
+    assert.match(route, /if \(!admin && !canManageFranchises\(author\)\)/);
     assert.match(route, /\{ error: "unauthorized" \}, \{ status: 401 \}/);
     assert.match(route, /if \(!title \|\| !mediaType \|\| !isMediaTypeCode\(mediaType\)\) return null/);
     assert.match(route, /releaseYear < 0 \|\| releaseYear > 9999/);
@@ -915,7 +915,7 @@ describe("AI persistence and UI security contracts", () => {
       authorMediaForm,
       /<fieldset[\s\S]*disabled=\{isSuggestingFranchises \|\| isSubmitting\}/,
     );
-    assert.match(authorMediaForm, /canSuggestFranchises && selectedMediaType !== "boardgame" \? \(\s*<Tooltip/);
+    assert.match(authorMediaForm, /canSuggestFranchises && selectedMediaType !== "boardgame" \? \(\s*<Button/);
     assert.match(
       authorMediaForm,
       /disabled=\{!title\.trim\(\) \|\| isSuggestingFranchises\}/,
@@ -944,9 +944,13 @@ describe("AI persistence and UI security contracts", () => {
       );
       assert.match(
         source,
-        /canSuggestFranchises=\{(?:canSuggestFranchises|[^}]+\.canSuggestFranchises)\}/,
+        /canSuggestFranchises=\{(?:canSuggestFranchises|canManageFranchises\(author\) && canSuggestFranchises|authorMediaSuggestionData\.canSuggestFranchises)\}/,
       );
     }
+    for (const page of [authorMediaNewPage, authorMediaEditPage]) {
+      assert.match(page, /canSuggestFranchises=\{canManageFranchises\(author\) && canSuggestFranchises\}/);
+    }
+    assert.match(archivePage, /canSuggestFranchises: mayManageFranchises && canSuggestFranchises/);
     assert.match(
       archiveMediaSuggestion,
       /canSuggestFranchises=\{canSuggestFranchises\}/,

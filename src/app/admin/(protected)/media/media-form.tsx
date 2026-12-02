@@ -1,18 +1,22 @@
 "use client";
 
 import { RefreshCw, Save, Search, Sparkles } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useMemo, useRef, useState } from "react";
 
 import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
 import { Button } from "@/components/ui/button";
 import { CoverPicker } from "@/components/ui/cover-picker";
 import { appendGenreSeriesSuggestions } from "@/lib/media/genre-series-suggestions";
 import { FranchiseSuggestionStatus } from "@/components/ui/franchise-suggestion-status";
+import { SearchInput } from "@/components/ui/search-input";
 import { Input, Label, Select } from "@/components/ui/form";
 import {
   MediaMetadataFacts,
   type MediaMetadataFactsValue,
 } from "@/components/ui/media-metadata-facts";
+import type { SignedCoverCandidate } from "@/lib/covers/types";
+import { MusicBrainzWorkPicker } from "@/components/ui/musicbrainz-work-picker";
+import { getMusicBrainzWorkErrorMessage } from "@/lib/media/musicbrainz-work-errors";
 import { MediaTitleCandidatePicker } from "@/components/ui/media-title-candidate-picker";
 import {
   MediaTitleAliasAddButton,
@@ -20,7 +24,7 @@ import {
 } from "@/components/ui/media-title-alias-fields";
 import { SearchableFranchiseMultiSelect } from "@/components/ui/searchable-franchise-multi-select";
 import { Tooltip } from "@/components/ui/tooltip";
-import { ImageUploadForm } from "@/components/forms/image-upload-form";
+import { ImageUploadForm, runServerActionWithImageUploadGuard } from "@/components/forms/image-upload-form";
 import { MediaItemDuplicateCheck } from "@/components/media-item-duplicate-check";
 import type { getAuthorOptions } from "@/db/queries/authors";
 import type { getAdminFranchiseOptions } from "@/db/queries/franchises";
@@ -71,7 +75,7 @@ type MediaFormValues = {
 };
 
 type AdminMediaFormProps = {
-  action: (formData: FormData) => Promise<void>;
+  action: (formData: FormData) => Promise<void | { error: string; existingCode?: string }>;
   submitLabel: string;
   authors: Awaited<ReturnType<typeof getAuthorOptions>>;
   franchises: Awaited<ReturnType<typeof getAdminFranchiseOptions>>;
@@ -187,6 +191,36 @@ export function AdminMediaForm({
   const [hasSelectedNewTitleSource, setHasSelectedNewTitleSource] = useState(false);
   const metadataRequestVersionRef = useRef(0);
   const [isTitleProviderSearchOpen, setIsTitleProviderSearchOpen] = useState(!isEditing);
+  const existingWorkAnchor = metadata?.facts.musicBrainzWork === true ? metadata.sourceExternalId ?? undefined : undefined;
+  const [musicSearchMode, setMusicSearchMode] = useState<"artist" | "work">(existingWorkAnchor ? "work" : "artist");
+  const [workCoverCandidates, setWorkCoverCandidates] = useState<SignedCoverCandidate[]>([]);
+  const [workSelected, setWorkSelected] = useState(Boolean(existingWorkAnchor));
+  const searchingWorks = selectedMediaType === "music" && musicSearchMode === "work";
+  const [workSearchQuery, setWorkSearchQuery] = useState<string | null>(null);
+  const titleSearchValue = searchingWorks ? workSearchQuery ?? title : title;
+  const hasWorkTitleField = searchingWorks && workSelected && !existingWorkAnchor;
+
+  function updateTitle(nextTitle: string) {
+    metadataRequestVersionRef.current += 1;
+    setTitle(nextTitle);
+    if (searchingWorks && !existingWorkAnchor && (workSearchQuery !== null || !nextTitle.trim())) {
+      setWorkSearchQuery(null);
+      setTitleProviderSearchKey(key => key + 1);
+      setWorkSelected(false);
+      setOriginalTitle("");
+      setReleaseYear("");
+      setWorkError(null);
+    }
+    if (!nextTitle.trim()) {
+      if (!isEditing) setAliases([]);
+    }
+    setSelectedTitleSource(null);
+    setHasSelectedNewTitleSource(true);
+    setCanSearchCoverCandidates(isEditing);
+    setSelectedMetadata(null);
+    setMetadataCandidateToken("");
+  }
+
   const [titleProviderSearchKey, setTitleProviderSearchKey] = useState(0);
   const [isRefreshingMetadata, setIsRefreshingMetadata] = useState(false);
   const [selectedMediaCarrierId, setSelectedMediaCarrierId] = useState(
@@ -199,8 +233,10 @@ export function AdminMediaForm({
   const [franchiseSelectResetKey, setFranchiseSelectResetKey] = useState(0);
   const [isSuggestingFranchises, setIsSuggestingFranchises] = useState(false);
   const [localErrorToast, setLocalErrorToast] = useState<AdminToast | null>(null);
+  const [isSavingWork, setIsSavingWork] = useState(false);
+  const [workError, setWorkError] = useState<{ error: string; existingCode?: string } | null>(null);
   const [duplicateBlocked, setDuplicateBlocked] = useState(false);
-  const shouldCheckDuplicates = !isEditing || Boolean(selectedTitleSource?.token) || hasMediaItemDuplicateIdentityChanged({
+  const shouldCheckDuplicates = !searchingWorks && (!isEditing || Boolean(selectedTitleSource?.token) || hasMediaItemDuplicateIdentityChanged({
     mediaType: values?.mediaType ?? selectedMediaType,
     title: values?.title ?? "",
     originalTitle: values?.originalTitle ?? null,
@@ -212,7 +248,7 @@ export function AdminMediaForm({
     originalTitle,
     aliases,
     releaseYear: releaseYear.trim() ? Number(releaseYear) : null,
-  });
+  }));
   const availableMediaCarriers = useMemo(
     () => mediaCarriers.filter((carrier) => carrier.mediaTypes.includes(selectedMediaType)),
     [mediaCarriers, selectedMediaType],
@@ -227,7 +263,7 @@ export function AdminMediaForm({
     titleSource: selectedTitleSource,
     metadata: selectedMetadata,
   });
-  const canRefreshMetadata = Boolean(metadataRefreshSource) || title.trim().length >= 2;
+  const canRefreshMetadata = !searchingWorks && (Boolean(metadataRefreshSource) || title.trim().length >= 2);
   const handleDuplicateBlockedChange = useCallback((blocked: boolean) => {
     setDuplicateBlocked(blocked);
   }, []);
@@ -417,7 +453,27 @@ export function AdminMediaForm({
 
   return (
     <ImageUploadForm
-      action={action}
+      action={async formData => { await action(formData); }}
+      onSubmit={event => {
+        if (!searchingWorks) return;
+        event.preventDefault();
+        if (isSavingWork || !workSelected) return;
+        const formData = new FormData(event.currentTarget);
+        setWorkError(null);
+        setIsSavingWork(true);
+        startTransition(async () => {
+          try {
+            await runServerActionWithImageUploadGuard(
+              async () => { setWorkError(await action(formData) ?? null); },
+              message => {
+                setLocalErrorToast({ id: `cover-upload-rejected-${Date.now()}`, tone: "error", text: message });
+              },
+            );
+          } finally {
+            setIsSavingWork(false);
+          }
+        });
+      }}
       className="grid gap-5"
       noValidate
       onUploadRejected={(message) => {
@@ -430,11 +486,14 @@ export function AdminMediaForm({
     >
       <AdminToasts clearParams={["created", "error", "updated"]} messages={toastMessages} />
 
+      {workError ? <p role="alert" className="text-sm text-red-700">{getMusicBrainzWorkErrorMessage(workError.error)}
+        {workError.existingCode ? <> <a className="underline" href={`/media/${encodeURIComponent(workError.existingCode)}`}>Открыть запись</a></> : null}
+      </p> : null}
       {values?.id ? <input type="hidden" name="mediaItemId" value={values.id} /> : null}
 
       <fieldset
         className="grid gap-4 border-0 p-0 md:grid-cols-2"
-        disabled={isSuggestingFranchises}
+        disabled={isSuggestingFranchises || isSavingWork}
       >
         <div className="flex flex-col gap-2">
           <Label htmlFor={isEditing ? undefined : "admin-media-type"}>Тип медиа</Label>
@@ -453,6 +512,8 @@ export function AdminMediaForm({
 
                   metadataRequestVersionRef.current += 1;
                   setSelectedMediaType(nextMediaType);
+                  setWorkSearchQuery(null);
+                  setWorkSelected(false);
                   setSelectedTitleSource(null);
                   setHasSelectedNewTitleSource(true);
                   setCanSearchCoverCandidates(false);
@@ -488,7 +549,7 @@ export function AdminMediaForm({
         <div className="min-w-0 flex flex-col gap-2 md:col-span-2">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="admin-media-title">Название</Label>
-            {isEditing ? (
+            {isEditing && !existingWorkAnchor ? (
               <Button
                 type="button"
                 variant="outline"
@@ -505,23 +566,14 @@ export function AdminMediaForm({
             ) : null}
           </div>
           <div className="flex items-center gap-2">
-            <Input
-              id="admin-media-title"
-              name="title"
-              type="text"
-              value={title}
-              onChange={(event) => {
-                metadataRequestVersionRef.current += 1;
-                setTitle(event.currentTarget.value);
-                if (!isEditing && event.currentTarget.value.trim() === "") setAliases([]);
-                setSelectedTitleSource(null);
-                setHasSelectedNewTitleSource(true);
-                setCanSearchCoverCandidates(isEditing);
-                setSelectedMetadata(null);
-                setMetadataCandidateToken("");
-              }}
-              required
-            />
+            {searchingWorks && !existingWorkAnchor ? (
+              <SearchInput id="admin-media-title" name={hasWorkTitleField ? undefined : "title"} type="text" value={titleSearchValue} required={!hasWorkTitleField}
+                containerClassName="flex-1" clearLabel="Очистить название"
+                onChange={event => updateTitle(event.currentTarget.value)} />
+            ) : (
+              <Input id="admin-media-title" name="title" type="text" value={title} required
+                onChange={event => updateTitle(event.currentTarget.value)} />
+            )}
             {aliases.length === 0 ? (
               <MediaTitleAliasAddButton
                 aliases={aliases}
@@ -538,7 +590,41 @@ export function AdminMediaForm({
             onChange={setAliases}
             tooltipVariant="admin"
           />
-          {isTitleProviderSearchOpen ? (
+          {selectedMediaType === "music" && !existingWorkAnchor && isTitleProviderSearchOpen ? (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Режим поиска музыки">
+              <Button type="button" size="sm" variant={musicSearchMode === "artist" ? "default" : "outline"}
+                aria-pressed={musicSearchMode === "artist"} onClick={() => {
+                  setMusicSearchMode("artist");
+                  setWorkSearchQuery(null);
+                  setWorkSelected(false);
+                }}>Исполнители</Button>
+              <Button type="button" size="sm" variant={searchingWorks ? "default" : "outline"}
+                aria-pressed={searchingWorks} onClick={() => {
+                  setMusicSearchMode("work");
+                  metadataRequestVersionRef.current += 1;
+                  setSelectedTitleSource(null);
+                  setHasSelectedNewTitleSource(true);
+                  setSelectedMetadata(null);
+                  setMetadataCandidateToken("");
+                  setCanSearchCoverCandidates(false);
+                }}>Произведения</Button>
+            </div>
+          ) : null}
+          {searchingWorks && (isTitleProviderSearchOpen || existingWorkAnchor) ? (
+            <MusicBrainzWorkPicker key={titleProviderSearchKey} query={titleSearchValue} existingAnchor={existingWorkAnchor} mediaItemId={values?.id}
+              title={title} onTitleChange={setTitle} onCoverCandidatesChange={setWorkCoverCandidates}
+              onTitleSelect={baseTitle => {
+                setWorkSearchQuery(titleSearchValue);
+                setWorkSelected(false);
+                setTitle(baseTitle);
+                setOriginalTitle("");
+              }}
+              onCompositionReady={year => {
+                setWorkSelected(true);
+                setReleaseYear(year ? String(year) : "");
+              }} />
+          ) : null}
+          {isTitleProviderSearchOpen && !searchingWorks ? (
             <MediaTitleCandidatePicker
               key={titleProviderSearchKey}
               mediaType={selectedMediaType}
@@ -619,7 +705,7 @@ export function AdminMediaForm({
           ) : null}
         </div>
 
-        <div className="flex flex-col gap-2 md:col-span-2">
+        {searchingWorks ? <input type="hidden" name="originalTitle" value={originalTitle} /> : (<div className="flex flex-col gap-2 md:col-span-2">
           <Label htmlFor="admin-media-original-title">Оригинальное название</Label>
           <Input
             id="admin-media-original-title"
@@ -635,7 +721,7 @@ export function AdminMediaForm({
               setMetadataCandidateToken("");
             }}
           />
-        </div>
+        </div>)}
 
         <div className="grid gap-4 md:col-span-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_7rem]">
           <div className="flex flex-col gap-2">
@@ -710,7 +796,7 @@ export function AdminMediaForm({
           <FranchiseSuggestionStatus visible={isSuggestingFranchises} />
           </div>
 
-          <div className="flex flex-col gap-2">
+          {searchingWorks ? <input type="hidden" name="releaseYear" value={releaseYear} /> : (<div className="flex flex-col gap-2">
           <Label htmlFor="admin-media-release-year">Год</Label>
           <Input
             id="admin-media-release-year"
@@ -729,7 +815,7 @@ export function AdminMediaForm({
               setMetadataCandidateToken("");
             }}
           />
-          </div>
+          </div>)}
         </div>
 
         {shouldCheckDuplicates ? <div className="md:col-span-2">
@@ -768,7 +854,9 @@ export function AdminMediaForm({
         <div className="flex flex-col gap-2 md:col-span-2">
           <Label htmlFor="admin-media-cover-file">Обложка</Label>
           <CoverPicker
-            canSearchCandidates={canSearchCoverCandidates}
+            releaseCandidates={searchingWorks && workSelected ? workCoverCandidates : undefined}
+            presentation={searchingWorks && workSelected ? "archive-tile" : "candidates"}
+            canSearchCandidates={!searchingWorks && canSearchCoverCandidates}
             inputId="admin-media-cover-file"
             initialImageType={values?.coverImageType}
             initialPreviewUrl={values?.coverUrl ?? null}
@@ -777,7 +865,7 @@ export function AdminMediaForm({
               originalTitle,
               mediaType: selectedMediaType,
               releaseYear,
-              titleSource: selectedTitleSource,
+              titleSource: searchingWorks ? null : selectedTitleSource,
             }}
             onFileRejected={(error) => {
               setLocalErrorToast({
@@ -790,7 +878,7 @@ export function AdminMediaForm({
           <p className="text-xs text-stone-500">JPG, PNG или WebP до 5 МБ.</p>
         </div>
 
-        <div className="flex flex-col gap-2 md:col-span-2">
+        {searchingWorks ? <input type="hidden" name="description" value={description} /> : (<div className="flex flex-col gap-2 md:col-span-2">
           <Label htmlFor="admin-media-description">Описание</Label>
           <AutoResizeTextarea
             id="admin-media-description"
@@ -798,7 +886,7 @@ export function AdminMediaForm({
             value={description}
             onChange={(event) => setDescription(event.currentTarget.value)}
           />
-        </div>
+        </div>)}
 
         <div className="md:col-span-2">
           <input type="hidden" name="metadataCandidateToken" value={metadataCandidateToken} />
@@ -838,7 +926,7 @@ export function AdminMediaForm({
       <div>
         <Button
           type="submit"
-          disabled={(requireAuthor && !hasAuthors) || (shouldCheckDuplicates && duplicateBlocked) || isSuggestingFranchises}
+          disabled={(requireAuthor && !hasAuthors) || (shouldCheckDuplicates && duplicateBlocked) || (searchingWorks && !workSelected) || isSuggestingFranchises || isSavingWork}
         >
           <Save />
           {submitLabel}

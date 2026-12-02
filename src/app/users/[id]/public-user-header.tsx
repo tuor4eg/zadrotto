@@ -95,7 +95,7 @@ export function PublicUserHeader({
             })}
           </dl>
         ) : null}
-        <div aria-label="Действия профиля" className="col-start-2 row-start-1 flex shrink-0 flex-col items-center justify-center gap-2 self-stretch border-l border-stone-400/30 pl-3 lg:ml-auto lg:pl-7">
+        <div aria-label="Действия профиля" className="col-start-2 row-start-1 flex shrink-0 flex-col items-center justify-center gap-2 self-stretch pl-3 lg:ml-auto lg:pl-7">
           <ProfileShareButton profileId={profile.id} name={profile.name} />
           <ArchiveTooltip label="Карточка — скоро" portal>
             <Button type="button" variant="outline" size="icon" disabled aria-label="Карточка профиля — скоро"><ContactRound /></Button>

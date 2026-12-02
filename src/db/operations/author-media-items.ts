@@ -5,7 +5,7 @@ import { getAccessibleMediaTypeCodes, getMediaTypeCodeFilterSql } from "@/db/que
 import type { NewEntryRelationship } from "@/lib/media/entry-sources";
 import { PUBLISHED_PUBLICATION_STATUS } from "@/lib/media/publication-status";
 import { lockClassificationMutations } from "@/db/queries/classification-lock";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { db } from "@/db";
 import { entrySources, mediaItems } from "@/db/schema";
@@ -25,7 +25,9 @@ import {
 type CreateAuthorPrivateMediaItemInput = AuthorMediaItemInput & {
   authorCreationRequestId: string;
   tagIds?: readonly number[];
+  newTagTitles?: readonly string[];
   entryRelationship?: NewEntryRelationship | null;
+  entryRelationships?: readonly NewEntryRelationship[];
   limits: {
     maxDraftMediaItems: number | null;
     maxDraftMediaItemsPerDay: number | null;
@@ -139,23 +141,24 @@ export async function createAuthorPrivateMediaItemWithLimitCheck(
     if (input.franchiseIds.length) await requireFranchiseManagerForExecutor(tx, input.authorId);
     await setMediaItemFranchisesForExecutor(tx, item.id, input.franchiseIds);
     await setMediaItemTitleAliasesForExecutor(tx, item.id, input.aliases ?? []);
-    if (input.tagIds?.length) {
-      await assignExistingTagsToNewDraft(tx, { mediaItemId: item.id, authorId: input.authorId, tagIds: input.tagIds });
+    if (input.tagIds?.length || input.newTagTitles?.length) {
+      await assignExistingTagsToNewDraft(tx, { mediaItemId: item.id, authorId: input.authorId, tagIds: input.tagIds ?? [], newTagTitles: input.newTagTitles });
     }
-    if (input.entryRelationship) {
-      const { direction, targetId } = input.entryRelationship;
+    const relationships = input.entryRelationships ?? (input.entryRelationship ? [input.entryRelationship] : []);
+    if (relationships.length) {
+      const targetIds = [...new Set(relationships.map(relationship => relationship.targetId))];
       const accessibleTypes = await getAccessibleMediaTypeCodes(input.authorId, tx);
-      const [target] = await tx.select({ id: mediaItems.id }).from(mediaItems)
+      const targets = await tx.select({ id: mediaItems.id }).from(mediaItems)
         .where(and(
-          eq(mediaItems.id, targetId),
+          inArray(mediaItems.id, targetIds),
           eq(mediaItems.publicationStatus, PUBLISHED_PUBLICATION_STATUS),
           getMediaTypeCodeFilterSql(mediaItems.mediaType, accessibleTypes),
-        )).for("share");
-      if (!target) throw new Error("invalid-entry-relationship");
+        )).orderBy(asc(mediaItems.id)).for("share");
+      if (targets.length !== targetIds.length) throw new Error("invalid-entry-relationship");
 
-      await tx.insert(entrySources).values(direction === "source"
-        ? { entryId: item.id, sourceEntryId: target.id }
-        : { entryId: target.id, sourceEntryId: item.id });
+      await tx.insert(entrySources).values(relationships.map(({ direction, targetId }) => direction === "source"
+        ? { entryId: item.id, sourceEntryId: targetId }
+        : { entryId: targetId, sourceEntryId: item.id }));
     }
     await input.afterWrite?.(tx,item.id);
 

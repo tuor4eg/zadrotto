@@ -15,8 +15,8 @@ test("manga uses MangaUpdates in shared provider settings and refresh", () => {
   assert.equal(normalizeMetadataExternalId("mangaupdates", "series:123"), "123");
   assert.equal(normalizeMetadataExternalId("mangaupdates", "abc123"), null);
 });
-test("manga has neutral cover and ignores unrelated legacy labels", () => {
-  assert.equal(getMediaCarrierFrame({ mediaType: "manga", mediaCarrierCode: null }), null);
+test("manga uses its default cover frame and ignores unrelated legacy labels", () => {
+  assert.equal(getMediaCarrierFrame({ mediaType: "manga", mediaCarrierCode: null })?.assetPath, "/mediaCarriers/manga/cover.webp");
   assert.deepEqual(getMediaItemSummaryParts({ mediaType: "manga", mediaTypeLabel: "Манга", releaseYear: 2020, metadataFacts: { status: "Завершена", type: "Manhwa", chapters: 100, volumes: 10 } }), ["Манга", "2020"]);
 });
 test("manga snapshot jobs accept only the MangaUpdates media source", () => {

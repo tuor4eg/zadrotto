@@ -2,6 +2,7 @@ import { resolveMusicBrainzHttpIntervalSeconds } from "@/lib/providers/musicbrai
 import { and, asc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/db";
+import type { DbTransaction } from "@/db/transaction";
 import {
   providerCredentials,
   providerRateLimits,
@@ -430,8 +431,8 @@ export async function getCoverProviderCredentialStatuses(): Promise<
   });
 }
 
-export async function getMusicBrainzDsn() {
-  const [row] = await db
+export async function getMusicBrainzDsn(tx: DbTransaction | typeof db = db) {
+  const [row] = await tx
     .select({ encryptedPayload: providerCredentials.encryptedPayload })
     .from(providerCredentials)
     .where(and(

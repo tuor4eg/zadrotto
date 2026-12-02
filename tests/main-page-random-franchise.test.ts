@@ -70,6 +70,8 @@ describe("main page random franchise preview", () => {
     ]) {
       assert.match(previewQuery, new RegExp(`${field}:`))
     }
+    assert.match(cardsQuery, /originalTitle: mediaItems\.originalTitle/)
+    assert.match(cardsQuery, /aliases: mediaItemDisplayAliasesSql\(\)/)
     assert.match(previewQuery, /averageScore: mediaItemAverageScoreSql/)
     assert.match(previewQuery, /ratingsCount: mediaItemRatingsCountSql/)
     assert.match(previewQuery, /leftJoin\(mediaItemRatingStats/)

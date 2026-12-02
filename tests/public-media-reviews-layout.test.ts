@@ -28,7 +28,7 @@ describe("public media reviews layout", () => {
     assert.match(details, /contents lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:self-baseline/);
     assert.doesNotMatch(details, /lg:row-span-2|lg:grid-rows-\[max-content_minmax\(0,1fr\)\]/);
     assert.match(details, /adjacentShelfSlot \? \(\s*<div className="order-5/);
-    assert.match(details, /<div className="order-4 flex flex-col[^"]*lg:min-h-\[560px\]"/);
+    assert.match(details, /order-4 flex flex-col[^`]*\$\{partsSlot \? "" : "lg:min-h-\[560px\]"\}/);
     assert.doesNotMatch(details, /order-4 flex min-h-\[560px\]/);
     assert.match(details, /className="mt-7 w-full max-w-full sm:ml-2 sm:max-w-\[420px\]"/);
     assert.match(details, /sm:max-w-\[420px\]/);
@@ -39,8 +39,8 @@ describe("public media reviews layout", () => {
   });
 
   it("puts up to three visible seasons under the poster, before inline reviews", () => {
-    assert.match(mediaPage, /visibleParts = parts\.filter\(\(part\) => part\.type !== "season" \|\| part\.number !== 0\)/);
-    assert.match(mediaPage, /partsUnderPoster = visibleParts\.length > 0 && visibleParts\.length <= 3 &&\s*visibleParts\.every\(\(part\) => part\.type === "season"\)/);
+    assert.match(mediaPage, /visibleParts = discographyParts\.filter\(\(part\) => part\.type !== "season" \|\| part\.number !== 0\)/);
+    assert.match(mediaPage, /partsUnderPoster = visibleParts\.length > 0 && visibleParts\.length <= 3 &&\s*visibleParts\.every\(\(part\) => part\.type === "season" \|\| item\.mediaType === "music" && part\.type === "album"\)/);
     assert.match(mediaPage, /partsSlot=\{partsUnderPoster \? null : partsSection\}/);
     assert.match(mediaPage, /posterPartsSlot=\{partsUnderPoster \? partsSection : null\}/);
     assert.match(details, /sm:max-w-\[444px\] lg:mt-5 lg:w-\[444px\]/);

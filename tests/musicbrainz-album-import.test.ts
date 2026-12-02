@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { createRequire, registerHooks } from "node:module";
 import { test } from "node:test";
 import vm from "node:vm";
 import postgres from "postgres";
@@ -10,12 +10,19 @@ import type { MusicBrainzAlbum } from "../src/lib/providers/musicbrainz-adapter"
 
 // Explicit disposable, fully migrated DB only. Never falls back to DATABASE_URL.
 const testUrl = process.env.MUSICBRAINZ_ALBUM_IMPORT_TEST_DATABASE_URL;
-test("MusicBrainz album imports preserve identity and editorial data, serialize concurrent imports and roll back links atomically", { skip: !testUrl }, async () => {
+test("MusicBrainz album imports preserve identity and editorial data, serialize concurrent imports and roll back links atomically", { skip: !testUrl }, async t => {
   const previousUrl = process.env.DATABASE_URL;
   process.env.DATABASE_URL = testUrl!;
   const sql = postgres(testUrl!, { max: 4, onnotice() {} });
   const appDb = await import("../src/db");
   const require = createRequire(import.meta.url);
+  // Next resolves this marker to an empty module in server code.
+  const serverOnly = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      return nextResolve(specifier === "server-only" ? "next/dist/compiled/server-only/empty.js" : specifier, context);
+    },
+  });
+  t.after(() => serverOnly.deregister());
   const artist = randomUUID();
   const secondArtist = randomUUID();
   const albumId = randomUUID();
@@ -26,7 +33,9 @@ test("MusicBrainz album imports preserve identity and editorial data, serialize 
   const broadcastAlbumId = randomUUID();
   const guardedAlbumId = randomUUID();
   const batchFirstAlbumId = randomUUID();
-  const allAlbumIds = [albumId, failedAlbumId, mixedAlbumId, unofficialAlbumId, liveAlbumId, broadcastAlbumId, guardedAlbumId, batchFirstAlbumId];
+  const workAnchorId = randomUUID();
+  const rivalWorkAnchorId = randomUUID();
+  const allAlbumIds = [albumId, failedAlbumId, mixedAlbumId, unofficialAlbumId, liveAlbumId, broadcastAlbumId, guardedAlbumId, batchFirstAlbumId, workAnchorId, rivalWorkAnchorId];
   const runIds: number[] = [];
   let afterPartAttach: (() => void) | undefined;
   let beforeAlbumRead: (() => Promise<void>) | undefined;
@@ -41,33 +50,44 @@ test("MusicBrainz album imports preserve identity and editorial data, serialize 
     first_release_date: "2001-02-30", track_count: 7, medium_count: 2,
     primary_type: "Album", secondary_types: [], has_official_release: true, release_status: "Official", release_date: "2001-03-01", formats: ["CD"],
   }]));
+  for (const id of [workAnchorId, rivalWorkAnchorId]) albums.get(id)!.credits = [];
   albums.get(mixedAlbumId)!.release_status = "Bootleg";
   albums.get(unofficialAlbumId)!.has_official_release = false;
   albums.get(liveAlbumId)!.secondary_types = ["Live"];
   albums.get(broadcastAlbumId)!.primary_type = "Broadcast";
-  const sandboxModule = { exports: {} as typeof import("../src/lib/providers/musicbrainz-album-import") };
-  const code = ts.transpileModule(readFileSync("src/lib/providers/musicbrainz-album-import.ts", "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  vm.runInNewContext(code, { module: sandboxModule, exports: sandboxModule.exports, Date, console, AbortSignal, AbortController,
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "./musicbrainz-sql") return { getMusicBrainzCanonicalArtistId: async (id: string) => id, getMusicBrainzAlbum: async (id: string) => { await beforeAlbumRead?.(); return albums.get(id) ?? null; } };
-      if (name === "@/db") return appDb;
-      if (name === "@/db/queries/provider-snapshots") {
-        const actual = require("../src/db/queries/provider-snapshots") as typeof import("../src/db/queries/provider-snapshots");
-        return { ...actual, attachPartProviderSnapshot: async (...args: Parameters<typeof actual.attachPartProviderSnapshot>) => {
-          const result = await actual.attachPartProviderSnapshot(...args);
-          afterPartAttach?.();
-          return result;
-        } };
-      }
-      if (name.startsWith("@/")) return require(`../src/${name.slice(2)}`);
-      if (name.startsWith("./")) return require(`../src/lib/providers/${name.slice(2)}`);
-      return require(name);
-    },
-  }, { filename: "src/lib/providers/musicbrainz-album-import.ts" });
-  const run = (mediaItemId: number, artistMbid = artist, releaseGroupMbids = [albumId], options: { signal?: AbortSignal; jobGuard?: { runId: number; lockToken: string }; checkpoint?: Record<string, unknown> } = {}) => sandboxModule.exports.importMusicBrainzAlbums({
+  const relativePath = (filename: string, name: string) => `../${filename.slice(0, filename.lastIndexOf("/"))}/${name.slice(2)}`;
+  const loadWithProvider = <T>(filename: string): T => {
+    const sandboxModule = { exports: {} as T };
+    const code = ts.transpileModule(readFileSync(filename, "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    vm.runInNewContext(code, { module: sandboxModule, exports: sandboxModule.exports, Date, console, AbortSignal, AbortController,
+      require(name: string) {
+        if (name === "server-only") return {};
+        if (name === "./musicbrainz-sql" || name === "@/lib/providers/musicbrainz-sql") return {
+          ...require("../src/lib/providers/musicbrainz-sql"),
+          getMusicBrainzCanonicalArtistId: async (id: string) => id,
+          getMusicBrainzAlbum: async (id: string) => { await beforeAlbumRead?.(); return albums.get(id) ?? null; },
+          getMusicBrainzReleaseGroupRedirects: async () => [],
+        };
+        if (name === "@/db") return appDb;
+        if (name === "@/db/queries/provider-snapshots") {
+          const actual = require("../src/db/queries/provider-snapshots") as typeof import("../src/db/queries/provider-snapshots");
+          return { ...actual, attachPartProviderSnapshot: async (...args: Parameters<typeof actual.attachPartProviderSnapshot>) => {
+            const result = await actual.attachPartProviderSnapshot(...args);
+            afterPartAttach?.();
+            return result;
+          } };
+        }
+        if (name.startsWith("@/")) return require(`../src/${name.slice(2)}`);
+        if (name.startsWith("./")) return require(relativePath(filename, name));
+        return require(name);
+      },
+    }, { filename });
+    return sandboxModule.exports;
+  };
+  const { importMusicBrainzAlbums } = loadWithProvider<typeof import("../src/lib/providers/musicbrainz-album-import")>("src/lib/providers/musicbrainz-album-import.ts");
+  const run = (mediaItemId: number, artistMbid = artist, releaseGroupMbids = [albumId], options: { signal?: AbortSignal; jobGuard?: { runId: number; lockToken: string }; checkpoint?: Record<string, unknown> } = {}) => importMusicBrainzAlbums({
     mediaItemId, artistMbid, releaseGroupMbids, actor: { kind: "system" }, ...options,
   });
   try {
@@ -106,6 +126,81 @@ test("MusicBrainz album imports preserve identity and editorial data, serialize 
     assert.equal(links[0].snapshot_id, links[1].snapshot_id, "raw snapshot is shared; parent-scoped parts remain separate");
     assert.deepEqual(new Set(links.map(row => row.part_id)), new Set([partId, otherPartId]));
 
+    await t.test("works reserve their anchor and confirmed release groups independently from artist discographies", async () => {
+      const { prepareMusicBrainzWorkForm } = loadWithProvider<typeof import("../src/db/queries/musicbrainz-works")>("src/db/queries/musicbrainz-works.ts");
+      const prepare = async (anchor: string, include: string[], exclude: string[], id: number) => {
+        const formData = new FormData();
+        formData.set("musicBrainzWork", JSON.stringify({ anchor, include, exclude }));
+        const save = await prepareMusicBrainzWorkForm(formData, "music", id);
+        assert.ok(save);
+        return save;
+      };
+      const workIds: number[] = [];
+      for (const suffix of ["work", "rival"]) {
+        const [item] = await sql`INSERT INTO media_items(code,title,media_type) VALUES(${`${fixtureCode}-${suffix}`},'Work','music') RETURNING id`;
+        workIds.push(item.id);
+        itemIds.push(item.id);
+      }
+      const anchors = [workAnchorId, rivalWorkAnchorId];
+      const saves = await Promise.all(workIds.map((id, index) => prepare(anchors[index], [albumId], [liveAlbumId], id)));
+      const outcomes = await Promise.allSettled(saves.map((save, index) => appDb.db.transaction(tx => save(tx, workIds[index]))));
+      const winnerIndex = outcomes.findIndex(result => result.status === "fulfilled");
+      const loser = outcomes.find(result => result.status === "rejected");
+      assert.notEqual(winnerIndex, -1);
+      assert.match(String(loser?.reason), /music-work-(pending|conflict)/);
+      const workId = workIds[winnerIndex];
+      const anchor = anchors[winnerIndex];
+      const releases = await sql`SELECT media_item_id, release_group_mbid, excluded FROM musicbrainz_work_releases WHERE media_item_id IN ${sql(workIds)}`;
+      assert.deepEqual(new Map(releases.map(row => [row.release_group_mbid, [row.media_item_id, row.excluded]])), new Map([
+        [anchor, [workId, false]],
+        [albumId, [workId, false]],
+        [liveAlbumId, [workId, true]],
+      ]));
+      const jobs = await sql`SELECT type FROM job_runs WHERE payload->>'mediaItemId' IN ${sql(workIds.map(String))}`;
+      assert.deepEqual(jobs.map(row => row.type), ["media.musicbrainz-work-import"]);
+
+      const workReleaseIds = [anchor, albumId];
+      const artistCredits = albums.get(albumId)!.credits;
+      const savedAnchor = albums.get(anchor)!;
+      albums.delete(anchor);
+      albums.get(albumId)!.credits = [];
+      try {
+        const imported = await importMusicBrainzAlbums({
+          mediaItemId: workId, workAnchorMbid: anchor, releaseGroupMbids: workReleaseIds, actor: { kind: "system" },
+        });
+        assert.equal(imported.length, workReleaseIds.length);
+      } finally {
+        albums.set(anchor, savedAnchor);
+        albums.get(albumId)!.credits = artistCredits;
+      }
+      assert.equal((await sql`SELECT count(*)::int AS count FROM provider_snapshot_links l JOIN provider_snapshots s ON s.id=l.snapshot_id
+        WHERE l.entity_type='media-item' AND l.entity_id=${String(workId)} AND l.purpose='primary' AND s.external_id=${anchor}`)[0].count, 1);
+      assert.deepEqual(new Set((await sql`SELECT external_id FROM title_parts WHERE media_item_id=${workId}`).map(row => row.external_id)), new Set(workReleaseIds));
+      assert.equal((await sql`SELECT name FROM title_parts WHERE id=${partId}`)[0].name, "Editorial name");
+
+      const update = await prepare(anchor, [liveAlbumId], [albumId], workId);
+      await appDb.db.transaction(tx => update(tx, workId));
+      assert.deepEqual(new Map((await sql`SELECT release_group_mbid, excluded FROM musicbrainz_work_releases WHERE media_item_id=${workId}`)
+        .map(row => [row.release_group_mbid, row.excluded])), new Map([[anchor, false], [liveAlbumId, false], [albumId, true]]));
+      const staleImport = await importMusicBrainzAlbums({
+        mediaItemId: workId, workAnchorMbid: anchor, releaseGroupMbids: workReleaseIds, actor: { kind: "system" },
+      });
+      assert.equal(staleImport.length, 0, "a stale import cannot add back an excluded release");
+      const liveAlbum = albums.get(liveAlbumId)!;
+      const liveCredits = liveAlbum.credits;
+      liveAlbum.credits = [];
+      try {
+        await importMusicBrainzAlbums({
+          mediaItemId: workId, workAnchorMbid: anchor, releaseGroupMbids: [anchor, liveAlbumId], actor: { kind: "system" },
+        });
+      } finally {
+        liveAlbum.credits = liveCredits;
+      }
+      assert.deepEqual(new Set((await sql`SELECT external_id FROM title_parts WHERE media_item_id=${workId}`).map(row => row.external_id)),
+        new Set([anchor, liveAlbumId]));
+      assert.equal((await sql`SELECT name FROM title_parts WHERE id=${partId}`)[0].name, "Editorial name");
+    });
+
     assert.deepEqual([...await run(itemIds[0], artist, [unofficialAlbumId, liveAlbumId, broadcastAlbumId])], []);
     const [mixedPartId] = await run(itemIds[0], artist, [mixedAlbumId]);
     const [mixed] = await sql`SELECT facts,episode_count,number,sort_order FROM title_parts WHERE id=${mixedPartId}`;
@@ -124,8 +219,8 @@ test("MusicBrainz album imports preserve identity and editorial data, serialize 
     await assert.rejects(run(itemIds[0], randomUUID(), [batchFirstAlbumId]), /MUSICBRAINZ_ALBUM_ARTIST_MISMATCH/);
     const newRun = async () => {
       const token = randomUUID();
-      const [row] = await sql`INSERT INTO job_runs(type,payload,source,status,scheduled_for,available_at,max_attempts,timeout_seconds,retry_base_seconds,retry_max_seconds,lock_token,lock_expires_at)
-        VALUES('media.musicbrainz-discography-sync','{"stage":"before"}'::jsonb,'manual','running',now(),now(),3,60,1,10,${token},now()+interval '5 minutes') RETURNING id`;
+      const [row] = await sql`INSERT INTO job_runs(type,payload,source,status,scheduled_for,available_at,max_attempts,timeout_seconds,retry_base_seconds,retry_max_seconds,lock_token,lock_expires_at,queue,priority)
+        VALUES('media.musicbrainz-discography-sync','{"stage":"before"}'::jsonb,'manual','running',now(),now(),3,60,1,10,${token},now()+interval '5 minutes','background',1) RETURNING id`;
       runIds.push(row.id);
       return { runId: row.id as number, lockToken: token };
     };
@@ -189,6 +284,8 @@ test("MusicBrainz album imports preserve identity and editorial data, serialize 
     await sql.unsafe("DROP FUNCTION IF EXISTS mb_album_import_test_fail()");
     if (itemIds.length) {
       await sql`DELETE FROM job_runs WHERE type='media.title-part-poster' AND payload->'source'->>'mediaItemId' IN ${sql(itemIds.map(String))}`;
+      await sql`DELETE FROM job_runs WHERE type='media.musicbrainz-work-import' AND payload->>'mediaItemId' IN ${sql(itemIds.map(String))}`;
+      await sql`DELETE FROM provider_snapshot_links WHERE entity_type='media-item' AND entity_id IN ${sql(itemIds.map(String))}`;
       await sql`DELETE FROM contributions WHERE primary_media_item_id IN ${sql(itemIds)}`;
       await sql`DELETE FROM ratings WHERE media_item_id IN ${sql(itemIds)}`;
       await sql`DELETE FROM provider_part_snapshot_links WHERE media_item_id IN ${sql(itemIds)}`;

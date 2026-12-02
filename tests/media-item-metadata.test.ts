@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { getSiteOrigin } from "../src/lib/site-url";
+import { buildPublicPageMetadata } from "../src/lib/seo/metadata";
 
 const layoutSource = readFileSync("src/app/layout.tsx", "utf8");
 const mediaItemPageSource = readFileSync("src/app/media/[code]/page.tsx", "utf8");
@@ -34,9 +35,11 @@ describe("public media item metadata", () => {
   });
 
   it("uses the resolved cover for Open Graph and Twitter previews", () => {
-    assert.match(mediaItemPageSource, /const images = item\.coverUrl \? \[item\.coverUrl\] : undefined/);
-    assert.match(mediaItemPageSource, /openGraph:\s*{[\s\S]*?images,/);
-    assert.match(mediaItemPageSource, /twitter:\s*{[\s\S]*?images,/);
+    assert.match(mediaItemPageSource, /return buildPublicPageMetadata\([\s\S]*?item\.coverUrl,\s*\)/);
+    const coverUrl = "/covers/example.webp";
+    const metadata = buildPublicPageMetadata("/media/example", "Запись", "Описание", coverUrl);
+    assert.deepEqual(metadata.openGraph?.images, [coverUrl]);
+    assert.deepEqual(metadata.twitter?.images, [coverUrl]);
   });
 
   it("does not expose metadata for unpublished media items", () => {

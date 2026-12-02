@@ -27,7 +27,7 @@ describe("provider image relay data contracts", () => {
     const titleRoute = readProjectFile("src/app/api/media-title-candidates/route.ts");
 
     assert.match(coverRoute, /imageUrl: proxyEnabled[\s\S]*getProviderImageRelayUrl\(candidate\.provider, previewImageUrl, trimLogo\)/);
-    assert.match(coverRoute, /previewImageUrl = trimLogo \? candidate\.imageUrl : candidate\.thumbnailUrl \?\? candidate\.imageUrl/);
+    assert.match(coverRoute, /previewImageUrl = getCoverCandidatePreviewUrl\(candidate, trimLogo\)/);
     assert.match(coverRoute, /token: createCoverCandidateToken\(candidate\)/);
     assert.doesNotMatch(coverRoute, /createCoverCandidateToken\([^)]*getProviderImageRelayUrl/);
     assert.match(titleRoute, /coverUrl:[\s\S]*getProviderImageRelayUrl\(candidate\.provider, candidate\.coverUrl\)/);

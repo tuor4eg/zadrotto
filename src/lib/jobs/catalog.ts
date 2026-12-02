@@ -4,6 +4,7 @@ export type JobManualPlacement = "general" | "domain" | "migration" | "none";
 
 const GENERAL = new Set([
   "media.musicbrainz-tracklists",
+  "media.tmdb-season-episodes",
   "media.musicbrainz-discography-backfill",
   "media.musicbrainz-discography-cleanup",
   "media.comic-vine-issue-creators", "media.creator-name-localization",

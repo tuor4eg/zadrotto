@@ -63,7 +63,18 @@ test("upload records candidate source and keeps original after fatal thumbnail u
   try {
     const result = await uploadExternalCoverCandidate({ mediaItemCode: "example", candidate });
     assert.equal(result.ok, true);
-    if (result.ok) { assert.deepEqual(result.source, { provider: "tmdb", externalId: "123", pageUrl: candidate.sourcePageUrl }); assert.equal(result.fatalStorage, true); assert.equal(result.thumbnailRetryable, false); assert.equal(result.coverThumbUrl, null); }
+    if (result.ok) {
+      assert.deepEqual(result.source, {
+        provider: "tmdb",
+        externalId: "123",
+        pageUrl: candidate.sourcePageUrl,
+        imageType: "cover",
+        attribution: null,
+      });
+      assert.equal(result.fatalStorage, true);
+      assert.equal(result.thumbnailRetryable, false);
+      assert.equal(result.coverThumbUrl, null);
+    }
     let target = "";
     globalThis.fetch = async (url, init) => { if (init?.method === "PUT") target = String(url); return new Response(init?.method === "PUT" ? null : new Uint8Array(image)); };
     assert.deepEqual(await createCoverThumbFromObjectKey("covers/a.png", { objectKey: "covers/unique.webp" }), { ok: true, coverThumbUrl: "covers/unique.webp" });

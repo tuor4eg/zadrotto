@@ -265,7 +265,7 @@ describe("quizzes", () => {
     assert.match(inlineAnswer, /selected \? <div className="flex justify-center"><QuizGuessButton/);
     assert.match(inlineAnswer, /participantState=\{participant\}/);
     assert.match(titleSearch, /!detail\.participant \|\| detail\.participant\.completed/);
-    assert.match(titleSearch, /searchQuizAnswerTitles\(query, detail\.quiz\.mediaTypes\)/);
+    assert.match(titleSearch, /searchQuizAnswerTitles\(query, detail\.quiz\.mediaTypes, \{ showOtherMediaTypes: true \}\)/);
     assert.match(titleSearch, /private, no-store/);
     assert.match(modal, /<ActiveQuizPanel/);
     assert.match(modal, /quiz: ActiveQuiz \| null/);

@@ -2,6 +2,8 @@ import "./fixtures/server-runtime";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildMusicBrainzCaaSourceUrl, fetchMusicBrainzCaaImage, fetchMusicBrainzCaaMetadata, isSafeMusicBrainzCaaUrl, parseMusicBrainzCaaSource, selectMusicBrainzCaaImage } from "@/lib/covers/musicbrainz-caa";
+import { verifyCoverCandidateToken } from "@/lib/covers/candidates";
+import { getMusicBrainzWorkCover } from "@/lib/covers/musicbrainz-work-cover";
 import { titlePartPosterHandler } from "@/lib/media/title-part-poster-job";
 
 const mbid = "83d91898-7763-47d7-b03b-b92132375c47";
@@ -19,8 +21,28 @@ test("CAA source identity includes exact cover and legacy TMDB payload remains v
   assert.deepEqual(titlePartPosterHandler.parsePayload({ partId: 1, imageUrl: "https://image.tmdb.org/t/p/w500/image.jpg" }), { partId: 1, imageUrl: "https://image.tmdb.org/t/p/w500/image.jpg" });
   assert.throws(() => titlePartPosterHandler.parsePayload({ ...payload, imageUrl: metadataUrl }));
   assert.equal(parseMusicBrainzCaaSource({ ...source, artistMbid: "bad" }), null);
+  const { artistMbid, ...releaseSource } = source;
+  const workSource = { ...releaseSource, workMbid: artistMbid };
+  assert.deepEqual(titlePartPosterHandler.parsePayload({ ...payload, source: workSource }).source, workSource);
+  assert.equal(parseMusicBrainzCaaSource({ ...workSource, artistMbid }), null);
   assert.throws(() => titlePartPosterHandler.parsePayload({ ...payload, source: { ...source, extra: true } }));
 });
+test("work cover candidates preserve the release and exact cover IDs in the signed selection", t => {
+  const previous = process.env.COVER_CANDIDATE_SECRET;
+  process.env.COVER_CANDIDATE_SECRET = "test-musicbrainz-cover-secret";
+  t.after(() => {
+    if (previous === undefined) delete process.env.COVER_CANDIDATE_SECRET;
+    else process.env.COVER_CANDIDATE_SECRET = previous;
+  });
+  const candidate = getMusicBrainzWorkCover(`${metadataUrl}?coverId=9007199254740993`, "Акт I");
+  assert.ok(candidate);
+  assert.equal(candidate.imageUrl, `${metadataUrl}/9007199254740993`);
+  assert.equal(verifyCoverCandidateToken(candidate.token)?.id, `caa:${mbid}:9007199254740993`);
+  assert.equal(getMusicBrainzWorkCover(metadataUrl, "Акт I")?.imageUrl, `${metadataUrl}/front`);
+  assert.equal(getMusicBrainzWorkCover(`${metadataUrl}?coverId=bad`, "Акт I"), null);
+  assert.equal(getMusicBrainzWorkCover(metadataUrl.replace("coverartarchive.org", "example.org"), "Акт I"), null);
+});
+
 test("exact cover ID never falls back to front; front preference and unsafe metadata links", () => {
   assert.equal(selectMusicBrainzCaaImage(json, "123"), json.images[1].image);
   assert.equal(selectMusicBrainzCaaImage(json, "999"), null);

@@ -1,3 +1,4 @@
+import "./fixtures/server-runtime";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseDiscographyPayload, parseDiscographyBackfillPayload } from "@/lib/providers/musicbrainz-discography-model";

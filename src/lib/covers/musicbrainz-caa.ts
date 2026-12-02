@@ -5,10 +5,9 @@ import type { JSONValue, SnapshotDescriptor } from "@/lib/providers/types";
 export type MusicBrainzCaaSource = {
   provider: "musicbrainz";
   releaseMbid: string;
-  artistMbid: string;
   coverId: string | null;
   mediaItemId: number;
-};
+} & ({ artistMbid: string; workMbid?: never } | { workMbid: string; artistMbid?: never });
 const MAX_BYTES = 5 * 1024 * 1024;
 const TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -23,9 +22,11 @@ export function buildMusicBrainzCaaSourceUrl(source: Pick<MusicBrainzCaaSource, 
 export function parseMusicBrainzCaaSource(value: unknown): MusicBrainzCaaSource | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const s = value as Record<string, unknown>;
-  if (s.provider !== "musicbrainz" || typeof s.releaseMbid !== "string" || !MBID.test(s.releaseMbid) || typeof s.artistMbid !== "string" || !MBID.test(s.artistMbid)
+  const hasArtist = typeof s.artistMbid === "string" && MBID.test(s.artistMbid) && s.workMbid === undefined;
+  const hasWork = typeof s.workMbid === "string" && MBID.test(s.workMbid) && s.artistMbid === undefined;
+  if (s.provider !== "musicbrainz" || typeof s.releaseMbid !== "string" || !MBID.test(s.releaseMbid) || (!hasArtist && !hasWork)
     || (s.coverId !== null && (typeof s.coverId !== "string" || !/^[1-9]\d*$/.test(s.coverId))) || !Number.isSafeInteger(s.mediaItemId) || Number(s.mediaItemId) <= 0
-    || Object.keys(s).some(key => !["provider", "releaseMbid", "artistMbid", "coverId", "mediaItemId"].includes(key))) return null;
+    || Object.keys(s).some(key => !["provider", "releaseMbid", "artistMbid", "workMbid", "coverId", "mediaItemId"].includes(key))) return null;
   return s as MusicBrainzCaaSource;
 }
 export function describeMusicBrainzCaaSource(releaseMbid: string): SnapshotDescriptor {

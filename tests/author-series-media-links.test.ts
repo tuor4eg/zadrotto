@@ -44,7 +44,7 @@ describe("archive series media mutations", () => {
     assert.match(actionsSource, /revalidatePath\("\/archive"\)/);
     assert.doesNotMatch(actionsSource, /revalidatePath\(`\/series\//);
     assert.match(actionsSource, /"franchise\.media\.attached"/);
-    assert.match(actionsSource, /"franchise\.media\.removal-requested"/);
+    assert.match(actionsSource, /"franchise\.media\.detached"/);
   });
 });
 

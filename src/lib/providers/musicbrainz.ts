@@ -10,11 +10,11 @@ import { parseMusicBrainzDsn } from "./musicbrainz-dsn";
 let current: { dsn: string; client: ReturnType<typeof postgres> } | null = null;
 let poolQueue = Promise.resolve();
 
-export async function getMusicBrainzClient() {
+export async function getMusicBrainzClient(knownDsn?: string | null) {
   const maxConnections = getRuntimeProfile().musicBrainzConnections;
   if (maxConnections === 0) throw new Error("MUSICBRAINZ_DISABLED_FOR_RUNTIME_ROLE");
+  const dsn = knownDsn === undefined ? await getMusicBrainzDsn() : knownDsn;
   const next = poolQueue.then(async () => {
-    const dsn = await getMusicBrainzDsn();
     if (current && current.dsn !== dsn) {
       await current.client.end({ timeout: 2 });
       current = null;

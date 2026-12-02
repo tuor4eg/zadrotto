@@ -102,15 +102,18 @@ export async function assignExistingTagsToNewDraft(tx: DbTransaction, input: {
   mediaItemId: number;
   authorId: number;
   tagIds: readonly number[];
+  newTagTitles?: readonly string[];
 }) {
   const tagIds = [...new Set(input.tagIds)];
-  if (!tagIds.length) return;
+  const titles = (input.newTagTitles ?? []).map(parseTagTitle);
+  if (!tagIds.length && !titles.length) return;
 
-  const existing = await tx.select({ id: tags.id }).from(tags)
-    .where(inArray(tags.id, tagIds)).for("key share");
+  const existing = tagIds.length ? await tx.select({ id: tags.id }).from(tags)
+    .where(inArray(tags.id, tagIds)).for("key share") : [];
   if (existing.length !== tagIds.length) throw new Error("invalid-tags");
 
-  await tx.insert(mediaItemTags).values(tagIds.map((tagId) => ({
+  for (const title of titles) tagIds.push(await getOrCreateTag(tx, title));
+  await tx.insert(mediaItemTags).values([...new Set(tagIds)].map((tagId) => ({
     mediaItemId: input.mediaItemId,
     authorId: input.authorId,
     tagId,

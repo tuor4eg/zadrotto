@@ -245,7 +245,12 @@ describe("Resend author email", () => {
     ]) assert.match(commonEnvironment, new RegExp(variable.replace(/[${}]/g, "\\$&")));
 
     assert.match(compose, /jobs-scheduler:[\s\S]*command: npm run jobs:scheduler/);
-    assert.match(compose, /jobs-worker:[\s\S]*command: npm run jobs:worker/);
+    for (const queue of ["critical", "interactive", "background"]) {
+      const worker = compose.match(
+        new RegExp(`^  jobs-worker-${queue}:[^\n]*\n(?:^    .*\n|^\n)*`, "m"),
+      )?.[0] ?? "";
+      assert.match(worker, new RegExp(`^    command: \\[node, --conditions=react-server, .*src/jobs/worker\\.ts, --queue, ${queue}\\]$`, "m"));
+    }
     assert.doesNotMatch(compose, /email-worker:|auth-cleanup-worker:|AUTH_EMAIL_WORKER_SECRET|curlimages\/curl/);
   });
 

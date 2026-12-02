@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 
-import { parseEntrySources, parseNewEntryRelationship } from "../src/lib/media/entry-sources";
+import { parseEntrySources, parseNewEntryRelationship, parseNewEntryRelationships } from "../src/lib/media/entry-sources";
 import { buildCreatorArchiveHref } from "../src/lib/media/creator-role-filter";
 
 it("accepts an empty list and distinguishes identifiers belonging to different kinds of sources", () => {
@@ -40,4 +40,15 @@ it("accepts an optional relationship only with both direction and valid record I
   for (const [direction, id] of [["source", null], [null, "42"], ["creator", "42"], ["source", "2147483648"]]) {
     assert.equal(parseNewEntryRelationship(direction, id), false);
   }
+});
+
+it("parses several sources and adaptations, ignoring duplicates in the same direction", () => {
+  assert.deepEqual(parseNewEntryRelationships([]), []);
+  assert.deepEqual(parseNewEntryRelationships(["source:42", "source:43", "adaptation:44", "source:42"]), [
+    { direction: "source", targetId: 42 },
+    { direction: "source", targetId: 43 },
+    { direction: "adaptation", targetId: 44 },
+  ]);
+  assert.equal(parseNewEntryRelationships(["source:42", "adaptation:invalid"]), null);
+  assert.equal(parseNewEntryRelationships(["source:42:extra"]), null);
 });

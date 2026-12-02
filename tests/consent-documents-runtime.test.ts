@@ -21,6 +21,7 @@ test("document routes deny direct access while off and restore access when enabl
   const dependencies = {
     "react/jsx-runtime": runtime, "next/link": { default: "link" },
     "next/navigation": { notFound: () => { throw new Error("404"); } },
+    "@/lib/seo/metadata": { NO_INDEX_METADATA: {}, buildPublicPageMetadata: () => ({}) },
     "@/components/archive/public-site-header": { PublicSiteHeader: "header" },
     "@/lib/archive/public-site-header": { getPublicSiteHeaderState: async () => { headersRead++; return { headerProps: {} }; } },
     "@/db/queries/personal-data-consent": { isPersonalDataConsentRequired: async () => enabled, getPersonalDataConsentSettings: async () => ({ requireConsent: enabled, operatorDetails: "", contact: "" }) },

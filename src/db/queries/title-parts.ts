@@ -2,7 +2,7 @@ import { rateableRatingSql } from "@/db/queries/effective-ratings";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { resolveCoverUrl } from "@/lib/services/minio";
-import { contributions, ratings, titleParts } from "@/db/schema";
+import { contributions, ratings, titleParts, mediaItemMetadata } from "@/db/schema";
 
 export async function getTitlePart(mediaItemId: number, partId: number) {
   const [part] = await db.select().from(titleParts)
@@ -19,13 +19,14 @@ export async function getTitlePartsForMediaItem(mediaItemId: number, authorId?: 
   }).from(ratings).where(and(eq(ratings.mediaItemId, mediaItemId), rateableRatingSql)).groupBy(ratings.partId).as("part_ratings");
   const rows = await db.select({
     id: titleParts.id, mediaItemId: titleParts.mediaItemId, type: titleParts.type,
-    number: titleParts.number, facts: titleParts.facts, name: titleParts.name, description: titleParts.description, year: titleParts.year,
+    sourceProvider: titleParts.sourceProvider, externalId: titleParts.externalId,
+    titleSourceProvider: mediaItemMetadata.sourceProvider, titleSourceExternalId: mediaItemMetadata.sourceExternalId, number: titleParts.number, facts: titleParts.facts, name: titleParts.name, description: titleParts.description, year: titleParts.year,
     episodeCount: titleParts.episodeCount,
     sortOrder: titleParts.sortOrder, coverUrl: titleParts.coverUrl, coverThumbUrl: titleParts.coverThumbUrl,
     myRating: aggregated.myRating, archiveRating: aggregated.archiveRating,
     myReviewId: contributions.id,
     ratingsCount: sql<number>`coalesce(${aggregated.ratingsCount}, 0)::int`,
-  }).from(titleParts).leftJoin(aggregated, eq(aggregated.partId, titleParts.id))
+  }).from(titleParts).leftJoin(mediaItemMetadata, eq(mediaItemMetadata.mediaItemId, titleParts.mediaItemId)).leftJoin(aggregated, eq(aggregated.partId, titleParts.id))
     .leftJoin(contributions, and(
       eq(contributions.primaryMediaItemId, titleParts.mediaItemId),
       eq(contributions.partId, titleParts.id),

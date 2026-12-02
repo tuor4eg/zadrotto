@@ -1,5 +1,6 @@
 import { buildJobRunValues } from "@/lib/jobs/scheduling";
 import { musicBrainzCreatorReferences } from "@/lib/creators/musicbrainz-members";
+import { syncMusicBrainzWorkCreators } from "./musicbrainz-work-creators";
 import { syncMusicBrainzCreators } from "./musicbrainz-creators";
 import { prepareMusicBrainzSnapshotReferences } from "@/lib/providers/musicbrainz-service";
 import { enqueueCreatorFieldsFillForBinding } from "./creator-fields-fill-jobs";
@@ -616,6 +617,10 @@ export async function applyCreatorRequest(requestId: number, input: {
                         return;
                     if (metadata.sourceProvider!==sourceBefore?.provider || metadata.sourceExternalId!==sourceBefore?.externalId) return;
                     if (entry.mediaType === "music" && metadata.sourceProvider === "musicbrainz" && metadata.sourceExternalId) {
+                        if (metadata.facts.musicBrainzWork === true) {
+                            await syncMusicBrainzWorkCreators(tx, item.id, metadata.sourceExternalId, { enqueueApproval: false });
+                            return;
+                        }
                         const [linked] = await tx.select({ id: providerSnapshots.id, payloadHash: providerSnapshots.payloadHash }).from(providerSnapshotLinks)
                           .innerJoin(providerSnapshots, eq(providerSnapshots.id, providerSnapshotLinks.snapshotId))
                           .where(and(eq(providerSnapshotLinks.entityType, "media-item"), eq(providerSnapshotLinks.entityId, String(item.id)), eq(providerSnapshotLinks.purpose, "primary"), eq(providerSnapshots.providerCode, "musicbrainz"), eq(providerSnapshots.externalId, metadata.sourceExternalId)));

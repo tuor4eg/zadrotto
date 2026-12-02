@@ -21,7 +21,8 @@ describe("main page latest ratings", () => {
 
   it("renders the latest rating as current activity and removes user-facing history", () => {
     assert.match(page, /latestRating: ratingSummary\.latestRatings\[0\] \?\? null/);
-    assert.match(page, /getMediaItemTilesByIds\(\[authorHeroStatistics\.latestRating\.mediaItemId\], author\.id\)/);
+    assert.match(page, /const latestRating = authorHeroStatistics\?\.latestRating;/);
+    assert.match(page, /author && latestRating\s*\? getMediaItemTilesByIds\(\[latestRating\.mediaItemId\], author\.id\)/);
     assert.match(page, /Последняя оценка/);
     assert.match(page, /grid grid-rows-\[auto_minmax\(0,1fr\)\]/);
     assert.match(page, /latestAchievement \? "pb-5"/);
@@ -29,8 +30,8 @@ describe("main page latest ratings", () => {
     assert.match(page, /className="size-20 shrink-0[^"\n]*lg:size-\[5\.5rem\]"/);
     assert.match(page, /className="h-28 w-20 shrink-0[^"\n]*lg:h-32 lg:w-\[5\.5rem\]"/);
     assert.match(page, /href=\{`\/media\/\$\{latestAcquaintance\.code\}`\}/);
-    assert.match(page, /line-clamp-2 \[overflow-wrap:anywhere\] font-serif[^>]*title=\{latestAcquaintance\.title\}/);
-    assert.match(page, /line-clamp-2 min-w-0 flex-1 \[overflow-wrap:anywhere\] font-serif[^>]*title=\{authorHeroStatistics\.latestAchievement\.name\}/);
+    assert.match(page, /line-clamp-2 \[overflow-wrap:anywhere\][^>]*title=\{latestAcquaintance\.title\}/);
+    assert.match(page, /line-clamp-2 min-w-0 flex-1 \[overflow-wrap:anywhere\][^>]*title=\{authorHeroStatistics\.latestAchievement\.name\}/);
     assert.doesNotMatch(page, /\/history|Недавно просмотренное|getRecentlyViewed/);
     assert.equal(existsSync("src/app/history/page.tsx"), false);
     assert.equal(existsSync("src/app/history/viewed-at.tsx"), false);

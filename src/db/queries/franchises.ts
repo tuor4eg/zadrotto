@@ -6,6 +6,7 @@ import { and, asc, desc, eq, exists, inArray, isNull, ne, notExists, or, sql } f
 
 import { db } from "@/db";
 import { publishedSeriesBranchSql, publishedSeriesMembershipSql } from "@/db/queries/series-membership";
+import { mediaItemDisplayAliasesSql } from "@/db/queries/media-item-display-titles";
 import { mediaItemTitleSearchCondition } from "@/db/queries/media-item-search";
 import { getMediaTypeCodeFilterSql } from "@/db/queries/media-types";
 import { mediaItemAverageScoreSql, mediaItemRatingsCountSql } from "@/db/queries/media-item-rating-stats";
@@ -391,6 +392,8 @@ export async function getRandomPublishedFranchisePreview(input: {
       ratingsCount: mediaItemRatingsCountSql,
       releaseYear: mediaItems.releaseYear,
       title: mediaItems.title,
+      originalTitle: mediaItems.originalTitle,
+      aliases: mediaItemDisplayAliasesSql(),
     })
     .from(mediaItemFranchises)
     .innerJoin(mediaItems, eq(mediaItems.id, mediaItemFranchises.mediaItemId))

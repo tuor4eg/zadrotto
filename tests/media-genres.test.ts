@@ -8,8 +8,7 @@ import { formatMediaItemSummary } from "../src/lib/media/media-item-summary";
 import { MediaMetadataFacts } from "../src/components/ui/media-metadata-facts";
 import { createMediaMetadataCandidateToken, verifyMediaMetadataCandidateToken } from "../src/lib/media/metadata-candidates";
 import { createTmdbProvider } from "../src/lib/covers/providers/tmdb";
-import { createIgdbProvider } from "../src/lib/covers/providers/igdb";
-import { createRawgProvider } from "../src/lib/covers/providers/rawg";
+import { normalizeGameSnapshot } from "../src/lib/providers/game-adapter";
 
 describe("provider genres", () => {
   it("normalizes names, deduplicates, and never splits compound names", () => {
@@ -86,29 +85,46 @@ it("accepts old signed metadata and valid references, rejects malformed signed r
   }
 });
 
-it("TMDB, IGDB and RAWG preserve genre IDs from the existing metadata request", async () => {
-  const igdbProvider = createIgdbProvider(async (_provider, url, init) => fetch(url, init));
-  const rawgProvider = createRawgProvider(async <T>(url: URL, init?: RequestInit) => (await fetch(url, init)).json() as Promise<T>);
+it("TMDB preserves genre IDs in one metadata request", async () => {
   const previousFetch = globalThis.fetch;
   const requests: string[] = [];
   globalThis.fetch = async (input) => {
-    const url = String(input);
-    requests.push(url);
-    if (url.includes("oauth2/token")) return Response.json({ access_token: "genre-test-token", expires_in: 3600 });
-    const payload = { id: 1, genres: [{ id: 9, name: "Adventure" }] };
-    return Response.json(url.includes("igdb.com") ? [payload] : payload);
+    requests.push(String(input));
+    return Response.json({ id: 1, genres: [{ id: 9, name: "Adventure" }] });
   };
   try {
-    const options = { candidateLimit: 5, tmdbResultScanLimit: 10, providerCredentials: {
-      tmdb: { accessToken: "test" }, igdb: { clientId: "genre-test", clientSecret: "test" }, rawg: { apiKey: "test" },
-    } };
-    for (const [provider, mediaType] of [[createTmdbProvider("film"), "film"], [igdbProvider, "game"], [rawgProvider, "game"]] as const) {
-      const result = await provider.getTitleMetadata!({ provider: provider.code, externalId: "1", mediaType }, options);
-      assert.deepEqual(result?.facts.genres, ["Adventure"]);
-      assert.deepEqual(result?.facts.genreReferences, [{ id: "9", name: "Adventure" }]);
-    }
-    assert.equal(requests.filter((url) => !url.includes("oauth2/token")).length, 3);
+    const provider = createTmdbProvider("film");
+    const result = await provider.getTitleMetadata!(
+      { provider: "tmdb", externalId: "1", mediaType: "film" },
+      { candidateLimit: 5, tmdbResultScanLimit: 10, providerCredentials: { tmdb: { accessToken: "test" } } },
+    );
+    assert.deepEqual(result?.facts.genres, ["Adventure"]);
+    assert.deepEqual(result?.facts.genreReferences, [{ id: "9", name: "Adventure" }]);
+    assert.equal(requests.length, 1);
+    assert.match(requests[0], /\/movie\/1(?:[?]|$)/);
   } finally {
     globalThis.fetch = previousFetch;
   }
+});
+
+it("IGDB and RAWG project genre IDs from their saved metadata responses", () => {
+  const game = {
+    id: 1,
+    name: "Adventure game",
+    genres: [{ id: 9, name: "Adventure" }],
+    platforms: [],
+  };
+  const expected = { genres: ["Adventure"], genreReferences: [{ id: "9", name: "Adventure" }] };
+  const igdb = normalizeGameSnapshot({
+    providerCode: "igdb",
+    externalId: "1",
+    payload: [{ ...game, involved_companies: [], release_dates: [], screenshots: [], artworks: [] }],
+  });
+  const rawg = normalizeGameSnapshot({
+    providerCode: "rawg",
+    externalId: "1",
+    payload: { ...game, developers: [], publishers: [] },
+  });
+  assert.deepEqual(igdb.genreFacts, expected);
+  assert.deepEqual(rawg.genreFacts, expected);
 });

@@ -1,3 +1,4 @@
+import "./fixtures/server-runtime";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -533,7 +534,7 @@ describe("metadata token caller contracts", () => {
 
     assert.match(
       titleCandidatesRoute,
-      /titleSourceToken: createMediaTitleSourceToken\(\{[\s\S]*provider: candidate\.provider,[\s\S]*externalId: candidate\.externalId,[\s\S]*mediaType: candidate\.mediaType/,
+      /titleSourceToken: workMode \? "" : createMediaTitleSourceToken\(\{[\s\S]*provider: candidate\.provider,[\s\S]*externalId: candidate\.externalId,[\s\S]*mediaType: candidate\.mediaType/,
     );
     assert.match(
       metadataRoute,

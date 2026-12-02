@@ -80,6 +80,7 @@ export type CoverSearchInput = {
 };
 
 export type TitleSearchInput = {
+  musicSearchMode?: "work";
   query: string;
   mediaType: MediaType;
 };

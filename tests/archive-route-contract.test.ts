@@ -67,7 +67,7 @@ describe("archive route split", () => {
       /break-words lg:max-w-\[584px\][\s\S]*<MediaCarrierDisplayTitle title=\{displayTitle\}/,
     );
     assert.match(mediaItemDetails, /mt-5 w-full[^"`]*lg:max-w-\[584px\]/);
-    assert.match(mediaItemDetails, /mt-5 grid w-full[^"`]*lg:max-w-\[584px\]/);
+    assert.match(mediaItemDetails, /mt-5 flex w-full flex-wrap[^"`]*lg:max-w-\[584px\]/);
     assert.match(mediaItemDetails, /className="break-words">\{label\}/);
   });
 
@@ -77,7 +77,7 @@ describe("archive route split", () => {
       /contents lg:order-1 lg:block lg:min-w-0 lg:col-start-1 lg:row-start-1 lg:self-baseline[\s\S]*\{breadcrumbSlot\}[\s\S]*<ArchiveCover/,
     );
     assert.match(mediaItemDetails, /contents lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:self-baseline/);
-    assert.match(mediaItemDetails, /order-4 flex flex-col[^"\n]*lg:flex-1 lg:min-h-\[560px\]/);
+    assert.match(mediaItemDetails, /order-4 flex flex-col[^"\n]*lg:flex-1 \$\{partsSlot \? "" : "lg:min-h-\[560px\]"\}/);
   });
 
   it("submits the main-page search to the archive only on form submission", () => {

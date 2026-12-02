@@ -32,6 +32,7 @@ type MediaTitleCandidatePickerProps = {
   mediaType: string;
   onSelect: (candidate: SignedMediaTitleCandidate) => void;
   query: string;
+  musicSearchMode?: "work";
 };
 
 function getCandidateMeta(candidate: SignedMediaTitleCandidate) {
@@ -56,6 +57,7 @@ export function MediaTitleCandidatePicker({
   mediaType,
   onSelect,
   query,
+  musicSearchMode,
 }: MediaTitleCandidatePickerProps) {
   const [photos, setPhotos] = useState<Record<string, { url: string } | null>>({});
   const [candidates, setCandidates] = useState<SignedMediaTitleCandidate[]>([]);
@@ -72,8 +74,9 @@ export function MediaTitleCandidatePicker({
     () => ({
       mediaType,
       query: query.trim(),
+      musicSearchMode,
     }),
-    [mediaType, query],
+    [mediaType, query, musicSearchMode],
   );
   const searchKey = useMemo(() => JSON.stringify(searchInput), [searchInput]);
   const canSearch = !disabled && hasTitleSearchInput(searchInput);
@@ -97,7 +100,7 @@ export function MediaTitleCandidatePicker({
   const isSearching = status === "loading" || isPreparingSearch;
 
   useEffect(() => {
-    if (!canSearch || shouldSuppressSearch || candidateSearchKey !== searchKey) return;
+    if (musicSearchMode === "work" || !canSearch || shouldSuppressSearch || candidateSearchKey !== searchKey) return;
     const controller = new AbortController();
     const pending = candidates.filter(candidate => candidate.provider === "musicbrainz" &&
       !candidate.coverUrl);
@@ -127,7 +130,7 @@ export function MediaTitleCandidatePicker({
       }).catch(() => {});
     }
     return () => controller.abort();
-  }, [canSearch, shouldSuppressSearch, candidateSearchKey, searchKey, candidates]);
+  }, [canSearch, shouldSuppressSearch, candidateSearchKey, searchKey, candidates, musicSearchMode]);
 
   useEffect(() => {
     if (!canSearch || shouldSuppressSearch) {
@@ -235,7 +238,8 @@ export function MediaTitleCandidatePicker({
                     setSuppressedSearchKey(
                       JSON.stringify({
                         mediaType,
-                        query: candidate.title.trim(),
+                        query: musicSearchMode ? query.trim() : candidate.title.trim(),
+                        musicSearchMode,
                       }),
                     );
                     setCandidates([]);

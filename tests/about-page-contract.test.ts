@@ -146,7 +146,7 @@ describe("help page contracts", () => {
     assert.match(helpPageSource, /src="\/mascot\/deadz_faq\.webp"/);
     assert.match(helpPageSource, /Как добавить то, чего ещё нет в архиве\?/);
     assert.match(helpPageSource, /кнопку «\+» в левом нижнем углу/);
-    assert.match(helpPageSource, /кабинет автора → «Предложения» → «Записи» → «Добавить»/);
+    assert.match(helpPageSource, /личный кабинет → «Предложения» → «Записи» → «Добавить»/);
     assert.match(helpPageSource, /href="\/archive"/);
     assert.match(helpPageSource, /href="\/rules"/);
   });

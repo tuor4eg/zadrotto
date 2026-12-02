@@ -27,7 +27,20 @@ export const COVER_PROVIDERS = [
       return checkMusicBrainzConnection();
     },
     async searchTitleCandidates(input, options) {
-      const { searchMusicBrainzArtists } = await import("@/lib/providers/musicbrainz-sql");
+      const { searchMusicBrainzArtists, searchMusicBrainzWorkReleases } = await import("@/lib/providers/musicbrainz-sql");
+      if (input.musicSearchMode === "work") {
+        const { musicBrainzWorkReleaseOption } = await import("@/lib/providers/musicbrainz-work-option");
+        const releases = await searchMusicBrainzWorkReleases(input.query, options.candidateLimit);
+        return releases.map(raw => {
+          const release = musicBrainzWorkReleaseOption(raw);
+          return {
+            id: `musicbrainz:release-group:${release.mbid}`, provider: "musicbrainz" as const, mediaType: "music" as const,
+            externalId: release.mbid, title: release.title, originalTitle: null, description: null, coverUrl: null,
+            sourcePageUrl: `https://musicbrainz.org/release-group/${release.mbid}`, releaseYear: release.year,
+            subtitle: [release.artists, release.disambiguation].filter(Boolean).join(" · "),
+          };
+        });
+      }
       const rows = await searchMusicBrainzArtists(input.query, options.candidateLimit);
       return rows.map(row => ({ id: `musicbrainz:${row.id}`, provider: "musicbrainz" as const, externalId:row.id,mediaType:"music" as const,title:row.name ?? "",originalTitle:row.name,description:null,subtitle:typeof row.disambiguation === "string" ? row.disambiguation : null,coverUrl:null,sourcePageUrl:`https://musicbrainz.org/artist/${row.id}`,releaseYear:row.artist_type === "Group" && typeof row.begin_date === "string" ? Number(row.begin_date.slice(0,4)) || null : null }));
     },

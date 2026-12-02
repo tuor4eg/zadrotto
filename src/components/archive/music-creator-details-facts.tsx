@@ -8,11 +8,32 @@ const MUSIC_WORK = [
   ["guitar", "гитара"], ["bass", "бас"], ["drums", "ударные"], ["keyboards", "клавишные"],
 ] as const;
 
-export function MusicCreatorDetailsFacts({ creators = [], creatorWork = [], separatorBefore = false }: {
+const MUSIC_WORK_CREATOR_ROLES = [
+  ["composer", "Композиторы"],
+  ["lyricist", "Авторы текста"],
+  ["librettist", "Либреттисты"],
+  ["music_writer", "Авторы музыки и текста"],
+  ["musician", "Исполнители"],
+] as const;
+
+export function MusicCreatorDetailsFacts({ creators = [], creatorWork = [], isMusicWork = false, separatorBefore = false }: {
   creators?: readonly EntryRoleCreatorLink[];
   creatorWork?: readonly MusicCreatorWork[];
+  isMusicWork?: boolean;
   separatorBefore?: boolean;
 }) {
+  if (isMusicWork) {
+    const sections = MUSIC_WORK_CREATOR_ROLES.map(([role, label]) => ({
+      role, label, creators: creators.filter(creator => creator.roleCode === role),
+    })).filter(section => section.creators.length > 0);
+    return <>{sections.map((section, index) => <Fragment key={section.role}>
+      {separatorBefore || index > 0 ? <span className="mx-1.5" aria-hidden="true">•</span> : null}
+      <span className="break-words"><span className="text-stone-500">{section.label}: </span>
+        <MediaItemCreatorLinks creators={section.creators} mediaType="music" />
+      </span>
+    </Fragment>)}</>;
+  }
+
   const verified = creatorWork.flatMap(row => {
     const creator = creators.find(value => value.id === row.creatorId && value.roleCode === "musician");
     const beginYears = (row.periods ?? []).flatMap(period => period.beginYear == null ? [] : [period.beginYear]);

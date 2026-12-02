@@ -152,13 +152,15 @@ export default async function MediaItemPage({ params, searchParams }: MediaItemP
       return [sources, adaptations, cards] as const;
     }),
   ]);
-  const discographyParts = item.mediaType === "music" ? getVisibleMusicDiscography(parts) : parts;
+  const isMusicWork = item.mediaType === "music" && item.metadataFacts?.musicBrainzWork === true;
+  const discographyParts = item.mediaType === "music" && !isMusicWork ? getVisibleMusicDiscography(parts) : parts;
   const visibleParts = discographyParts.filter((part) => part.type !== "season" || part.number !== 0);
   const partsUnderPoster = visibleParts.length > 0 && visibleParts.length <= 3 &&
     visibleParts.every((part) => part.type === "season" || item.mediaType === "music" && part.type === "album");
   const partsSection = visibleParts.length > 0 ? (
     <TitlePartsSection
-      heading={item.mediaType === "music" ? "Дискография" : undefined}
+      isMusicWork={isMusicWork}
+      heading={isMusicWork ? "Релизы" : item.mediaType === "music" ? "Дискография" : undefined}
       parts={visibleParts}
       mediaItemCode={item.code}
       mediaType={item.mediaType}

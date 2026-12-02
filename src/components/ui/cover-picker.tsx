@@ -54,6 +54,7 @@ type CoverPickerProps = {
   onArchiveTileChange?: (ready: boolean) => void;
   onFileRejected?: (error: "cover-too-large" | "cover-type") => void;
   presentation?: "candidates" | "archive-tile";
+  releaseCandidates?: SignedCoverCandidate[];
   values: CoverPickerValues;
   thumbnailClassName?: string;
 };
@@ -183,6 +184,7 @@ export function CoverPicker({
   onArchiveTileChange,
   onFileRejected,
   presentation = "candidates",
+  releaseCandidates,
   values,
   thumbnailClassName = "h-28 w-20 rounded object-cover",
 }: CoverPickerProps) {
@@ -225,10 +227,10 @@ export function CoverPicker({
   const visibleSearchError =
     shouldSearch && searchError?.searchKey === coverSearchKey ? searchError : null;
   const isSearching = searchStatus === "loading" || isPending;
-  const visibleCandidates =
-    canSearchCandidates && hasSearchInput && candidatesSearchKey === coverSearchKey
+  const visibleCandidates = releaseCandidates ??
+    (canSearchCandidates && hasSearchInput && candidatesSearchKey === coverSearchKey
       ? candidates
-      : [];
+      : []);
   const hasVisibleGoogleBooksCandidates = visibleCandidates.some(
     (candidate) => candidate.provider === "google-books",
   );
@@ -245,7 +247,7 @@ export function CoverPicker({
   const customCoverUrl = presentation === "archive-tile" ? previewUrl : null;
   const archiveCoverUrl = customCoverUrl ?? previewCandidate?.imageUrl ?? null;
   const canBrowseCovers = presentation === "archive-tile" && !customCoverUrl && visibleCandidates.length > 1 && previewCandidateIndex >= 0;
-  const archiveTileItem = presentation === "archive-tile" && (archiveCoverUrl || values.titleSource)
+  const archiveTileItem = presentation === "archive-tile" && (archiveCoverUrl || values.titleSource || releaseCandidates)
     ? getArchiveTileItem(values, archiveCoverUrl, previewCandidate?.title ?? values.title,
       customCoverUrl ? (localPreviewUrl ? "cover" : initialImageType) : previewCandidate?.imageType ?? "cover")
     : null;

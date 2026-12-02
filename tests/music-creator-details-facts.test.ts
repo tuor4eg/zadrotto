@@ -66,3 +66,21 @@ test("members sort by earliest known joining year with unknown dates last and st
   const displayed = [...html.matchAll(/>(Returning|Later|SameYear|Unknown|LeftOnly)<\/a>/g)].map(match => match[1]);
   assert.deepEqual(displayed, ["Returning", "Later", "SameYear", "Unknown", "LeftOnly"]);
 });
+
+test("standalone musical works show linked creators in every assigned role", () => {
+  const creators = [
+    { id: 1, name: "Andrew Lloyd Webber", slug: "webber", roleCode: "composer", roleName: "Композитор" },
+    { id: 1, name: "Andrew Lloyd Webber", slug: "webber", roleCode: "musician", roleName: "Исполнитель" },
+    { id: 2, name: "Tim Rice", slug: "rice", roleCode: "lyricist", roleName: "Автор текста" },
+    { id: 3, name: "Librettist", slug: "librettist", roleCode: "librettist", roleName: "Либреттист" },
+    { id: 4, name: "Writer", slug: "writer", roleCode: "music_writer", roleName: "Автор музыки и текста" },
+  ];
+  const html = renderToStaticMarkup(createElement(MusicCreatorDetailsFacts, { creators, isMusicWork: true }));
+  assert.match(html, /Композиторы: .*Andrew Lloyd Webber/);
+  assert.match(html, /Авторы текста: .*Tim Rice/);
+  assert.match(html, /Либреттисты: .*Librettist/);
+  assert.match(html, /Авторы музыки и текста: .*Writer/);
+  assert.match(html, /Исполнители: .*Andrew Lloyd Webber/);
+  assert.equal((html.match(/creator=webber&amp;type=music/g) ?? []).length, 2);
+  assert.equal(renderToStaticMarkup(createElement(MusicCreatorDetailsFacts, { isMusicWork: true })), "");
+});

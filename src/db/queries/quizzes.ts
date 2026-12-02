@@ -601,7 +601,11 @@ export async function checkQuizGuess(titleId: number, authorId: number, now?: Da
     return { kind: "result" as const, correct, comment: correct ? quiz.comment : null, participant: mapParticipantState({ ...updated!, attemptLimit: quiz.attemptLimit }) };
   });
 }
-export async function searchQuizAnswerTitles(query: string, mediaTypeFilter: readonly string[] = []) {
+export async function searchQuizAnswerTitles(
+  query: string,
+  mediaTypeFilter: readonly string[] = [],
+  { showOtherMediaTypes = false } = {},
+) {
   const condition = mediaItemSearchCondition(query);
   const typeCondition = mediaTypeFilter.length > 0
     ? inArray(mediaItems.mediaType, [...mediaTypeFilter])
@@ -622,9 +626,13 @@ export async function searchQuizAnswerTitles(query: string, mediaTypeFilter: rea
       eq(mediaItems.publicationStatus, PUBLISHED_PUBLICATION_STATUS),
       eq(mediaTypes.isPubliclyAvailable, true),
       condition,
-      typeCondition,
+      showOtherMediaTypes ? undefined : typeCondition,
     ))
-    .orderBy(asc(mediaItems.title))
+    .orderBy(
+      ...(showOtherMediaTypes && typeCondition ? [desc(typeCondition)] : []),
+      asc(mediaItems.title),
+      asc(mediaItems.id),
+    )
     .limit(20)
   return rows.map(({ aliases, ...item }) => ({
     ...item,

@@ -118,7 +118,7 @@ const COMIC_VINE_INTERNAL_KEYS = new Set(["comicVineIssueStatus", "comicVinePubl
 
 function getFactEntries(facts: Record<string, unknown>, hasCreatorLinks: boolean, hasGameCompanies: boolean) {
   return Object.entries(facts)
-    .filter(([key, value]) => !["tracklist", "tracklistReleaseMbid", "tracklistLoadedAt", "tracklistError", "musicbrainzTracklistLastAttemptAt"].includes(key) && key !== "musicianContributions" && key !== "albumCount" && !RAW_GENRE_KEYS.has(key) && !COMIC_VINE_INTERNAL_KEYS.has(key) && key !== "platforms" && key !== "fantlabAuthors" && key !== "bggCreators" && key !== "gameCompanyReferences" && !(facts.bggCreators !== undefined && (key === "authors" || key === "artists")) && !(hasGameCompanies && (key === "developers" || key === "publishers")) && !(hasCreatorLinks && key === "authors") && isPresentFactValue(value))
+    .filter(([key, value]) => !["episodes", "episodesSource", "episodesLoadedAt", "episodesError", "tmdbSeasonEpisodesLastAttemptAt", "tracklist", "tracklistReleaseMbid", "tracklistLoadedAt", "tracklistError", "musicbrainzTracklistLastAttemptAt", "musicBrainzWork"].includes(key) && key !== "musicianContributions" && key !== "albumCount" && !RAW_GENRE_KEYS.has(key) && !COMIC_VINE_INTERNAL_KEYS.has(key) && key !== "platforms" && key !== "fantlabAuthors" && key !== "bggCreators" && key !== "gameCompanyReferences" && !(facts.bggCreators !== undefined && (key === "authors" || key === "artists")) && !(hasGameCompanies && (key === "developers" || key === "publishers")) && !(hasCreatorLinks && key === "authors") && isPresentFactValue(value))
     .map(([key, value]) => ({
       key,
       label: getFactLabel(key),

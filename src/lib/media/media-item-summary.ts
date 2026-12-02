@@ -120,7 +120,9 @@ export function getMediaItemSummaryParts(item: MediaItemSummaryInput) {
     ].filter((value): value is string => Boolean(value));
   } else if (item.mediaType === "music") {
     const albums = getPositiveIntegerFact(facts, "albumCount");
-    details = albums ? [formatPluralCount(albums, { one: "альбом", few: "альбома", many: "альбомов" })] : [];
+    details = albums ? [formatPluralCount(albums, facts?.musicBrainzWork === true
+      ? { one: "релиз", few: "релиза", many: "релизов" }
+      : { one: "альбом", few: "альбома", many: "альбомов" })] : [];
   } else if (item.mediaType === "series") {
     const seasons = getPositiveIntegerFact(facts, "seasonCount");
     const episodes = getPositiveIntegerFact(facts, "episodeCount");

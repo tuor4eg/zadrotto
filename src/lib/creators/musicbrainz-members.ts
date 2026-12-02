@@ -1,8 +1,9 @@
 import type { MusicBrainzArtist, MusicBrainzRow, MusicBrainzCreatorProfile } from "@/lib/providers/musicbrainz-adapter";
+import type { MusicBrainzWorkCredit } from "@/lib/providers/musicbrainz-work-authors";
 import { normalizeSearchText } from "@/lib/search/normalize";
 import { creatorDatesOutOfOrder, isCreatorDate, isCreatorYear } from "./life-dates";
 
-export type MusicBrainzCreatorReference = { externalId: string; name: string; roleCode: "musician"; position: number; profile?: MusicBrainzCreatorProfile; specialties?: string[] };
+export type MusicBrainzCreatorReference = { externalId: string; name: string; roleCode: MusicBrainzWorkCredit["roleCode"]; position: number; profile?: MusicBrainzCreatorProfile; specialties?: string[] };
 
 /** Relation periods remain in metadata; one identity has one creator occurrence. */
 export function musicBrainzMemberReferences(members: MusicBrainzRow[]): MusicBrainzCreatorReference[] {

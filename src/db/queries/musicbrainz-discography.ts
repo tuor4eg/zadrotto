@@ -11,9 +11,9 @@ export async function enqueueMusicBrainzDiscography(tx: DbTransaction, mediaItem
   const artistMbid = validateMusicBrainzId(artistId);
   const [owner] = await tx.select({ id: mediaItems.id }).from(mediaItems).where(eq(mediaItems.id, mediaItemId)).for("update");
   if (!owner) return false;
-  const [source] = await tx.select({ provider: mediaItemMetadata.sourceProvider, id: mediaItemMetadata.sourceExternalId })
+  const [source] = await tx.select({ provider: mediaItemMetadata.sourceProvider, id: mediaItemMetadata.sourceExternalId, facts: mediaItemMetadata.facts })
     .from(mediaItemMetadata).where(eq(mediaItemMetadata.mediaItemId, mediaItemId));
-  if (source?.provider !== "musicbrainz" || source.id !== artistMbid) return false;
+  if (source?.provider !== "musicbrainz" || source.id !== artistMbid || source.facts.musicBrainzWork === true) return false;
   const [active] = await tx.select({ id: jobRuns.id }).from(jobRuns).where(and(
     sql`${jobRuns.type} = ${MUSICBRAINZ_DISCOGRAPHY_JOB} and ${jobRuns.status} in ('queued','running')`,
     sql`${jobRuns.payload}->>'mediaItemId' = ${String(mediaItemId)}`,
@@ -26,10 +26,11 @@ export async function enqueueMusicBrainzDiscography(tx: DbTransaction, mediaItem
 }
 export async function getMusicBrainzDiscographySource(mediaItemId: number) {
   const [row] = await db.select({ mediaType: mediaItems.mediaType, provider: mediaItemMetadata.sourceProvider, artistMbid: mediaItemMetadata.sourceExternalId })
-    .from(mediaItems).innerJoin(mediaItemMetadata, eq(mediaItems.id, mediaItemMetadata.mediaItemId)).where(eq(mediaItems.id, mediaItemId));
+    .from(mediaItems).innerJoin(mediaItemMetadata, eq(mediaItems.id, mediaItemMetadata.mediaItemId)).where(and(eq(mediaItems.id, mediaItemId), artistOnly));
   return row;
 }
-const eligible = and(eq(mediaItems.mediaType, "music"), eq(mediaItemMetadata.sourceProvider, "musicbrainz"), sql`${mediaItemMetadata.sourceExternalId} ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'`);
+const artistOnly = sql`not (${mediaItemMetadata.facts} @> '{"musicBrainzWork":true}'::jsonb)`;
+const eligible = and(artistOnly, eq(mediaItems.mediaType, "music"), eq(mediaItemMetadata.sourceProvider, "musicbrainz"), sql`${mediaItemMetadata.sourceExternalId} ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'`);
 export async function musicBrainzDiscographyUpperId() {
   const [row] = await db.select({ id: sql<number>`coalesce(max(${mediaItems.id}),0)::int` }).from(mediaItems)
     .innerJoin(mediaItemMetadata, eq(mediaItems.id, mediaItemMetadata.mediaItemId)).where(eligible);

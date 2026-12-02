@@ -50,7 +50,7 @@ describe("author login modal contracts", () => {
     assert.match(tokenFormSource, /autoComplete="off"/);
     assert.match(tokenFormSource, /name="username"[\s\S]*autoComplete="username"/);
     assert.match(tokenFormSource, /router\.replace\("\/author\/profile"\)/);
-    assert.match(tokenPageSource, /getCurrentAuthor\(\)/);
+    assert.match(tokenPageSource, /getCurrentAuthorSession\(\)/);
     assert.match(tokenPageSource, /if \(author\) \{[\s\S]*redirect\("\/author\/profile"\)/);
     assert.match(tokenPageSource, /Вход по токену/);
     assert.match(tokenPageSource, /href="\/author\/login"/);

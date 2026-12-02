@@ -10,6 +10,7 @@ import {
 import { deleteS3Object, fetchS3Object, S3UploadError, uploadS3Object } from "@/lib/services/minio";
 import { verifyCoverCandidateToken } from "@/lib/covers/candidates";
 import type { CoverCandidate, CoverSourceInput } from "@/lib/covers/types";
+import { fetchMusicBrainzCaaImage, fetchMusicBrainzCaaMetadata, selectMusicBrainzCaaImage } from "./musicbrainz-caa";
 import { fetchProviderImage } from "@/lib/covers/provider-image-relay";
 
 export type CoverUploadResult =
@@ -342,6 +343,21 @@ export async function uploadExternalCoverFromToken(input: {
   return uploadExternalCoverCandidate({ ...input, candidate });
 }
 
+async function fetchMusicBrainzWorkCover(candidate: CoverCandidate, signal?: AbortSignal) {
+  const match = /^caa:([0-9a-f-]{36}):(front|[1-9]\d*)$/.exec(candidate.id);
+  if (!match) return { ok: false as const, error: "cover-upload", retryable: false, status: undefined };
+  const [, releaseMbid, imageId] = match;
+  try {
+    const raw = await fetchMusicBrainzCaaMetadata(releaseMbid, { signal });
+    const url = raw && selectMusicBrainzCaaImage(raw, imageId === "front" ? null : imageId, releaseMbid);
+    const image = url && await fetchMusicBrainzCaaImage(url, { signal, releaseMbid });
+    return image ? { ok: true as const, ...image } :
+      { ok: false as const, error: "cover-upload", retryable: false, status: undefined };
+  } catch {
+    return { ok: false as const, error: "cover-upload", retryable: true, status: undefined };
+  }
+}
+
 /** Trusted server-side candidate; interactive callers must verify their token first. */
 export async function uploadExternalCoverCandidate(input: {
   authorId?: number;
@@ -351,12 +367,14 @@ export async function uploadExternalCoverCandidate(input: {
   signal?: AbortSignal;
 }): Promise<CoverUploadResult> {
   const candidate = input.candidate;
-  const image = await fetchProviderImage({
-    signal: input.signal,
-    providerCode: candidate.provider,
-    imageUrl: candidate.imageUrl,
-    maxBytes: input.maxBytes ?? 5 * 1024 * 1024,
-  });
+  const image = candidate.provider === "musicbrainz" && candidate.id.startsWith("caa:")
+    ? await fetchMusicBrainzWorkCover(candidate, input.signal)
+    : await fetchProviderImage({
+        signal: input.signal,
+        providerCode: candidate.provider,
+        imageUrl: candidate.imageUrl,
+        maxBytes: input.maxBytes ?? 5 * 1024 * 1024,
+      });
 
   if (!image.ok) {
     if (image.error === "too-large") return { ok: false, error: "cover-too-large" };

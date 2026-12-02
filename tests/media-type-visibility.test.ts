@@ -190,20 +190,20 @@ describe("media type visibility query boundaries", () => {
       );
     }
 
-    for (const functionName of [
-      "searchPublishedMediaItemsForFranchise",
-      "getPublishedFranchiseTree",
-    ]) {
-      assert.match(
-        getExportedFunctionSource(franchisesQuery, functionName),
-        /enabledMediaTypeCodes/,
-      );
-    }
+    assert.match(
+      getExportedFunctionSource(franchisesQuery, "searchPublishedMediaItemsForFranchise"),
+      /publishedMediaItemsForFranchiseSearchSql\(input\)/,
+    );
+    assert.match(
+      franchisesQuery,
+      /function publishedMediaItemsForFranchiseSearchSql\(input: SeriesMediaSearchInput\)[\s\S]*?getMediaTypeCodeFilterSql\(mediaItems\.mediaType, input\.enabledMediaTypeCodes\)/,
+    );
 
     const treeSource = getExportedFunctionSource(
       franchisesQuery,
       "getPublishedFranchiseTree",
     );
+    assert.match(treeSource, /getMediaTypeCodeFilterSql\(mediaItems\.mediaType, enabledMediaTypeCodes\)/);
     assert.match(treeSource, /node\.mediaItemsCount = ids\.size/);
     assert.match(
       treeSource,

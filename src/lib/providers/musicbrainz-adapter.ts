@@ -1,7 +1,8 @@
 import { musicBrainzMemberContributions } from "@/lib/creators/musicbrainz-members";
 import { normalizeSearchText } from "@/lib/search/normalize";
 import type { MediaTitleMetadata } from "@/lib/covers/types";
-import type { SnapshotDescriptor } from "./types";
+import { snapshotHash } from "./snapshot-values";
+import type { JSONValue, RawSnapshot, SnapshotDescriptor } from "./types";
 export type MusicBrainzRow = {
     id: string;
     name: string | null;
@@ -89,6 +90,16 @@ export function normalizeMusicBrainzAlbum(raw: MusicBrainzAlbum) {
         selectedRelease: { releaseGroupMbid: id, releaseMbid: raw.release_mbid, coverReleaseMbid: raw.cover_release_mbid, trackCount: typeof raw.track_count === "number" ? raw.track_count : null, mediumCount: typeof raw.medium_count === "number" ? raw.medium_count : null, formats: Array.isArray(raw.formats) ? raw.formats as string[] : null } satisfies MusicBrainzTracklistContract,
         facts: { releaseMbid: raw.release_mbid, mediumCount: raw.medium_count ?? null, artistCredit: raw.artist_credit ?? null, primaryType: raw.primary_type ?? null, secondaryTypes: raw.secondary_types ?? [], firstReleaseDate: raw.first_release_date ?? null, releaseDate: raw.release_date ?? null, releaseStatus: raw.release_status ?? null, credits: raw.credits, aliases: raw.aliases, genres: raw.genres, coverId: raw.cover_id } };
 }
+export function musicBrainzReleaseGroupSnapshot(raw: MusicBrainzAlbum, requestStartedAt: Date): RawSnapshot {
+    const payload = JSON.parse(JSON.stringify(raw)) as JSONValue;
+    return {
+        ...describeMusicBrainzSource(raw.id, "release-group"), payload, payloadHash: snapshotHash(payload),
+        contentType: "application/json", requestStartedAt, fetchedAt: new Date(),
+    };
+}
+export const MUSICBRAINZ_RELEASE_RAW_VERSION = 2;
+export const MUSICBRAINZ_RELEASE_INC = "recordings+artist-credits+release-groups+artist-rels+release-group-level-rels+recording-level-rels+work-rels+work-level-rels";
+
 export function describeMusicBrainzReleaseSource(id: string): SnapshotDescriptor {
-    return { providerCode: "musicbrainz", resourceType: "release", externalId: validateMusicBrainzId(id), apiMethod: "http.release.lookup", requestParams: { version: 1, inc: "recordings+artist-credits", fmt: "json" } };
+    return { providerCode: "musicbrainz", resourceType: "release", externalId: validateMusicBrainzId(id), apiMethod: "http.release.lookup", requestParams: { version: MUSICBRAINZ_RELEASE_RAW_VERSION, inc: MUSICBRAINZ_RELEASE_INC, fmt: "json" } };
 }

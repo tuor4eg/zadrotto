@@ -59,3 +59,16 @@ export function parseNewEntryRelationship(
   if ((direction !== "source" && direction !== "adaptation") || !targetId) return false;
   return { direction, targetId };
 }
+
+
+export function parseNewEntryRelationships(values: FormDataEntryValue[]): NewEntryRelationship[] | null {
+  const relationships = new Map<string, NewEntryRelationship>();
+  for (const value of values) {
+    if (typeof value !== "string") return null;
+    const [direction, target, extra] = value.split(":");
+    const relationship = parseNewEntryRelationship(direction, target ?? null);
+    if (extra !== undefined || !relationship) return null;
+    relationships.set(`${relationship.direction}:${relationship.targetId}`, relationship);
+  }
+  return [...relationships.values()];
+}

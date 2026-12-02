@@ -48,7 +48,7 @@ export async function getProviderSnapshot(input: SnapshotDescriptor, tx: DbTrans
 export async function saveProviderSnapshot(input: RawSnapshot, guard?: SnapshotJobGuard): Promise<StoredProviderSnapshot> {
   return withSnapshotJobGuard(guard, tx => upsertProviderSnapshot(tx, input));
 }
-async function upsertProviderSnapshot(tx: DbTransaction, input: RawSnapshot): Promise<StoredProviderSnapshot> {
+export async function upsertProviderSnapshot(tx: DbTransaction, input: RawSnapshot): Promise<StoredProviderSnapshot> {
   if ([input.providerCode,input.resourceType,input.externalId,input.apiMethod].some((value)=>!value.trim())) throw new Error("INVALID_SNAPSHOT_DESCRIPTOR");
   const [saved] = await tx.insert(snapshots).values({providerCode:input.providerCode,resourceType:input.resourceType,externalId:input.externalId,apiMethod:input.apiMethod,
     requestParams:input.requestParams,requestKey:snapshotHash(input.requestParams),payload:input.payload,payloadHash:snapshotHash(input.payload),contentType:input.contentType,

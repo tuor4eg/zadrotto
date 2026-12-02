@@ -73,7 +73,7 @@ describe("author media status action and controls", () => {
     assert.match(action, /revalidatePath\("\/archive"\)/);
   });
 
-  it("renders the wanted toggle and disables them when an author rating exists", () => {
+  it("renders the wanted toggle and disables it when an author rating exists", () => {
     assert.match(controls, /activeLabel: "Убрать из желаемого"/);
     assert.doesNotMatch(controls, /EyeOff|Отменить пропуск|status: "skipped"/);
     assert.match(controls, /hasDemoRating\(demoProfile, mediaItemCode\)/);
@@ -91,7 +91,7 @@ describe("author media status action and controls", () => {
     assert.match(catalogPreview, /\(currentAuthor \|\| isDemo\) && item\.currentAuthorScore === null/);
     assert.match(
       mediaItemPage,
-      /titleActions=\{\s*currentAuthor && item\.currentAuthorScore === null/,
+      /cornerActions=\{currentAuthor \? \([\s\S]*?\{item\.currentAuthorScore === null \? \(\s*<AuthorMediaStatusControls/,
     );
     assert.doesNotMatch(mediaItemTile, /AuthorMediaStatusControls/);
     assert.match(mediaItemStatusTile, /const showStatusActions = !currentAuthorHasRating/);
@@ -99,16 +99,8 @@ describe("author media status action and controls", () => {
       mediaItemStatusTile,
       /xl:group-hover:pointer-events-auto xl:group-hover:opacity-100/,
     );
-    assert.match(mediaItemStatusTile, /event\.clientX - pointerStartX\.current < -40/);
-    assert.match(
-      mediaItemStatusTile,
-      /event\.pointerType === "mouse" && window\.matchMedia\("\(min-width: 1280px\)"\)\.matches/,
-    );
-    assert.match(mediaItemStatusTile, /event\.preventDefault\(\);\s*event\.stopPropagation\(\)/);
-    assert.match(
-      mediaItemStatusTile,
-      /group relative aspect-\[2\/3\][^\n]*touch-pan-y[^\n]*\[&>button\]:h-full/,
-    );
+    assert.match(mediaItemStatusTile, /xl:focus-within:pointer-events-auto xl:focus-within:opacity-100/);
+    assert.match(mediaItemStatusTile, /horizontalScroll \? "touch-auto" : "touch-pan-y"/);
     assert.match(
       mediaItemStatusTile,
       /<MediaItemTile[\s\S]*<AuthorMediaStatusControls/,

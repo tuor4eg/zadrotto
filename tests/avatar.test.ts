@@ -128,7 +128,8 @@ describe("author avatars", () => {
   });
 
   it("derives avatar ownership only from the authenticated author", () => {
-    assert.match(profileActions, /const current = await getCurrentAuthorSession\(\)/);
+    assert.match(profileActions, /function updateAuthorAvatarAction\(formData: FormData\) \{\s*const current = await requireAuthorSession\(\)/);
+    assert.match(profileActions, /function removeAuthorAvatarAction\(\) \{\s*const current = await requireAuthorSession\(\)/);
     assert.match(
       profileActions,
       /uploadAuthorAvatar\(\{[\s\S]*authorId: current\.author\.id,[\s\S]*file,[\s\S]*crop/,

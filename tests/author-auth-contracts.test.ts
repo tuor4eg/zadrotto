@@ -351,8 +351,8 @@ describe("author auth persistence contracts", () => {
   });
 
   it("uses one canonical protected profile and redirects legacy routes", () => {
-    const layout = readFileSync("src/app/author/(protected)/layout.tsx", "utf8");
-    assert.match(layout, /href="\/author\/profile"[\s\S]*Профиль/);
+    const avatarMenu = readFileSync("src/components/archive/author-avatar-menu.tsx", "utf8");
+    assert.match(avatarMenu, /href: "\/author\/profile", label: "Настройки"/);
     assert.match(legacyOnboardingPage, /redirectToAuthorProfile\(searchParams\)/);
     assert.match(legacySecurityPage, /redirectToAuthorProfile\(searchParams\)/);
     assert.match(profilePage, /Логин[\s\S]*account\.login \?\? "—"/);

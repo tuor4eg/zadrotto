@@ -1,5 +1,7 @@
+import { tmdbSeasonEpisodesHandler } from "@/lib/providers/tmdb-season-episodes-job";
 import { musicBrainzDiscographyCleanupHandler } from "@/lib/providers/musicbrainz-discography-cleanup-job";
 import { musicBrainzTracklistHandler } from "@/lib/providers/musicbrainz-tracklist-job";
+import { musicBrainzWorkImportHandler } from "@/lib/providers/musicbrainz-work-import-job";
 import { musicBrainzDiscographyHandler, musicBrainzDiscographyBackfillHandler } from "@/lib/providers/musicbrainz-discography-job";
 import { classificationApplyHandler, classificationRollbackHandler } from "@/lib/classification-migration/jobs";
 import { reviewBodyLengthHandler } from "@/lib/reviews/body-length-job";
@@ -580,8 +582,10 @@ const creatorRequestApplyHandler: JobHandlerDefinition<{ requestId: number }> = 
 };
 export const jobHandlerRegistry = createJobHandlerRegistry([
   musicBrainzTracklistHandler,
+  tmdbSeasonEpisodesHandler,
   musicBrainzDiscographyCleanupHandler,
   musicBrainzDiscographyHandler,
+  musicBrainzWorkImportHandler,
   musicBrainzDiscographyBackfillHandler,
   classificationApplyHandler,
   classificationRollbackHandler,

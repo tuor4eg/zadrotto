@@ -1,6 +1,8 @@
 "use server";
 
-import { parseNewEntryRelationship } from "@/lib/media/entry-sources";
+import { MusicBrainzWorkError, prepareMusicBrainzWorkForm } from "@/db/queries/musicbrainz-works";
+import { parseTagTitle } from "@/lib/tags/model";
+import { parseNewEntryRelationship, parseNewEntryRelationships } from "@/lib/media/entry-sources";
 import { canManageFranchises } from "@/lib/franchises/access";
 
 import { traceMediaSave, type MediaSaveTiming } from "@/lib/media/save-timing";
@@ -513,6 +515,12 @@ async function createAuthorMediaItemActionMeasured(formData: FormData, timing: M
   const form = readAuthorMediaForm(formData);
   const ratingScore = readCreateRatingScore(formData);
   const tagIds = parsePositiveIntegerList(formData.getAll("tagIds"));
+  let newTagTitles: string[];
+  try {
+    const values = formData.getAll("newTagTitles");
+    if (values.length > 50) return { error: "invalid-tags" };
+    newTagTitles = values.map(parseTagTitle);
+  } catch { return { error: "invalid-tags" }; }
   const createIntent = getCreateIntent(formData);
 
   if (!isUuid(authorCreationRequestId)) {
@@ -534,13 +542,17 @@ async function createAuthorMediaItemActionMeasured(formData: FormData, timing: M
   }
 
   if (!tagIds.ok || tagIds.value.some((id) => id > 2147483647)) return { error: "invalid-tags" };
-  const entryRelationship = parseNewEntryRelationship(
-    formData.get("entryRelationshipDirection"),
-    formData.get("entryRelationshipTarget"),
+  const entryRelationships = parseNewEntryRelationships(formData.getAll("entryRelationships"));
+  const legacyTarget = formData.get("entryRelationshipTarget");
+  const legacyRelationship = legacyTarget === null ? null : parseNewEntryRelationship(
+    formData.get("entryRelationshipDirection"), legacyTarget,
   );
-  if (entryRelationship === false) {
+  if (!entryRelationships || legacyRelationship === false) {
     return { error: "invalid-entry-relationship" };
   }
+  if (legacyRelationship && !entryRelationships.some(relationship =>
+    relationship.direction === legacyRelationship.direction && relationship.targetId === legacyRelationship.targetId,
+  )) entryRelationships.push(legacyRelationship);
 
 
   timing.stage("getArchiveSettings");
@@ -564,7 +576,14 @@ async function createAuthorMediaItemActionMeasured(formData: FormData, timing: M
   }
 
   timing.stage("getMediaItemMetadataMutation");
-  const metadataMutation = await getMediaItemMetadataMutation(formData, form.value.mediaType);
+  let musicWork;
+  try {
+    musicWork = await prepareMusicBrainzWorkForm(formData, form.value.mediaType);
+  } catch (error) {
+    if (error instanceof MusicBrainzWorkError) return { error: error.code, existingCode: error.existingCode };
+    throw error;
+  }
+  const metadataMutation = musicWork ? { type: "keep" as const } : await getMediaItemMetadataMutation(formData, form.value.mediaType);
 
   if (metadataMutation.type === "reject") {
     redirect(getCreateErrorRedirect(formData, "invalid-metadata"));
@@ -589,9 +608,9 @@ async function createAuthorMediaItemActionMeasured(formData: FormData, timing: M
   }
 
   timing.stage("validateMediaItemDuplicateCheck");
-  const duplicateCheck = await validateMediaItemDuplicateCheck(formData, form.value);
+  const duplicateCheck = musicWork ? null : await validateMediaItemDuplicateCheck(formData, form.value);
 
-  if (!duplicateCheck.ok) {
+  if (duplicateCheck && !duplicateCheck.ok) {
     redirect(getCreateErrorRedirect(formData, duplicateCheck.error));
   }
 
@@ -628,12 +647,13 @@ async function createAuthorMediaItemActionMeasured(formData: FormData, timing: M
   timing.stage("createAuthorPrivateMediaItemWithLimitCheck");
   try {
     result = await createAuthorPrivateMediaItemWithLimitCheck({
-      afterWrite:metadataMutation.type === "upsert" && metadataMutation.snapshotReferences
-        ? (tx,id)=>saveMediaItemMetadataMutation(metadataMutation,id,tx) : undefined,
+      afterWrite: musicWork ?? (metadataMutation.type === "upsert" && metadataMutation.snapshotReferences
+        ? (tx,id)=>saveMediaItemMetadataMutation(metadataMutation,id,tx) : undefined),
       authorId: author.id,
       authorCreationRequestId,
       tagIds: tagIds.value,
-      entryRelationship,
+      newTagTitles,
+      entryRelationships,
       code,
       coverUrl: cover.coverUrl,
       coverThumbUrl: cover.coverThumbUrl,
@@ -651,6 +671,7 @@ async function createAuthorMediaItemActionMeasured(formData: FormData, timing: M
     }).catch((cleanupError) => console.error("cover cleanup after create failure", cleanupError));
     if (error instanceof Error && error.message === "invalid-tags") return { error: "invalid-tags" };
     if (error instanceof Error && error.message === "invalid-entry-relationship") return { error: "invalid-entry-relationship" };
+    if (error instanceof MusicBrainzWorkError) return { error: error.code, existingCode: error.existingCode };
     if (isBookSnapshotValidationError(error)) redirect(getCreateErrorRedirect(formData,"invalid-metadata"));
     throw error;
   }
@@ -867,21 +888,28 @@ async function updateAuthorMediaItemActionMeasured(formData: FormData, timing: M
     redirect(`/author/media/${mediaItemId}/edit?error=too-many-aliases-${maxTitleAliases}`);
   }
 
+  timing.stage("getMediaItemMetadataMutation");
+  let musicWork;
+  try {
+    musicWork = await prepareMusicBrainzWorkForm(formData, form.value.mediaType, mediaItemId);
+  } catch (error) {
+    if (error instanceof MusicBrainzWorkError) return { error: error.code, existingCode: error.existingCode };
+    throw error;
+  }
+  const metadataMutation = musicWork ? { type: "keep" as const } : await getMediaItemMetadataMutation(formData, form.value.mediaType);
+
+  if (metadataMutation.type === "reject") {
+    redirect(`/author/media/${mediaItemId}/edit?error=invalid-metadata`);
+  }
+
   timing.stage("validateMediaItemDuplicateCheck");
-  const duplicateCheck = await validateMediaItemDuplicateCheck(formData, {
+  const duplicateCheck = musicWork ? null : await validateMediaItemDuplicateCheck(formData, {
     ...form.value,
     excludeMediaItemId: mediaItemId,
   });
 
-  if (!duplicateCheck.ok) {
+  if (duplicateCheck && !duplicateCheck.ok) {
     redirect(`/author/media/${mediaItemId}/edit?error=${duplicateCheck.error}`);
-  }
-
-  timing.stage("getMediaItemMetadataMutation");
-  const metadataMutation = await getMediaItemMetadataMutation(formData, form.value.mediaType);
-
-  if (metadataMutation.type === "reject") {
-    redirect(`/author/media/${mediaItemId}/edit?error=invalid-metadata`);
   }
 
   if (!canManageFranchises(author) && formData.getAll("franchiseIds").some(value => String(value).trim())) throw new Error("franchise-forbidden");
@@ -956,8 +984,8 @@ async function updateAuthorMediaItemActionMeasured(formData: FormData, timing: M
   timing.stage("updateAuthorMediaItem");
   try {
     await updateAuthorMediaItem({
-      afterWrite:metadataMutation.type === "upsert" && metadataMutation.snapshotReferences
-        ? (tx,id)=>saveMediaItemMetadataMutation(metadataMutation,id,tx) : undefined,
+      afterWrite: musicWork ?? (metadataMutation.type === "upsert" && metadataMutation.snapshotReferences
+        ? (tx,id)=>saveMediaItemMetadataMutation(metadataMutation,id,tx) : undefined),
       authorId: author.id,
       mediaItemId,
       coverUrl: nextCoverUrl,
@@ -975,6 +1003,7 @@ async function updateAuthorMediaItemActionMeasured(formData: FormData, timing: M
         mediaItemId,
       }));
     }
+    if (error instanceof MusicBrainzWorkError) return { error: error.code, existingCode: error.existingCode };
     if (isBookSnapshotValidationError(error)) redirect(`/author/media/${mediaItemId}/edit?error=invalid-metadata`);
     throw error;
   }

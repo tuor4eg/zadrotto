@@ -2,6 +2,12 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import type { CoverCandidate } from "@/lib/covers/types";
 
+/** SVG originals are not accepted by the image relay; Commons supplies raster previews. */
+export function getCoverCandidatePreviewUrl(candidate: CoverCandidate, trimLogo: boolean) {
+  const svgOriginal = /\.svg$/i.test(new URL(candidate.imageUrl).pathname);
+  return trimLogo && !svgOriginal ? candidate.imageUrl : candidate.thumbnailUrl ?? candidate.imageUrl;
+}
+
 const CANDIDATE_TOKEN_MAX_AGE_SECONDS = 30 * 60;
 
 type CoverCandidateTokenPayload = CoverCandidate & {

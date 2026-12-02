@@ -12,7 +12,7 @@ test("series tiles share a dialog loaded only after a rating request", () => {
   const random = source("app/main/random-franchise-section.tsx");
   assert.match(random, /<TileRatingScope>/);
   assert.match(random, /<RateableMediaItemTile/);
-  assert.match(random, /<ResponsiveTileGrid[^>]*rateable/);
+  assert.match(random, /<RandomFranchiseStrip>[\s\S]*?<RateableMediaItemTile[\s\S]*?<\/RandomFranchiseStrip>/);
   assert.match(source("app/media-item-details.tsx"), /<RateableMediaItemTile/);
 });
 

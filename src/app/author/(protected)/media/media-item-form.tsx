@@ -11,6 +11,9 @@ import { FranchiseSuggestionStatus } from "@/components/ui/franchise-suggestion-
 import { ArchiveSelect } from "@/components/ui/archive-select";
 import { Input, Label, Textarea } from "@/components/ui/form";
 import type { MediaMetadataFactsValue } from "@/components/ui/media-metadata-facts";
+import type { SignedCoverCandidate } from "@/lib/covers/types";
+import { MusicBrainzWorkPicker } from "@/components/ui/musicbrainz-work-picker";
+import { getMusicBrainzWorkErrorMessage } from "@/lib/media/musicbrainz-work-errors";
 import { MediaTitleCandidatePicker } from "@/components/ui/media-title-candidate-picker";
 import {
   MediaTitleAliasAddButton,
@@ -70,8 +73,8 @@ type MediaItemFormValues = {
 
 export type MediaItemFormAction = (formData: FormData) =>
   | void
-  | { error: string | null }
-  | Promise<void | { error: string | null }>;
+  | { error: string | null; existingCode?: string }
+  | Promise<void | { error: string | null; existingCode?: string }>;
 
 import { NewEntryRelationshipFields } from "./new-entry-relationship-fields";
 
@@ -228,15 +231,15 @@ export function MediaItemForm({
   const isEditing = Boolean(values?.id);
   const authorCreationRequestIdRef = useRef<string | null>(null);
   const [actionState, formAction, isSubmitting] = useActionState(
-    async (_state: { error: string | null }, formData: FormData) => {
+    async (_state: { error: string | null; existingCode?: string }, formData: FormData) => {
       if (!isEditing) {
         authorCreationRequestIdRef.current ??= crypto.randomUUID();
         formData.set("authorCreationRequestId", authorCreationRequestIdRef.current);
       }
-      return runServerActionWithImageUploadGuard(
+      return runServerActionWithImageUploadGuard<{ error: string | null; existingCode?: string }>(
         async () => {
           const result = await action(formData)
-          return { error: result?.error ?? null }
+          return { error: result?.error ?? null, existingCode: result?.existingCode }
         },
         () => ({ error: "cover-too-large" }),
       )
@@ -280,11 +283,20 @@ export function MediaItemForm({
   const [hasSelectedNewTitleSource, setHasSelectedNewTitleSource] = useState(false);
   const metadataRequestVersionRef = useRef(0);
   const [isTitleProviderSearchOpen, setIsTitleProviderSearchOpen] = useState(!isEditing);
+  const existingWorkAnchor = metadata?.facts.musicBrainzWork === true ? metadata.sourceExternalId ?? undefined : undefined;
+  const [musicSearchMode, setMusicSearchMode] = useState<"artist" | "work">(existingWorkAnchor ? "work" : "artist");
+  const [workCoverCandidates, setWorkCoverCandidates] = useState<SignedCoverCandidate[]>([]);
+  const [workSelected, setWorkSelected] = useState(Boolean(existingWorkAnchor));
+  const searchingWorks = selectedMediaType === "music" && musicSearchMode === "work";
+  const [workSearchQuery, setWorkSearchQuery] = useState<string | null>(null);
+  const titleSearchValue = searchingWorks ? workSearchQuery ?? title : title;
+  const hasWorkTitleField = searchingWorks && workSelected && !existingWorkAnchor;
+
   const [detailsMode, setDetailsMode] = useState<"provider" | "manual" | null>(null);
   const [archiveTileReady, setArchiveTileReady] = useState(false);
   const [manualFormKey, setManualFormKey] = useState(0);
   const showFormDetails = !deferDetailsUntilProviderTitle || isEditing || detailsMode !== null;
-  const showManualIdentityFields = !deferDetailsUntilProviderTitle || isEditing || detailsMode === "manual";
+  const showManualIdentityFields = !searchingWorks && (!deferDetailsUntilProviderTitle || isEditing || detailsMode === "manual");
   const canAddTitleAlias = showManualIdentityFields || selectedTitleSource !== null;
   const [titleProviderSearchKey, setTitleProviderSearchKey] = useState(0);
   const [isRefreshingMetadata, setIsRefreshingMetadata] = useState(false);
@@ -336,7 +348,7 @@ export function MediaItemForm({
     titleSource: selectedTitleSource,
     metadata: selectedMetadata,
   });
-  const canRefreshMetadata = Boolean(metadataRefreshSource) || title.trim().length >= 2;
+  const canRefreshMetadata = !searchingWorks && (Boolean(metadataRefreshSource) || title.trim().length >= 2);
   const selectedReleaseYear = /^\d+$/.test(releaseYear) ? Number(releaseYear) : null;
   const duplicateSearchInput = useMemo(
     () => ({
@@ -354,10 +366,10 @@ export function MediaItemForm({
     [duplicateSearchInput],
   );
   const canSearchLocalDuplicates =
-    duplicateSearchInput.mediaType.trim().length > 0 &&
+    !searchingWorks && duplicateSearchInput.mediaType.trim().length > 0 &&
     duplicateSearchInput.title.length >= 2;
   const isDuplicateSearchCurrent =
-    duplicateSearchResultKey === duplicateSearchKey && duplicateStatus === "ready";
+    canSearchLocalDuplicates && duplicateSearchResultKey === duplicateSearchKey && duplicateStatus === "ready";
   const visibleDuplicateMatches = isDuplicateSearchCurrent ? duplicateMatches : [];
   const visibleExactMatchIds = useMemo(
     () => new Set(isDuplicateSearchCurrent ? duplicateExactMatchIds : []),
@@ -381,7 +393,7 @@ export function MediaItemForm({
     && (detailsMode === "manual" || (archiveTileReady && Boolean(selectedMetadata)))
   );
   const isDuplicateSubmissionBlocked =
-    (isDuplicateSearchLoading ||
+    ((searchingWorks && !workSelected) || isDuplicateSearchLoading ||
       hasExactDuplicateMatches ||
       (hasPossibleDuplicateMatches && !duplicateAcknowledged));
   const canSearchCoverCandidatesForCurrentTitle = canSearchCoverCandidates;
@@ -443,6 +455,8 @@ export function MediaItemForm({
   function selectMediaType(nextMediaType: MediaType) {
     metadataRequestVersionRef.current += 1;
     setSelectedMediaType(nextMediaType);
+    setWorkSearchQuery(null);
+    setWorkSelected(false);
     setSelectedTitleSource(null);
     setHasSelectedNewTitleSource(true);
     setDuplicateAcknowledged(false);
@@ -652,6 +666,9 @@ export function MediaItemForm({
   }
 
   function startManualEntry() {
+    setWorkSearchQuery(null);
+    setMusicSearchMode("artist");
+    setWorkSelected(false);
     metadataRequestVersionRef.current += 1;
     setTitle("");
     setOriginalTitle("");
@@ -686,6 +703,13 @@ export function MediaItemForm({
   function updateTitle(nextTitle: string) {
     metadataRequestVersionRef.current += 1;
     setTitle(nextTitle);
+    if (searchingWorks && !existingWorkAnchor && (workSearchQuery !== null || !nextTitle.trim())) {
+      setWorkSearchQuery(null);
+      setTitleProviderSearchKey(key => key + 1);
+      setWorkSelected(false);
+      setOriginalTitle("");
+      setReleaseYear("");
+    }
     if (nextTitle.trim() === "") {
       if (!isEditing) {
         setAliases([]);
@@ -732,6 +756,9 @@ export function MediaItemForm({
     >
       <AuthorToasts messages={toastMessages} />
 
+      {actionState.error?.includes("music-work") ? <p role="alert" className="text-sm text-red-700">{getMusicBrainzWorkErrorMessage(actionState.error)}
+        {actionState.existingCode ? <> <a className="underline" href={`/media/${encodeURIComponent(actionState.existingCode)}`}>Открыть запись</a></> : null}
+      </p> : null}
       {values?.id ? <input type="hidden" name="mediaItemId" value={values.id} /> : null}
       {successRedirectTo ? (
         <input type="hidden" name="successRedirectTo" value={successRedirectTo} />
@@ -803,7 +830,7 @@ export function MediaItemForm({
         <div className="min-w-0 flex flex-col gap-2 sm:col-span-2 lg:col-span-3">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="author-media-title">Название</Label>
-            {isEditing ? (
+            {isEditing && !existingWorkAnchor ? (
               <Button
                 type="button"
                 variant="outline"
@@ -823,15 +850,15 @@ export function MediaItemForm({
             <span className="relative block min-w-0 flex-1">
               <Input
                 id="author-media-title"
-                name="title"
+                name={hasWorkTitleField ? undefined : "title"}
                 type="text"
-                required
-                value={title}
+                required={!hasWorkTitleField}
+                value={titleSearchValue}
                 placeholder={detailsMode === "manual" ? undefined : "найти по названию"}
                 className="pr-10"
                 onChange={(event) => updateTitle(event.currentTarget.value)}
               />
-              {title.length > 0 ? (
+              {titleSearchValue.length > 0 ? (
                 <button
                   type="button"
                   aria-label="Очистить название"
@@ -859,7 +886,42 @@ export function MediaItemForm({
             onChange={updateAliases}
             archiveTooltipSide={titleAliasTooltipSide}
           />
-          {isTitleProviderSearchOpen ? (
+          {selectedMediaType === "music" && !existingWorkAnchor && isTitleProviderSearchOpen ? (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Режим поиска музыки">
+              <Button type="button" size="sm" variant={musicSearchMode === "artist" ? "default" : "outline"}
+                aria-pressed={musicSearchMode === "artist"} onClick={() => {
+                  setMusicSearchMode("artist");
+                  setWorkSearchQuery(null);
+                  setWorkSelected(false);
+                }}>Исполнители</Button>
+              <Button type="button" size="sm" variant={searchingWorks ? "default" : "outline"}
+                aria-pressed={searchingWorks} onClick={() => {
+                  setMusicSearchMode("work");
+                  metadataRequestVersionRef.current += 1;
+                  setSelectedTitleSource(null);
+                  setHasSelectedNewTitleSource(true);
+                  setSelectedMetadata(null);
+                  setMetadataCandidateToken("");
+                  setCanSearchCoverCandidates(false);
+                }}>Произведения</Button>
+            </div>
+          ) : null}
+          {searchingWorks && (isTitleProviderSearchOpen || existingWorkAnchor) ? (
+            <MusicBrainzWorkPicker key={titleProviderSearchKey} query={titleSearchValue} existingAnchor={existingWorkAnchor} mediaItemId={values?.id}
+              title={title} onTitleChange={setTitle} onCoverCandidatesChange={setWorkCoverCandidates}
+              onTitleSelect={baseTitle => {
+                setWorkSearchQuery(titleSearchValue);
+                setWorkSelected(false);
+                setTitle(baseTitle);
+                setOriginalTitle("");
+              }}
+              onCompositionReady={year => {
+                setWorkSelected(true);
+                setReleaseYear(year ? String(year) : "");
+                setDetailsMode("manual");
+              }} />
+          ) : null}
+          {isTitleProviderSearchOpen && !searchingWorks ? (
             <MediaTitleCandidatePicker
               key={titleProviderSearchKey}
               mediaType={selectedMediaType}
@@ -1165,9 +1227,10 @@ export function MediaItemForm({
 
         <div className={`flex flex-col sm:col-span-2 lg:col-span-3 ${showManualIdentityFields || selectedMediaType === "game" || isDuplicateSearchLoading || duplicateStatus === "error" || visibleDuplicateMatches.length > 0 ? "gap-2" : "-mt-3"}`}>
           <CoverPicker
+            releaseCandidates={searchingWorks && workSelected ? workCoverCandidates : undefined}
             key={manualFormKey}
             onArchiveTileChange={setArchiveTileReady}
-            canSearchCandidates={canSearchCoverCandidatesForCurrentTitle}
+            canSearchCandidates={!searchingWorks && canSearchCoverCandidatesForCurrentTitle}
             inputId="author-media-cover-file"
             presentation="archive-tile"
             initialImageType={values?.coverImageType}
@@ -1179,7 +1242,7 @@ export function MediaItemForm({
               mediaType: selectedMediaType,
               mediaTypeLabel: selectedMediaTypeLabel,
               releaseYear,
-              titleSource: selectedTitleSource,
+              titleSource: searchingWorks ? null : selectedTitleSource,
             }}
             onFileRejected={(error) => {
               setLocalErrorToast({

@@ -16,9 +16,9 @@ type PosterState = NonNullable<Awaited<ReturnType<typeof getTitlePartPosterSourc
 async function lockMusicBrainzPoster(tx: DbTransaction, payload: Payload, previous: PosterState) {
   const source = payload.source!;
   await lockSnapshotEntity(tx, { entityType: "media-item", entityId: String(source.mediaItemId) }, { kind: "system" });
-  const [metadata] = await tx.select({ provider: mediaItemMetadata.sourceProvider, artistMbid: mediaItemMetadata.sourceExternalId, mediaType: mediaItems.mediaType })
+  const [metadata] = await tx.select({ provider: mediaItemMetadata.sourceProvider, sourceMbid: mediaItemMetadata.sourceExternalId, facts: mediaItemMetadata.facts, mediaType: mediaItems.mediaType })
     .from(mediaItemMetadata).innerJoin(mediaItems, eq(mediaItems.id, mediaItemMetadata.mediaItemId)).where(eq(mediaItemMetadata.mediaItemId, source.mediaItemId));
-  if (metadata?.mediaType !== "music" || metadata.provider !== "musicbrainz" || metadata.artistMbid !== source.artistMbid) return false;
+  if (metadata?.mediaType !== "music" || metadata.provider !== "musicbrainz" || metadata.sourceMbid !== (source.workMbid ?? source.artistMbid) || (metadata.facts.musicBrainzWork === true) !== Boolean(source.workMbid)) return false;
   const [part] = await tx.select().from(titleParts).where(and(eq(titleParts.id, payload.partId), eq(titleParts.mediaItemId, source.mediaItemId))).for("update");
   return Boolean(part && part.type === "album" && part.sourceProvider === "musicbrainz" && part.posterSourceUrl === payload.imageUrl && !part.coverUrl && !part.coverThumbUrl && part.updatedAt.getTime() === previous.updatedAt.getTime());
 }

@@ -7,7 +7,8 @@ import { pruneEntryCreators, type CreatorTransaction } from "./creators";
 
 /** Caller locks the entry; the normalized snapshot provides the complete creator roster. */
 export async function syncMusicBrainzCreators(tx: CreatorTransaction, entryId: number, refs: MusicBrainzCreatorReference[], options: { enqueueApproval?: boolean } = {}) {
-  const roles = new Map((await tx.select().from(creatorRoles).where(inArray(creatorRoles.code, ["musician"]))).map(role => [role.code, role.id]));
+  const roleCodes = [...new Set(refs.map(ref => ref.roleCode))];
+  const roles = new Map((roleCodes.length ? await tx.select().from(creatorRoles).where(inArray(creatorRoles.code, roleCodes)) : []).map(role => [role.code, role.id]));
   if (refs.some(ref => !roles.has(ref.roleCode) || !normalizeSearchText(ref.name) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(ref.externalId))) throw new Error("INVALID_MUSICBRAINZ_CREATORS");
   const groups = new Map<string, MusicBrainzCreatorReference[]>();
   for (const ref of refs) groups.set(ref.externalId, [...(groups.get(ref.externalId) ?? []), ref]);

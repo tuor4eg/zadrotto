@@ -15,7 +15,7 @@ describe("MusicBrainz infrastructure", () => {
         enabled: false,
         titleSearchMode: "off",
         coverSearchEnabled: true,
-        priority: 10,
+        priority: 20,
       },
     );
   });

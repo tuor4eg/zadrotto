@@ -12,5 +12,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!detail || detail.finished || !detail.participant || detail.participant.completed) return Response.json({ items: [] }, { status: 403 });
   const query = new URL(request.url).searchParams.get("q")?.trim() ?? "";
   if (query.length < 2 || query.length > 200) return Response.json({ items: [] });
-  return Response.json({ items: await searchQuizAnswerTitles(query, detail.quiz.mediaTypes) }, { headers: { "Cache-Control": "private, no-store" } });
+  return Response.json({ items: await searchQuizAnswerTitles(query, detail.quiz.mediaTypes, { showOtherMediaTypes: true }) }, { headers: { "Cache-Control": "private, no-store" } });
 }

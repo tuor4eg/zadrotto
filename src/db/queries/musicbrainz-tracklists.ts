@@ -3,11 +3,27 @@ import { db } from "@/db";
 import { jobRuns, mediaItems, titleParts, providerPartSnapshotLinks } from "@/db/schema";
 import type { SnapshotJobGuard } from "./provider-snapshots";
 import { withSnapshotJobGuard, attachPartProviderSnapshot, lockProviderSnapshotReferences } from "./provider-snapshots";
-import { describeMusicBrainzReleaseSource, type MusicBrainzTrack } from "@/lib/providers/musicbrainz-adapter";
+import { describeMusicBrainzReleaseSource, MUSICBRAINZ_RELEASE_RAW_VERSION, type MusicBrainzTrack } from "@/lib/providers/musicbrainz-adapter";
 import { snapshotHash, type SnapshotReference } from "@/lib/providers/snapshot-values";
 import { normalizeMusicBrainzTracklist, type TracklistCheckpoint, type TracklistPayload } from "@/lib/providers/musicbrainz-tracklist";
+import { musicBrainzReleaseAuthors, type MusicBrainzWorkCredit } from "@/lib/providers/musicbrainz-work-authors";
+import { syncMusicBrainzWorkCreators } from "./musicbrainz-work-creators";
+
 export type TracklistTarget = { mediaItemId: number; partId: number; artistMbid: string; releaseMbid: string; attempts: number };
-const PENDING = sql`p.type='album' AND p.source_provider='musicbrainz' AND jsonb_typeof(p.facts->'tracklist') IS DISTINCT FROM 'array'`;
+const WORK = sql`md.facts @> '{"musicBrainzWork":true}'::jsonb`;
+const CONFIRMED = sql`EXISTS (SELECT 1 FROM musicbrainz_work_releases wr
+  WHERE wr.media_item_id=p.media_item_id AND wr.release_group_mbid::text=p.external_id AND NOT wr.excluded)`;
+const AUTHOR_VERSION = sql.raw(`'${MUSICBRAINZ_RELEASE_RAW_VERSION}'::jsonb`);
+const MISSING_TRACKLIST = sql`jsonb_typeof(p.facts->'tracklist') IS DISTINCT FROM 'array'`;
+const STALE_AUTHORS = sql`p.facts ? 'musicBrainzAuthorVersion' AND (
+  p.facts->'musicBrainzAuthorVersion' IS DISTINCT FROM ${AUTHOR_VERSION}
+  OR p.facts->>'tracklistReleaseMbid' IS DISTINCT FROM lower(p.facts->>'releaseMbid')
+)`;
+// Keep the part-only predicates together to match the partial pending index.
+const PENDING = sql`p.type='album' AND p.source_provider='musicbrainz'
+  AND ((${MISSING_TRACKLIST}) OR (${STALE_AUTHORS}))
+  AND ((${MISSING_TRACKLIST}) OR (${WORK}))
+  AND (NOT (${WORK}) OR ${CONFIRMED})`;
 /** One parent lock makes selection/marking fair across concurrent collector runs. */
 export async function claimMusicBrainzTracklist(guard: SnapshotJobGuard, signal: AbortSignal, deadlineAt?: number): Promise<TracklistTarget | null> {
   return withSnapshotJobGuard(guard, async tx => {
@@ -31,7 +47,8 @@ export async function claimMusicBrainzTracklist(guard: SnapshotJobGuard, signal:
     const [part] = await tx.execute<{ id: number; release_mbid: string; attempts: number }>(sql`
       SELECT p.id,p.facts->>'releaseMbid' AS release_mbid,
         CASE WHEN coalesce(p.facts->'tracklistError'->>'releaseMbid',lower(p.facts->>'releaseMbid')) = lower(p.facts->>'releaseMbid') AND p.facts->'tracklistError'->>'attempts' ~ '^[0-9]{1,6}$' THEN (p.facts->'tracklistError'->>'attempts')::int ELSE 0 END AS attempts
-      FROM title_parts p WHERE p.media_item_id=${parent.id} AND ${PENDING}
+      FROM title_parts p JOIN media_item_metadata md ON md.media_item_id=p.media_item_id
+      WHERE p.media_item_id=${parent.id} AND ${PENDING}
         AND p.facts->>'releaseMbid' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
         AND (coalesce(p.facts->'tracklistError'->>'releaseMbid',lower(p.facts->>'releaseMbid')) <> lower(p.facts->>'releaseMbid') OR coalesce(p.facts->'tracklistError'->>'nextRetryAt','') <= to_char(statement_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
       ORDER BY p.id LIMIT 1`);
@@ -75,11 +92,13 @@ export async function applyMusicBrainzTracklist(input: { releaseMbid: string; re
         ORDER BY p.media_item_id LIMIT ${Math.min(50, remaining)}`);
       if (!parents.length) return 0;
       let tracks = input.tracks;
+      let authors: MusicBrainzWorkCredit[] = [];
       if (input.ref) {
         const [snapshot] = await lockProviderSnapshotReferences(tx, [input.ref]);
         const descriptor = describeMusicBrainzReleaseSource(input.releaseMbid);
         if (snapshot.providerCode !== descriptor.providerCode || snapshot.resourceType !== descriptor.resourceType || snapshot.externalId !== descriptor.externalId || snapshot.apiMethod !== descriptor.apiMethod || snapshot.requestKey !== snapshotHash(descriptor.requestParams)) throw new Error("INVALID_TRACKLIST_SNAPSHOT");
         tracks = normalizeMusicBrainzTracklist(snapshot.payload, input.releaseMbid);
+        authors = musicBrainzReleaseAuthors(snapshot.payload);
       }
       let changed = 0;
       for (const parent of parents) {
@@ -87,8 +106,8 @@ export async function applyMusicBrainzTracklist(input: { releaseMbid: string; re
         input.signal.throwIfAborted();
         const [owner] = await tx.select({ id: mediaItems.id }).from(mediaItems).where(eq(mediaItems.id, parent.id)).for("update");
         if (!owner) continue;
-        const parts = await tx.execute<{ id: number; shared_release: boolean }>(sql`
-          SELECT p.id, EXISTS (
+        const parts = await tx.execute<{ id: number; shared_release: boolean; work: boolean }>(sql`
+          SELECT p.id, (${WORK}) AS work, EXISTS (
             SELECT 1 FROM title_parts other WHERE other.media_item_id=p.media_item_id
               AND other.type='album' AND other.source_provider='musicbrainz'
               AND lower(other.facts->>'releaseMbid')=${input.releaseMbid} AND other.id<>p.id
@@ -104,9 +123,15 @@ export async function applyMusicBrainzTracklist(input: { releaseMbid: string; re
         }
         for (const part of parts) {
           input.signal.throwIfAborted();
-          const patch = input.error ? { tracklistError: { ...input.error, releaseMbid: input.releaseMbid } } : { tracklist: tracks!, tracklistReleaseMbid: input.releaseMbid, tracklistLoadedAt: new Date().toISOString() };
+          const patch = input.error ? { tracklistError: { ...input.error, releaseMbid: input.releaseMbid } } : { tracklist: tracks!, tracklistReleaseMbid: input.releaseMbid, tracklistLoadedAt: new Date().toISOString(), ...(part.work ? {
+            musicBrainzAuthorVersion: MUSICBRAINZ_RELEASE_RAW_VERSION, musicBrainzAuthorCredits: authors,
+          } : {}) };
           await tx.update(titleParts).set({ facts: input.error ? sql`${titleParts.facts} || ${JSON.stringify(patch)}::jsonb` : sql`(${titleParts.facts} - 'tracklistError') || ${JSON.stringify(patch)}::jsonb`, updatedAt: new Date() }).where(eq(titleParts.id, part.id));
           changed++;
+        }
+        if (!input.error && parts.some(part => part.work)) {
+          if (!input.ref) throw new Error("INVALID_TRACKLIST_SNAPSHOT");
+          await syncMusicBrainzWorkCreators(tx, parent.id, parent.artist_mbid);
         }
       }
       await tx.update(jobRuns).set({ payload: { limit: input.limit, ...(input.budget ? { maxAlbums: input.budget.maxAlbums, maxRuntimeSeconds: input.budget.maxRuntimeSeconds } : {}), checkpoint: { ...input.checkpoint, ...(input.budget ? { albumsProcessed: (input.checkpoint.albumsProcessed ?? 0) + applied + changed } : {}) } }, updatedAt: new Date() }).where(eq(jobRuns.id, input.guard.runId));
@@ -123,6 +148,7 @@ export type SharedTracklistError = { code: string; at: string; attempts: number;
 export async function getSharedMusicBrainzTracklistError(releaseMbid: string): Promise<SharedTracklistError | null> {
   const rows = await db.execute<{ error: unknown }>(sql`
     SELECT p.facts->'tracklistError' AS error FROM title_parts p
+    JOIN media_item_metadata md ON md.media_item_id=p.media_item_id
     WHERE ${PENDING} AND lower(p.facts->>'releaseMbid')=${releaseMbid}
       AND coalesce(p.facts->'tracklistError'->>'releaseMbid',lower(p.facts->>'releaseMbid'))=${releaseMbid}
     ORDER BY p.facts->'tracklistError'->>'nextRetryAt' DESC NULLS LAST LIMIT 1`);

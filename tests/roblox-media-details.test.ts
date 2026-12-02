@@ -38,7 +38,7 @@ describe("saved Roblox media details", () => {
       previewSource,
       /item\.mediaType === "roblox"[\s\S]*getDateFactYear\(item\.metadataFacts, "createdAt"\)/,
     );
-    assert.match(previewSource, /const metaItems = \[[\s\S]*yearLabel/);
+    assert.match(previewSource, /const metaItems =[\s\S]*?\) : \[[^\]]*\byearLabel,/);
   });
 
   it("keeps the archive dossier values in the shared bullet-separated metadata line", () => {

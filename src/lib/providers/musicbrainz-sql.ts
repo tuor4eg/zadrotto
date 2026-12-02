@@ -1,9 +1,13 @@
 import "server-only";
 import { normalizeSearchText } from "@/lib/search/normalize";
 import { getMusicBrainzClient } from "./musicbrainz";
-import { validateMusicBrainzId, type MusicBrainzRow, type MusicBrainzArtist, type MusicBrainzAlbum, type MusicBrainzAlbumSummary } from "./musicbrainz-adapter";
-async function read<T>(run: (sql: NonNullable<Awaited<ReturnType<typeof getMusicBrainzClient>>["client"]>) => Promise<T>): Promise<T> {
-    const connection = await getMusicBrainzClient();
+import { validateMusicBrainzId, type MusicBrainzRow, type MusicBrainzArtist, type MusicBrainzCreatorProfile, type MusicBrainzAlbum, type MusicBrainzAlbumSummary } from "./musicbrainz-adapter";
+import { getMusicBrainzWorkBaseTitle, normalizeMusicBrainzWorkTitle } from "./musicbrainz-work-title";
+
+type MusicBrainzClient = NonNullable<Awaited<ReturnType<typeof getMusicBrainzClient>>["client"]>;
+
+async function read<T>(run: (sql: MusicBrainzClient) => Promise<T>, dsn?: string | null): Promise<T> {
+    const connection = await getMusicBrainzClient(dsn);
     if (!connection.client)
         throw new Error(`MUSICBRAINZ_${connection.error}`);
     try {
@@ -59,6 +63,31 @@ async function canonicalId(id: string, type: "artist" | "release-group") {
 export function getMusicBrainzCanonicalArtistId(id: string) {
     return canonicalId(id, "artist");
 }
+export function getMusicBrainzCanonicalReleaseGroupId(id: string) {
+    return canonicalId(id, "release-group");
+}
+
+/** Previous MBIDs may still be reserved locally after a catalog refresh. */
+export async function getMusicBrainzReleaseGroupRedirects(ids: string[]) {
+    if (!ids.length) return [];
+    return read(sql => sql.begin("read only", async tx => {
+        await tx`SET LOCAL statement_timeout = '3s'`;
+        const rows = await tx<{ old_id: string; canonical_id: string }[]>`
+            WITH RECURSIVE redirects(old_id, canonical_id, depth) AS (
+                SELECT old_id, new_id, 1
+                FROM public.release_group_redirects
+                WHERE new_id IN ${tx(ids)}
+                UNION ALL
+                SELECT r.old_id, redirects.canonical_id, redirects.depth + 1
+                FROM redirects JOIN public.release_group_redirects r ON r.new_id = redirects.old_id
+                WHERE redirects.depth < 10
+            )
+            SELECT DISTINCT old_id, canonical_id FROM redirects
+        `;
+        return [...rows];
+    }));
+}
+
 /** Dedicated bounded photo-source read; reuse canonical artist redirects without loading albums or members. */
 export async function getMusicBrainzArtistPhotoLinks(id: string): Promise<{ id: string; links: { url: unknown }[] } | null> {
     const canonical = await canonicalId(id, "artist");
@@ -81,6 +110,33 @@ export async function getMusicBrainzArtistPhotoIdentity(id: string): Promise<imp
             deathDate: typeof artist.end_date === "string" ? artist.end_date : null, discogsIds: [] };
     });
 }
+async function readCreatorProfiles(sql: MusicBrainzClient, profileIds: string[]): Promise<MusicBrainzCreatorProfile[]> {
+    const profileRows: MusicBrainzRow[] = [];
+    const profileAliases: MusicBrainzRow[] = [];
+    for (let offset = 0; offset < profileIds.length; offset += 100) {
+        const ids = profileIds.slice(offset, offset + 100);
+        const [rows, aliases] = await Promise.all([
+            sql<MusicBrainzRow[]>`SELECT * FROM public.artists WHERE id IN ${sql(ids)} ORDER BY id`,
+            sql<MusicBrainzRow[]>`SELECT * FROM public.artist_aliases WHERE artist_id IN ${sql(ids)} ORDER BY artist_id,is_primary DESC NULLS LAST,locale,name`,
+        ]);
+        profileRows.push(...rows);
+        profileAliases.push(...aliases);
+    }
+    const aliasesByArtist = new Map<string, MusicBrainzRow[]>();
+    for (const alias of profileAliases) {
+        const artistId = String(alias.artist_id);
+        const group = aliasesByArtist.get(artistId) ?? [];
+        group.push(alias);
+        aliasesByArtist.set(artistId, group);
+    }
+    return profileRows.map(profile => ({ ...profile, aliases: aliasesByArtist.get(profile.id) ?? [] }));
+}
+
+export async function getMusicBrainzCreatorProfiles(ids: string[], dsn: string | null) {
+    const mbids = [...new Set(ids.map(validateMusicBrainzId))];
+    return mbids.length ? read(sql => readCreatorProfiles(sql, mbids), dsn) : [];
+}
+
 export async function getMusicBrainzArtist(id: string): Promise<MusicBrainzArtist | null> {
     const canonical = await canonicalId(id, "artist");
     if (!canonical)
@@ -95,30 +151,12 @@ export async function getMusicBrainzArtist(id: string): Promise<MusicBrainzArtis
         ]);
         if (!artist) return null;
         const profileIds = [...new Set([canonical, ...members.map(member => member.id)])];
-        const profileRows: MusicBrainzRow[] = [];
-        const profileAliases: MusicBrainzRow[] = [];
-        for (let offset = 0; offset < profileIds.length; offset += 100) {
-            const ids = profileIds.slice(offset, offset + 100);
-            const [rows, aliases] = await Promise.all([
-                sql<MusicBrainzRow[]>`SELECT * FROM public.artists WHERE id IN ${sql(ids)} ORDER BY id`,
-                sql<MusicBrainzRow[]>`SELECT * FROM public.artist_aliases WHERE artist_id IN ${sql(ids)} ORDER BY artist_id,is_primary DESC NULLS LAST,locale,name`,
-            ]);
-            profileRows.push(...rows);
-            profileAliases.push(...aliases);
-        }
-        const aliasesByArtist = new Map<string, MusicBrainzRow[]>();
-        for (const alias of profileAliases) {
-            const artistId = String(alias.artist_id);
-            const group = aliasesByArtist.get(artistId) ?? [];
-            group.push(alias);
-            aliasesByArtist.set(artistId, group);
-        }
-        const creatorProfiles = profileRows.map(profile => ({ ...profile, aliases: aliasesByArtist.get(profile.id) ?? [] }));
+        const creatorProfiles = await readCreatorProfiles(sql, profileIds);
         return { ...artist, aliases: [...aliases], genres: [...genres], links: [...links], members: [...members], creatorProfiles };
     });
 }
 export async function getMusicBrainzAlbum(id: string): Promise<MusicBrainzAlbum | null> {
-    const canonical = await canonicalId(id, "release-group");
+    const canonical = await getMusicBrainzCanonicalReleaseGroupId(id);
     if (!canonical)
         return null;
     return read(async (sql) => {
@@ -128,11 +166,135 @@ export async function getMusicBrainzAlbum(id: string): Promise<MusicBrainzAlbum 
         const [aliases, genres, credits] = await Promise.all([
             sql<MusicBrainzRow[]> `SELECT * FROM public.release_group_aliases WHERE release_group_id=${canonical}::uuid ORDER BY is_primary DESC NULLS LAST,locale,name`,
             sql<MusicBrainzRow[]> `SELECT g.* FROM public.release_group_genres x JOIN public.genres g ON g.id=x.genre_id WHERE x.release_group_id=${canonical}::uuid ORDER BY g.name`,
-            sql<MusicBrainzRow[]> `SELECT a.id,a.name,c.position,c.credited_name,c.join_phrase FROM public.release_group_artists c JOIN public.artists a ON a.id=c.artist_id WHERE c.release_group_id=${canonical}::uuid ORDER BY c.position,a.id`,
+            sql<MusicBrainzRow[]> `SELECT a.id,a.name,a.artist_type,c.position,c.credited_name,c.join_phrase FROM public.release_group_artists c JOIN public.artists a ON a.id=c.artist_id WHERE c.release_group_id=${canonical}::uuid ORDER BY c.position,a.id`,
         ]);
         return { ...album, aliases: [...aliases], genres: [...genres], credits: [...credits] };
     });
 }
+
+export function isOfficialMusicBrainzWorkRelease(album: MusicBrainzRow): boolean {
+    return album.primary_type === "Album" && album.has_official_release === true;
+}
+
+type WorkReleaseRelation = MusicBrainzRow & { release_group_id: string };
+
+async function hydrateWorkReleases(sql: MusicBrainzClient, albums: readonly MusicBrainzAlbumSummary[]): Promise<MusicBrainzAlbum[]> {
+    if (albums.length === 0)
+        return [];
+
+    const ids = albums.map(album => album.id);
+    const [aliases, genres, credits] = await Promise.all([
+        sql<WorkReleaseRelation[]>`SELECT * FROM public.release_group_aliases WHERE release_group_id IN ${sql(ids)} ORDER BY is_primary DESC NULLS LAST,locale,name`,
+        sql<WorkReleaseRelation[]>`SELECT x.release_group_id,g.* FROM public.release_group_genres x JOIN public.genres g ON g.id=x.genre_id WHERE x.release_group_id IN ${sql(ids)} ORDER BY g.name`,
+        sql<WorkReleaseRelation[]>`SELECT c.release_group_id,a.id,a.name,c.position,c.credited_name,c.join_phrase FROM public.release_group_artists c JOIN public.artists a ON a.id=c.artist_id WHERE c.release_group_id IN ${sql(ids)} ORDER BY c.position,a.id`,
+    ]);
+    function byReleaseGroup(rows: WorkReleaseRelation[]) {
+        const grouped = new Map<string, MusicBrainzRow[]>();
+        for (const { release_group_id, ...row } of rows) {
+            const group = grouped.get(release_group_id) ?? [];
+            group.push(row);
+            grouped.set(release_group_id, group);
+        }
+        return grouped;
+    }
+    const aliasesByGroup = byReleaseGroup(aliases);
+    const genresByGroup = byReleaseGroup(genres);
+    const creditsByGroup = byReleaseGroup(credits);
+    return albums.map(album => ({
+        ...album,
+        release_mbid: typeof album.release_mbid === "string" ? album.release_mbid : null,
+        cover_release_mbid: typeof album.cover_release_mbid === "string" ? album.cover_release_mbid : null,
+        cover_id: typeof album.cover_id === "string" ? album.cover_id : null,
+        aliases: aliasesByGroup.get(album.id) ?? [],
+        genres: genresByGroup.get(album.id) ?? [],
+        credits: creditsByGroup.get(album.id) ?? [],
+    }));
+}
+
+// OFFSET 0 keeps the existence checks per title hit, including for credits shared by many groups.
+export const MUSICBRAINZ_WORK_RELEASES_SQL = `WITH hits AS (
+    SELECT id,lower(name) AS matched_name FROM public.release_groups
+    WHERE lower(name)=lower($1) OR ($3::boolean AND (
+        lower(name) LIKE lower($2)
+        OR ($4::uuid IS NOT NULL AND lower(name) LIKE '%' || lower($2))
+        OR ($6::boolean AND lower(name) % lower($1))
+    ))
+    UNION ALL
+    SELECT release_group_id,lower(name) FROM public.release_group_aliases
+    WHERE lower(name)=lower($1) OR ($3::boolean AND (
+        lower(name) LIKE lower($2)
+        OR ($4::uuid IS NOT NULL AND lower(name) LIKE '%' || lower($2))
+        OR ($6::boolean AND lower(name) % lower($1))
+    ))
+), ranked AS (
+    SELECT id,max(CASE
+               WHEN matched_name=lower($1) THEN 4
+               WHEN matched_name LIKE lower($2) AND substring(matched_name FROM char_length($1)+1)
+                    ~ '^[[:space:][:punct:]]+(акт|act|часть|part|действие)([[:space:][:punct:]]|[0-9])' THEN 3
+               WHEN matched_name LIKE lower($2) THEN 2
+               ELSE 1 END) AS match_kind,
+           max(similarity(matched_name,lower($1))) AS score
+    FROM hits GROUP BY id
+), candidates AS MATERIALIZED (
+    SELECT r.*,h.match_kind,h.score,
+           (coalesce(r.secondary_types && ARRAY['Soundtrack','Musical','Opera']::text[],false)
+            OR EXISTS (SELECT 1 FROM public.release_group_genres x JOIN public.genres g ON g.id=x.genre_id
+                       WHERE x.release_group_id=r.id AND lower(g.name) IN ('soundtrack','musical','opera','rock opera')
+                       OFFSET 0)) AS preferred_type
+    FROM ranked h JOIN public.release_groups r ON r.id=h.id
+    WHERE r.primary_type='Album' AND r.has_official_release IS TRUE AND
+          ($4::uuid IS NULL OR (r.id<>$4 AND EXISTS (
+              SELECT 1 FROM public.release_group_artists anchor
+              JOIN public.release_group_artists candidate ON candidate.artist_id=anchor.artist_id
+              WHERE anchor.release_group_id=$4 AND candidate.release_group_id=r.id
+              OFFSET 0
+          )))
+    ORDER BY match_kind DESC,score DESC,preferred_type DESC,r.first_release_date NULLS LAST,r.id
+    LIMIT $5
+) SELECT ${albumColumns} FROM candidates r
+LEFT JOIN public.release_group_details d ON d.release_group_id=r.id
+ORDER BY r.match_kind DESC,r.score DESC,r.preferred_type DESC,r.first_release_date NULLS LAST,r.id`;
+
+async function findWorkReleases(query: string, limit: number, anchorId: string | null = null): Promise<MusicBrainzAlbum[]> {
+    const text = query.trim();
+    const normalized = normalizeSearchText(text);
+    if (!normalized || text.length > 200)
+        return [];
+    // The catalog's B-tree and trigram indexes both use lower(name).
+    const prefix = text.replace(/[\\%_]/g, "\\$&") + "%";
+    return read(async sql => {
+        const rows = await sql.begin("read only", async tx => {
+            await tx`SET LOCAL statement_timeout = '3s'`;
+            const extended = normalized.length >= 3;
+            const literal = await tx.unsafe<MusicBrainzAlbumSummary[]>(MUSICBRAINZ_WORK_RELEASES_SQL, [text, prefix, extended, anchorId, limit, false]);
+            if (literal.length || !extended || anchorId) return literal;
+            await tx`SET LOCAL pg_trgm.similarity_threshold = 0.5`;
+            return tx.unsafe<MusicBrainzAlbumSummary[]>(MUSICBRAINZ_WORK_RELEASES_SQL, [text, prefix, extended, anchorId, limit, true]);
+        });
+        return hydrateWorkReleases(sql, rows);
+    });
+}
+
+export function searchMusicBrainzWorkReleases(query: string, limit = 20): Promise<MusicBrainzAlbum[]> {
+    const count = Number.isFinite(limit) ? Math.min(20, Math.max(1, Math.floor(limit))) : 20;
+    return findWorkReleases(query, count);
+}
+
+export async function suggestMusicBrainzWorkReleases(source: string | MusicBrainzAlbum): Promise<MusicBrainzAlbum[]> {
+    const anchor = typeof source === "string" ? await getMusicBrainzAlbum(source) : source;
+    if (!anchor || !isOfficialMusicBrainzWorkRelease(anchor) || !anchor.name)
+        return [];
+    const names = new Map<string, string>();
+    for (const name of [anchor.name, ...anchor.aliases.map(alias => alias.name)]) {
+        const normalized = name ? normalizeMusicBrainzWorkTitle(name) : "";
+        if (name && normalized && !names.has(normalized)) names.set(normalized, getMusicBrainzWorkBaseTitle(name));
+    }
+    const matches = await Promise.all([...names.values()].slice(0, 3).map(title => findWorkReleases(title, 60, anchor.id)));
+    const candidates = new Map(matches.flat().map(album => [album.id, album]));
+    return [...candidates.values()].filter(candidate => [candidate.name, ...candidate.aliases.map(alias => alias.name)]
+        .some(name => name !== null && names.has(normalizeMusicBrainzWorkTitle(name)))).slice(0, 20);
+}
+
 export type MusicBrainzDiscographyCursor = {
     date: string | null;
     id: string;

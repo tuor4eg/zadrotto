@@ -16,7 +16,8 @@ describe("formatFirstExperiencedDate", () => {
     const fields = readFileSync("src/components/ui/rating-experience-fields.tsx", "utf8");
 
     assert.match(fields, /selectedExperiencePrecision === "year"[\s\S]*"grid-cols-1"[\s\S]*selectedExperiencePrecision === "month"[\s\S]*"sm:grid-cols-2"[\s\S]*"sm:grid-cols-3"/);
-    assert.match(fields, /\[&>button>span:first-child\]:hidden/);
+    assert.match(fields, /selectedExperiencePrecision !== "year" \? \(\s*<ArchiveSelect\s+ariaLabel="Месяц знакомства"/);
+    assert.match(fields, /selectedExperiencePrecision === "day" \? \(\s*<ArchiveSelect\s+ariaLabel="День знакомства"/);
     for (const label of ["Год знакомства", "Месяц знакомства", "День знакомства"]) {
       assert.ok(fields.includes(`ariaLabel="${label}"`));
     }

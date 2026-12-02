@@ -1,3 +1,4 @@
+import "./fixtures/server-runtime";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import Module, { createRequire } from "node:module";

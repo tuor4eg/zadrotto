@@ -74,7 +74,7 @@ describe("tag publication SQL", { skip: !enabled }, () => {
         dispatched_at timestamptz,next_attempt_at timestamptz default now(),created_at timestamptz default now(),updated_at timestamptz default now());
       create table archive_settings(id integer primary key,tag_publication_threshold integer not null);
       create table media_item_tags(media_item_id integer not null,tag_id integer not null,
-        author_id integer not null references authors(id),primary key(media_item_id,tag_id,author_id));
+        author_id integer not null references authors(id),created_at timestamptz not null default now(),primary key(media_item_id,tag_id,author_id));
       create index media_item_tags_tag_media_author_idx on media_item_tags(tag_id,media_item_id,author_id);
       insert into authors(id,is_system) values(1,false),(2,false),(3,false),(4,false),(5,false),(99,true),(100,true);
       insert into archive_settings values(1,3);
@@ -88,6 +88,29 @@ describe("tag publication SQL", { skip: !enabled }, () => {
     else process.env.DATABASE_URL = originalDatabaseUrl;
     if (client) await client.end({ timeout: 2 });
     if (started) docker("stop", container);
+  });
+
+  it("draft creation creates titles atomically and reuses normalized tags", async () => {
+    await assert.rejects(appDb!.db.transaction(async tx => {
+      await queries.assignExistingTagsToNewDraft(tx, { mediaItemId: 62, authorId: 1, tagIds: [], newTagTitles: ["Откат нового тега"] });
+      throw new Error("rollback-draft");
+    }), /rollback-draft/);
+    assert.equal((await client`select count(*)::int as n from tags where title='Откат нового тега'`)[0].n, 0);
+    await appDb!.db.transaction(tx => queries.assignExistingTagsToNewDraft(tx, {
+      mediaItemId: 62, authorId: 1, tagIds: [], newTagTitles: ["  Новый   тег  ", "новый тег"],
+    }));
+    const [tag] = await client`select id,title from tags where title='Новый тег'`;
+    assert.ok(tag);
+    await appDb!.db.transaction(tx => queries.assignExistingTagsToNewDraft(tx, {
+      mediaItemId: 61, authorId: 1, tagIds: [tag.id], newTagTitles: ["НОВЫЙ ТЕГ"],
+    }));
+    assert.equal((await client`select count(*)::int as n from media_item_tags where tag_id=${tag.id}`)[0].n, 2);
+    assert.deepEqual(await publicIds(tag.id), []);
+    await assert.rejects(appDb!.db.transaction(tx => queries.assignExistingTagsToNewDraft(tx, {
+      mediaItemId: 62, authorId: 1, tagIds: [], newTagTitles: ["   "],
+    })), /invalid-tag/);
+    await client`delete from media_item_tags where tag_id=${tag.id}`;
+    await client`delete from tags where id=${tag.id}`;
   });
 
   it("public tag guide hides private and unpublished pairs and filters enabled media types", async (t) => {

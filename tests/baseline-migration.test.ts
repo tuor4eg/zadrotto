@@ -7,8 +7,13 @@ const snapshot = JSON.parse(readFileSync("drizzle/meta/0000_snapshot.json", "utf
 
 test("fresh migration chain contains one baseline and preserves historical migrations", () => {
   const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8"));
-  assert.deepEqual(journal.entries.map((entry: { tag: string }) => entry.tag), ["0000_baseline"]);
-  assert.deepEqual(readdirSync("drizzle").filter(file => file.endsWith(".sql")), ["0000_baseline.sql"]);
+  const activeTags = journal.entries.map((entry: { tag: string }) => entry.tag);
+  assert.equal(activeTags[0], "0000_baseline");
+  assert.equal(activeTags.filter((tag: string) => tag.endsWith("_baseline")).length, 1);
+  assert.deepEqual(
+    readdirSync("drizzle").filter(file => file.endsWith(".sql")).sort(),
+    activeTags.map((tag: string) => `${tag}.sql`),
+  );
   const historical = JSON.parse(readFileSync("drizzle-archive/pre-baseline/meta/_journal.json", "utf8"));
   assert.equal(historical.entries.length, 162);
   for (const entry of historical.entries) {

@@ -153,21 +153,25 @@ export function QuizAnswerPicker({
           ) : items.length === 0 ? (
             <p className="px-3 py-2 text-sm text-stone-500">Ничего не найдено</p>
           ) : (
-            items.map((item) => (
-              <button
-                className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-stone-100"
-                type="button"
-                disabled={disabled}
-                key={item.id}
-                onClick={() => {
-                  setSelected(item)
-                  setQuery(item.title)
-                  onSelect?.(item)
-                }}
-              >
-                {item.title}{item.releaseYear ? ` (${item.releaseYear})` : ""} · {mediaTypeName(item.mediaType)}
-              </button>
-            ))
+            items.map((item) => {
+              const isAllowed = isQuizMediaTypeAllowed(allowedMediaTypes, item.mediaType)
+              return (
+                <button
+                  className="block w-full rounded px-3 py-2 text-left text-sm enabled:hover:bg-stone-100 disabled:cursor-not-allowed disabled:text-stone-500"
+                  type="button"
+                  disabled={disabled || !isAllowed}
+                  key={item.id}
+                  onClick={() => {
+                    setSelected(item)
+                    setQuery(item.title)
+                    onSelect?.(item)
+                  }}
+                >
+                  {item.title}{item.releaseYear ? ` (${item.releaseYear})` : ""} · {mediaTypeName(item.mediaType)}
+                  {!isAllowed ? <span className="block text-xs">Не подходит для ответа</span> : null}
+                </button>
+              )
+            })
           )}
         </div>
       ) : null}

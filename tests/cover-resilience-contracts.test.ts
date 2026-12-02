@@ -126,13 +126,14 @@ describe("cover thumbnail recovery job", () => {
     );
   });
 
-  it("passes complete S3 configuration only to the jobs worker", () => {
+  it("passes complete S3 configuration to every worker queue and omits it from the scheduler", () => {
     const compose = readFileSync("docker-compose.yml", "utf8");
-    const worker = compose.slice(compose.indexOf("  jobs-worker:"), compose.indexOf("\n  redis:"));
-    const scheduler = compose.slice(
-      compose.indexOf("  jobs-scheduler:"),
-      compose.indexOf("\n  jobs-worker:"),
-    );
+    const worker = compose.match(/^  jobs-worker-critical: &jobs-worker\n(?:^    .*\n|^\n)*/m)?.[0] ?? "";
+    const scheduler = compose.match(/^  jobs-scheduler:\n(?:^    .*\n|^\n)*/m)?.[0] ?? "";
+    assert.ok(scheduler);
+    for (const queue of ["interactive", "background"]) {
+      assert.match(compose, new RegExp(`^  jobs-worker-${queue}:\n    <<: \\*jobs-worker$`, "m"));
+    }
 
     for (const variable of [
       "S3_ENDPOINT",

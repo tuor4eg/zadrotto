@@ -14,12 +14,24 @@ import {
   checkAuthorCoverSearchRateLimit,
   createProviderCoverSearchRateLimiter,
 } from "@/lib/covers/rate-limits";
-import { searchTitleCandidates } from "@/lib/covers/registry";
+import { getMetadataProviderForMediaType, searchTitleCandidates } from "@/lib/covers/registry";
 import { createMediaTitleSourceToken } from "@/lib/media/metadata-candidates";
 import { isMediaTypeCode } from "@/lib/media/types";
 import { getProviderImageRelayUrl } from "@/lib/covers/provider-image-relay";
 
+import { findMusicBrainzWorkOwner, getMusicBrainzWorkReleases } from "@/db/queries/musicbrainz-works";
+import { getAuthorMediaItemForEdit } from "@/db/queries/media-items";
+import { getMediaItemMetadata } from "@/db/queries/media-item-metadata";
+import { getMusicBrainzAlbum, getMusicBrainzReleaseGroupRedirects, isOfficialMusicBrainzWorkRelease, suggestMusicBrainzWorkReleases } from "@/lib/providers/musicbrainz-sql";
+import { getMusicBrainzWorkBaseTitle } from "@/lib/providers/musicbrainz-work-title";
+import { getMusicBrainzWorkCover } from "@/lib/covers/musicbrainz-work-cover";
+import { musicBrainzWorkReleaseOption } from "@/lib/providers/musicbrainz-work-option";
+import { validateMusicBrainzId } from "@/lib/providers/musicbrainz-adapter";
+
 type MediaTitleCandidatesRequestBody = {
+  musicSearchMode?: unknown;
+  workAnchor?: unknown;
+  mediaItemId?: unknown;
   mediaType?: unknown;
   query?: unknown;
 };
@@ -41,7 +53,10 @@ export async function POST(request: Request) {
   const query = normalizeOptionalString(body.query);
   const mediaType = normalizeOptionalString(body.mediaType);
 
-  if (!query || !mediaType || !isMediaTypeCode(mediaType)) {
+  const workMode = mediaType === "music" && body.musicSearchMode === "work";
+  const workAnchor = workMode ? normalizeOptionalString(body.workAnchor) : null;
+
+  if ((!query && !workAnchor) || !mediaType || !isMediaTypeCode(mediaType)) {
     return NextResponse.json({ candidates: [] });
   }
 
@@ -76,10 +91,73 @@ export async function POST(request: Request) {
     getCoverProviderImageSettings(),
   ]);
   const providerRateLimiter = createProviderCoverSearchRateLimiter(providerRateLimits);
+  if (workAnchor) {
+    if (!getMetadataProviderForMediaType("music", "musicbrainz", undefined, providerSettings)) {
+      return NextResponse.json({ error: "provider-unavailable" }, { status: 503 });
+    }
+    const permission = await providerRateLimiter.canSearchProvider("musicbrainz");
+    if (permission !== true) return NextResponse.json({ error: permission }, { status: permission === "provider-daily-limit" ? 429 : 503 });
+    let mbid: string;
+    try {
+      mbid = validateMusicBrainzId(workAnchor);
+    } catch {
+      return NextResponse.json({ error: "invalid-music-work" }, { status: 400 });
+    }
+    try {
+      const itemId = body.mediaItemId;
+      if (itemId !== undefined && (typeof itemId !== "number" || !Number.isSafeInteger(itemId) || itemId < 1)) {
+        return NextResponse.json({ error: "invalid-music-work" }, { status: 400 });
+      }
+      if (itemId && !adminUser && (!author || !await getAuthorMediaItemForEdit(author.id, itemId))) {
+        return NextResponse.json({ error: "invalid-music-work" }, { status: 403 });
+      }
+      if (itemId) {
+        const metadata = await getMediaItemMetadata(itemId);
+        if (metadata?.facts.musicBrainzWork !== true || metadata.sourceExternalId !== mbid) {
+          return NextResponse.json({ error: "invalid-music-work" }, { status: 409 });
+        }
+      }
+      const [anchor, current] = await Promise.all([
+        getMusicBrainzAlbum(mbid),
+        itemId ? getMusicBrainzWorkReleases(itemId) : [],
+      ]);
+      if ((!anchor || !isOfficialMusicBrainzWorkRelease(anchor)) && !itemId) {
+        return NextResponse.json({ error: "invalid-music-work" }, { status: 404 });
+      }
+      const owner = !itemId && anchor ? await findMusicBrainzWorkOwner([
+        anchor.id, ...(await getMusicBrainzReleaseGroupRedirects([anchor.id])).map(row => row.old_id),
+      ]) : null;
+      if (owner) return NextResponse.json({
+        error: owner.publicationStatus === "published" ? "music-work-conflict" : "music-work-pending",
+        existingCode: owner.publicationStatus === "published" ? owner.code : undefined,
+      }, { status: 409 });
+      const alreadySeen = new Set(current.map(row => row.mbid));
+      const suggestions = anchor ? await suggestMusicBrainzWorkReleases(anchor) : [];
+      if (alreadySeen.size && suggestions.length) {
+        const redirects = await getMusicBrainzReleaseGroupRedirects(suggestions.map(album => album.id));
+        for (const redirect of redirects) {
+          if (alreadySeen.has(redirect.old_id)) alreadySeen.add(redirect.canonical_id);
+        }
+      }
+      return NextResponse.json({
+        anchor: itemId ? mbid : anchor?.id,
+        baseTitle: anchor ? getMusicBrainzWorkBaseTitle(anchor.name ?? "") : null,
+        confirmed: itemId ? current.filter(row => !row.excluded).map(row => ({
+          mbid: row.mbid, title: row.name ?? (row.mbid === mbid ? anchor?.name : null) ?? row.mbid,
+          year: row.year, artists: "", disambiguation: null,
+          cover: getMusicBrainzWorkCover(row.posterSourceUrl, row.name ?? "Обложка релиза"),
+        })) : anchor ? [musicBrainzWorkReleaseOption(anchor, true)] : [],
+        suggested: suggestions.filter(raw => raw.id !== anchor?.id && !alreadySeen.has(raw.id)).map(raw => musicBrainzWorkReleaseOption(raw, true)),
+      });
+    } catch {
+      return NextResponse.json({ error: "provider-unavailable" }, { status: 503 });
+    }
+  }
   const result = await searchTitleCandidates(
     {
       mediaType,
-      query,
+      query: query ?? "",
+      ...(workMode ? { musicSearchMode: "work" } : {}),
     },
     undefined,
     {
@@ -112,7 +190,7 @@ export async function POST(request: Request) {
         ? null : candidate.coverUrl && (candidate.provider === "bgg" || imageSettings.some(
         (setting) => setting.providerCode === candidate.provider && setting.proxyImagesEnabled,
       )) ? getProviderImageRelayUrl(candidate.provider, candidate.coverUrl) : candidate.coverUrl,
-      titleSourceToken: createMediaTitleSourceToken({
+      titleSourceToken: workMode ? "" : createMediaTitleSourceToken({
         provider: candidate.provider,
         externalId: candidate.externalId,
         mediaType: candidate.mediaType,

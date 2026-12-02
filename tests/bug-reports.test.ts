@@ -251,9 +251,9 @@ describe("bug report HUD flow", () => {
     assert.match(hudApi, /authenticated: false[\s\S]*quizParticipant: null/);
     assert.match(hudApi, /getActiveQuizParticipantState\(author\.id\)/);
     assert.match(hud, /fetch\("\/api\/user-hud"/);
-    assert.match(hud, /authenticated && !isAdminRoute/);
-    assert.match(hud, /visibleParticipant \?/);
-    assert.match(hud, /aria-label="Сообщить об ошибке"/);
+    assert.match(hud, /const showTools = authenticated && !consentRequired && !isAdminRoute/);
+    assert.match(hud, /visibleParticipant && !inlineQuizCounters\[visibleParticipant\.quizId\][\s\S]*?<QuizLivesCounter/);
+    assert.match(hud, /\{showTools \? \(\s*<aside[\s\S]*?aria-label="Сообщить об ошибке"/);
     assert.match(modal, /textarea/);
     assert.match(modal, /maxLength=\{2000\}/);
     assert.match(modal, /pending \|\| !description\.trim\(\)/);

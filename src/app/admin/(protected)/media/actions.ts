@@ -1,5 +1,6 @@
 "use server";
 
+import { MusicBrainzWorkError, prepareMusicBrainzWorkForm } from "@/db/queries/musicbrainz-works";
 import type { DbTransaction } from "@/db/transaction";
 
 import { validateBookFormMutation, isBookSnapshotValidationError } from "@/lib/providers/book-form-mutation";
@@ -279,9 +280,16 @@ export async function updateAdminMediaItemAction(formData: FormData) {
     redirect(`/admin/media/${mediaItemId.value}/edit?error=too-many-aliases-${maxTitleAliases}`);
   }
 
+  let musicWork;
+  try {
+    musicWork = await prepareMusicBrainzWorkForm(formData, form.value.mediaType, mediaItemId.value);
+  } catch (error) {
+    if (error instanceof MusicBrainzWorkError) return { error: error.code, existingCode: error.existingCode };
+    throw error;
+  }
   const shouldCheckDuplicates = Boolean(getFormString(formData, "metadataTitleSourceToken")) ||
     hasMediaItemDuplicateIdentityChanged(existingItem, form.value);
-  if (shouldCheckDuplicates) {
+  if (!musicWork && shouldCheckDuplicates) {
     const duplicateCheck = await validateMediaItemDuplicateCheck(formData, {
       ...form.value,
       excludeMediaItemId: mediaItemId.value,
@@ -292,7 +300,7 @@ export async function updateAdminMediaItemAction(formData: FormData) {
     }
   }
 
-  const metadataMutation = await getMediaItemMetadataMutation(formData, form.value.mediaType);
+  const metadataMutation = musicWork ? { type: "keep" as const } : await getMediaItemMetadataMutation(formData, form.value.mediaType);
 
   if (metadataMutation.type === "reject") {
     redirect(`/admin/media/${mediaItemId.value}/edit?error=invalid-metadata`);
@@ -338,8 +346,8 @@ export async function updateAdminMediaItemAction(formData: FormData) {
 
   try {
     const updatedItem = await updateAdminMediaItem({
-      afterWrite:metadataMutation.type === "upsert" && metadataMutation.snapshotReferences
-        ? (tx,id)=>saveMediaItemMetadataMutation(metadataMutation,id,tx) : undefined,
+      afterWrite: musicWork ?? (metadataMutation.type === "upsert" && metadataMutation.snapshotReferences
+        ? (tx,id)=>saveMediaItemMetadataMutation(metadataMutation,id,tx) : undefined),
       mediaItemId: mediaItemId.value,
       coverUrl: nextCoverUrl,
       coverThumbUrl: nextCoverThumbUrl,
@@ -353,6 +361,7 @@ export async function updateAdminMediaItemAction(formData: FormData) {
   } catch (error) {
     console.error(error);
     if (cover.coverUrl) await deleteUploadedCoverFilesIfNeeded({coverUrl:cover.coverUrl,coverThumbUrl:cover.coverThumbUrl}).catch(console.error);
+    if (error instanceof MusicBrainzWorkError) return { error: error.code, existingCode: error.existingCode };
     redirect(`/admin/media/${mediaItemId.value}/edit?error=${isBookSnapshotValidationError(error)?"invalid-metadata":getAdminFormErrorCode(error)}`);
   }
 
@@ -415,7 +424,14 @@ export async function createAdminMediaItemAction(formData: FormData) {
     redirect(`/admin/media/new?error=too-many-aliases-${maxTitleAliases}`);
   }
 
-  const metadataMutation = await getMediaItemMetadataMutation(formData, form.value.mediaType);
+  let musicWork;
+  try {
+    musicWork = await prepareMusicBrainzWorkForm(formData, form.value.mediaType);
+  } catch (error) {
+    if (error instanceof MusicBrainzWorkError) return { error: error.code, existingCode: error.existingCode };
+    throw error;
+  }
+  const metadataMutation = musicWork ? { type: "keep" as const } : await getMediaItemMetadataMutation(formData, form.value.mediaType);
 
   if (metadataMutation.type === "reject") {
     redirect("/admin/media/new?error=invalid-metadata");
@@ -443,9 +459,9 @@ export async function createAdminMediaItemAction(formData: FormData) {
     redirect("/admin/media/new?error=invalid-author");
   }
 
-  const duplicateCheck = await validateMediaItemDuplicateCheck(formData, form.value);
+  const duplicateCheck = musicWork ? null : await validateMediaItemDuplicateCheck(formData, form.value);
 
-  if (!duplicateCheck.ok) {
+  if (duplicateCheck && !duplicateCheck.ok) {
     redirect(`/admin/media/new?error=${duplicateCheck.error}`);
   }
 
@@ -472,8 +488,8 @@ export async function createAdminMediaItemAction(formData: FormData) {
     const { authorId, ...mediaInput } = form.value;
 
     item = await createAdminMediaItem({
-      afterWrite:metadataMutation.type === "upsert" && metadataMutation.snapshotReferences
-        ? (tx,id)=>saveMediaItemMetadataMutation(metadataMutation,id,tx) : undefined,
+      afterWrite: musicWork ?? (metadataMutation.type === "upsert" && metadataMutation.snapshotReferences
+        ? (tx,id)=>saveMediaItemMetadataMutation(metadataMutation,id,tx) : undefined),
       authorId,
       code,
       coverUrl: cover.coverUrl,
@@ -487,6 +503,7 @@ export async function createAdminMediaItemAction(formData: FormData) {
       coverThumbUrl: cover.coverThumbUrl,
     }).catch(console.error);
     console.error(error);
+    if (error instanceof MusicBrainzWorkError) return { error: error.code, existingCode: error.existingCode };
     redirect(`/admin/media/new?error=${isBookSnapshotValidationError(error)?"invalid-metadata":getAdminFormErrorCode(error)}`);
   }
 

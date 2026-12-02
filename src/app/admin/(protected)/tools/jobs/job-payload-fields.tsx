@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Input, Select } from "@/components/ui/form";
 
 const FIELDS: Record<string, { key: string; label: string; min: number; max?: number }[]> = {
+  "media.tmdb-season-episodes": [{ key: "limit", label: "HTTP-попыток за запуск (по умолчанию 25)", min: 1, max: 200 }, { key: "maxSeasons", label: "Сезонов за запуск (по умолчанию 100)", min: 1, max: 1000 }, { key: "maxRuntimeSeconds", label: "Время запуска, сек (по умолчанию 120)", min: 10, max: 240 }],
   "media.musicbrainz-tracklists": [{ key: "limit", label: "HTTP-попыток за запуск (по умолчанию 25)", min: 1, max: 200 }, { key: "maxAlbums", label: "Альбомов за запуск (по умолчанию 100)", min: 1, max: 1000 }, { key: "maxRuntimeSeconds", label: "Время запуска, сек (по умолчанию 120)", min: 10, max: 240 }],
   "media.musicbrainz-discography-cleanup": [{ key: "batchSize", label: "Частей за партию (по умолчанию 25)", min: 1, max: 100 }],
   "media.musicbrainz-discography-backfill": [{ key: "batchSize", label: "Исполнителей за партию (по умолчанию 25)", min: 1, max: 100 }],

@@ -307,7 +307,7 @@ export function MediaItemDetails({
                 {item.mediaType === "series" ? <SeriesCreatorDetailsFacts creators={item.seriesCreators} facts={item.metadataFacts} /> : null}
                 {item.mediaType === "anime" ? <AnimeCreatorDetailsFacts creators={item.animeCreators} facts={item.metadataFacts} /> : null}
                 {item.mediaType === "manga" ? <MangaCreatorDetailsFacts creators={item.entryCreators} separatorBefore={detailsMetaLabels.length > 0 || Boolean(detailsYearLabel) || item.genres.length > 0} /> : null}
-                {item.mediaType === "music" ? <MusicCreatorDetailsFacts creators={item.entryCreators} creatorWork={item.musicCreatorWork} separatorBefore={detailsMetaLabels.length > 0 || Boolean(detailsYearLabel) || item.genres.length > 0} /> : null}
+                {item.mediaType === "music" ? <MusicCreatorDetailsFacts creators={item.entryCreators} creatorWork={item.musicCreatorWork} isMusicWork={item.metadataFacts?.musicBrainzWork === true} separatorBefore={detailsMetaLabels.length > 0 || Boolean(detailsYearLabel) || item.genres.length > 0} /> : null}
                 {item.mediaType === "comic" ? <ComicCreatorDetailsFacts creators={item.entryCreators} artistWork={item.comicArtistWork} separatorBefore={detailsMetaLabels.length > 0 || Boolean(detailsYearLabel) || item.genres.length > 0} /> : null}
                 {isBoardgame ? <BoardgameDetailsFacts facts={item.metadataFacts} creators={item.entryCreators} genres={item.genres} hasUnifiedGenres={item.hasUnifiedGenres} separatorBefore /> : null}
                 {meta}
@@ -656,7 +656,7 @@ function ArchiveMediaItemDetails({
                 {item.mediaType === "series" ? <SeriesCreatorDetailsFacts creators={item.seriesCreators} facts={item.metadataFacts} /> : null}
                 {item.mediaType === "anime" ? <AnimeCreatorDetailsFacts creators={item.animeCreators} facts={item.metadataFacts} /> : null}
                 {item.mediaType === "manga" ? <MangaCreatorDetailsFacts creators={item.entryCreators} separatorBefore={archiveInfoLabels.length > 0 || item.genres.length > 0} /> : null}
-                {item.mediaType === "music" ? <MusicCreatorDetailsFacts creators={item.entryCreators} creatorWork={item.musicCreatorWork} separatorBefore={archiveInfoLabels.length > 0 || item.genres.length > 0} /> : null}
+                {item.mediaType === "music" ? <MusicCreatorDetailsFacts creators={item.entryCreators} creatorWork={item.musicCreatorWork} isMusicWork={item.metadataFacts?.musicBrainzWork === true} separatorBefore={archiveInfoLabels.length > 0 || item.genres.length > 0} /> : null}
                 {item.mediaType === "comic" ? <ComicCreatorDetailsFacts creators={item.entryCreators} artistWork={item.comicArtistWork} separatorBefore={archiveInfoLabels.length > 0 || item.genres.length > 0} /> : null}
                 {isBoardgame ? <BoardgameDetailsFacts facts={item.metadataFacts} creators={item.entryCreators} genres={item.genres} hasUnifiedGenres={item.hasUnifiedGenres} separatorBefore={archiveInfoLabels.length > 0} /> : null}
                 {meta && (archiveInfoLabels.length > 0 || hasBoardgameFacts || (!isBoardgame && item.genres.length > 0)) ? <span className="mx-1.5">•</span> : null}

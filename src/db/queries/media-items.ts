@@ -532,14 +532,17 @@ function catalogOrderBy(
   direction: CatalogSortDirection,
   currentAuthorId?: number,
   ratedByAuthorId?: number,
+  tieBreakById = false,
 ) {
   const ratingSubjectAuthorId = ratedByAuthorId ?? currentAuthorId;
   const titleOrder = direction === "asc" ? asc(mediaItems.title) : desc(mediaItems.title);
+  const idOrder = tieBreakById ? [asc(mediaItems.id)] : [];
+  const secondaryOrder = [asc(mediaItems.title), ...idOrder];
 
   if (sort === "created_at") {
     return [
       direction === "asc" ? asc(mediaItems.createdAt) : desc(mediaItems.createdAt),
-      asc(mediaItems.title),
+      ...secondaryOrder,
     ];
   }
 
@@ -548,7 +551,7 @@ function catalogOrderBy(
       direction === "asc"
         ? sql`${mediaItems.releaseYear} asc nulls last`
         : sql`${mediaItems.releaseYear} desc nulls last`,
-      asc(mediaItems.title),
+      ...secondaryOrder,
     ];
   }
 
@@ -557,14 +560,14 @@ function catalogOrderBy(
       direction === "asc"
         ? sql`${mediaItemAverageScoreSql} asc nulls last`
         : sql`${mediaItemAverageScoreSql} desc nulls last`,
-      asc(mediaItems.title),
+      ...secondaryOrder,
     ];
   }
 
   if (sort === "ratings_count") {
     return [
       direction === "asc" ? asc(mediaItemRatingsCountSql) : desc(mediaItemRatingsCountSql),
-      asc(mediaItems.title),
+      ...secondaryOrder,
     ];
   }
 
@@ -573,7 +576,7 @@ function catalogOrderBy(
       direction === "asc"
         ? sql`${currentAuthorScoreSql(ratingSubjectAuthorId)} asc nulls last`
         : sql`${currentAuthorScoreSql(ratingSubjectAuthorId)} desc nulls last`,
-      asc(mediaItems.title),
+      ...secondaryOrder,
     ];
   }
 
@@ -595,28 +598,42 @@ function catalogOrderBy(
       direction === "asc"
         ? sql`${currentAuthorFirstExperiencedAtSql(currentAuthorId)} asc nulls last`
         : sql`${currentAuthorFirstExperiencedAtSql(currentAuthorId)} desc nulls last`,
-      asc(mediaItems.title),
+      ...secondaryOrder,
     ];
   }
 
-  return [titleOrder];
+  return [titleOrder, ...idOrder];
 }
 
 const catalogMediaItemsQuery = (input: {
-  authorRatingFilter: AuthorRatingFilter;
   currentAuthorId?: number;
   ratedByAuthorId?: number;
   filterCondition: SQL;
-  mediaTypeFilter: MediaTypeFilter;
   page: number;
   pageSize: number;
-  searchQuery: string;
   sort: CatalogSort;
   sortDirection: CatalogSortDirection;
-  yearFilter: CatalogYearFilter;
-  yearMode: CatalogYearMode;
-}) =>
-  db
+}) => {
+  const orderBy = catalogOrderBy(
+    input.sort,
+    input.sortDirection,
+    input.currentAuthorId,
+    input.ratedByAuthorId,
+    true,
+  );
+  const pageKeys = db.select({ id: mediaItems.id }).from(mediaItems).$dynamic();
+  if (input.sort === "average_score" || input.sort === "ratings_count") {
+    pageKeys.leftJoin(mediaItemRatingStats, eq(mediaItemRatingStats.mediaItemId, mediaItems.id));
+  }
+  // Apply the page boundary before evaluating the card projection.
+  const selectedPage = pageKeys
+    .where(input.filterCondition)
+    .orderBy(...orderBy)
+    .limit(input.pageSize)
+    .offset(getOffset(input.page, input.pageSize))
+    .as("archive_page_keys");
+
+  return db
     .select({
       id: mediaItems.id,
       createdAt: mediaItems.createdAt,
@@ -656,19 +673,13 @@ const catalogMediaItemsQuery = (input: {
         input.currentAuthorId,
       ),
     })
-    .from(mediaItems)
+    .from(selectedPage)
+    .innerJoin(mediaItems, eq(mediaItems.id, selectedPage.id))
     .leftJoin(mediaCarriers, eq(mediaCarriers.id, mediaItems.mediaCarrierId))
     .leftJoin(mediaItemMetadata, eq(mediaItemMetadata.mediaItemId, mediaItems.id))
     .leftJoin(mediaItemRatingStats, eq(mediaItemRatingStats.mediaItemId, mediaItems.id))
-    .where(input.filterCondition)
-    .orderBy(...catalogOrderBy(
-      input.sort,
-      input.sortDirection,
-      input.currentAuthorId,
-      input.ratedByAuthorId,
-    ))
-    .limit(input.pageSize)
-    .offset(getOffset(input.page, input.pageSize));
+    .orderBy(...orderBy);
+};
 
 export type CatalogMediaItem = Awaited<
   ReturnType<typeof getCatalogMediaItems>

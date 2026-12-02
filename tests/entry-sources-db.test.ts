@@ -336,15 +336,23 @@ describe("entry sources in a disposable PostgreSQL database", { skip: !enabled }
       coverSource: { provider: null, externalId: null, pageUrl: null },
       limits: { maxDraftMediaItems: null, maxDraftMediaItemsPerDay: null },
     };
+    await client!`insert into media_items(id, code, title, media_type, publication_status) values
+      (932, 'second-entry-source', 'Второй первоисточник', 'book', 'published'),
+      (933, 'existing-entry-adaptation', 'Существующая адаптация', 'film', 'published')`;
     const withSource = {
       ...form,
       code: "new-with-source",
       authorCreationRequestId: "source-create",
-      entryRelationship: { direction: "source" as const, targetId: 920 },
+      entryRelationships: [
+        { direction: "source", targetId: 920 },
+        { direction: "source", targetId: 932 },
+        { direction: "adaptation", targetId: 933 },
+      ] as const,
     };
     const created = await create(withSource);
     assert.ok(created.ok && created.created);
-    assert.deepEqual((await queries.getEntrySources(created.item.id)).map(({ id }) => id), [920]);
+    assert.deepEqual(new Set((await queries.getEntrySources(created.item.id)).map(({ id }) => id)), new Set([920, 932]));
+    assert.ok((await queries.getEntrySources(933)).some(({ id, type }) => id === created.item.id && type === "entry"));
     const retry = await create(withSource);
     assert.ok(retry.ok && !retry.created && retry.item.id === created.item.id);
 
@@ -360,7 +368,7 @@ describe("entry sources in a disposable PostgreSQL database", { skip: !enabled }
     assert.ok(!(await queries.getEntrySources(920, accessible)).some(({ id, type }) => id === reverse.item.id && type === "entry"));
 
     const forbidden = { ...withSource, code: "forbidden-source", authorCreationRequestId: "forbidden-create" };
-    await assert.rejects(create({ ...forbidden, entryRelationship: { direction: "source", targetId: 904 } }), /invalid-entry-relationship/);
+    await assert.rejects(create({ ...forbidden, entryRelationships: [...withSource.entryRelationships, { direction: "source", targetId: 904 }] }), /invalid-entry-relationship/);
     assert.equal((await client!`select id from media_items where code='forbidden-source'`).length, 0);
 
     const published = await submitAuthorMediaItemForPublication({

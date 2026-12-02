@@ -58,7 +58,7 @@ describe("archive author media suggestion placement", () => {
     assert.match(homePageSource, /<ArchiveAuthorMediaSuggestion/);
     assert.match(homePageSource, /mediaTypeFilter=\{mediaTypeFilter\}/);
     assert.match(homePageSource, /searchQuery=\{!selectedCreator && selectedGenre \? "" : searchQuery\}/);
-    assert.match(homePageSource, /defaultFranchiseIds=\{selectedSeries \? \[selectedSeries\.id\] : \[\]\}/);
+    assert.match(homePageSource, /defaultFranchiseIds=\{mayManageFranchises && selectedSeries \? \[selectedSeries\.id\] : \[\]\}/);
     assert.match(suggestionSource, /franchiseIds: defaultFranchiseIds/);
   });
 
@@ -111,10 +111,6 @@ describe("archive author media suggestion placement", () => {
       /mediaTypesByCount = authorMediaSuggestionData[\s\S]*sortMediaTypesByCount\(mediaTypes, authorMediaSuggestionData\.mediaTypeCounts\)/,
     );
     assert.match(homePageSource, /<ArchiveAuthorMediaSuggestion[\s\S]*mediaTypes=\{mediaTypesByCount\}/);
-    assert.match(
-      homePageSource,
-      /defaultFranchiseIds=\{selectedSeries \? \[selectedSeries\.id\] : \[\]\}/,
-    );
     assert.match(homePageSource, /getPublishedMediaTypeCounts\(\)/);
     assert.match(
       homePageSource,

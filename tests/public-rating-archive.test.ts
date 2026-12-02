@@ -45,8 +45,9 @@ describe("public rating archive", () => {
   it("shows the enabled reputation level below the public profile name", () => {
     assert.match(profilePage, /getPublicAuthorLevel\(profile\.id\)/);
     assert.match(profilePage, /level=\{level\}/);
-    assert.match(profileHeader, /Уровень \{level\.level\} · \{level\.name\}/);
-    assert.doesNotMatch(profileHeader, /progressbar|xpTotal|nextLevel|Статус:/);
+    assert.match(profileHeader, /profile\.relationState === "self" \? levelProgress : null/);
+    assert.match(profileHeader, /Уровень \{displayLevel\.level\} · \{displayLevel\.name\}/);
+    assert.match(profileHeader, /\{ownProgress \? \([\s\S]*?<AuthorLevelProgress progress=\{ownProgress\}/);
     assert.match(reputationQueries, /system\?\.status !== "enabled"/);
   });
 

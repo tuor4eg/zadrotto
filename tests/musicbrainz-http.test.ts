@@ -31,7 +31,7 @@ test("release lookup has one request, selected release identity, inc and contact
     count++;
     const request = new URL(String(url));
     assert.equal(request.pathname, `/ws/2/release/${id}`);
-    assert.equal(request.searchParams.get("inc"), "recordings+artist-credits");
+    assert.equal(request.searchParams.get("inc"), "recordings+artist-credits+release-groups+artist-rels+release-group-level-rels+recording-level-rels+work-rels+work-level-rels");
     assert.equal(request.searchParams.get("fmt"), "json");
     assert.equal(new Headers(init?.headers).get("User-Agent"), `Gikoteka/${version} (https://gikoteka.test/)`);
     assert.equal(init?.redirect, "error");

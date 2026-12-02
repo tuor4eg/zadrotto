@@ -161,6 +161,8 @@ test("provider and queue durable mutations insert prepared audits in their trans
 test("production uses only the generic jobs runner", () => {
   const compose = read("docker-compose.yml");
   assert.match(compose, /jobs-scheduler:/);
-  assert.match(compose, /jobs-worker:/);
+  for (const queue of ["critical", "interactive", "background"]) {
+    assert.match(compose, new RegExp(`^  jobs-worker-${queue}:`, "m"));
+  }
   assert.doesNotMatch(compose, /email-worker:|auth-cleanup-worker:|AUTH_EMAIL_WORKER_SECRET/);
 });

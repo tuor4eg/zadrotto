@@ -1,10 +1,11 @@
 import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
-import { contributions, jobRuns, mediaItems, providerPartSnapshotLinks, providerSnapshots, ratings, titleParts } from "@/db/schema";
+import { contributions, jobRuns, mediaItemMetadata, mediaItems, providerPartSnapshotLinks, providerSnapshots, ratings, titleParts } from "@/db/schema";
 import { lockSnapshotEntity } from "@/lib/providers/entities";
 import { musicBrainzCleanupDecision, type DiscographyCleanupPayload } from "@/lib/providers/musicbrainz-discography-cleanup-model";
 import { withSnapshotJobGuard, type SnapshotJobGuard } from "./provider-snapshots";
 
-const candidate = and(eq(titleParts.sourceProvider, "musicbrainz"), eq(titleParts.type, "album"), eq(mediaItems.mediaType, "music"));
+const artistOnly = sql`not coalesce((select md.facts @> '{"musicBrainzWork":true}'::jsonb from ${mediaItemMetadata} md where md.media_item_id = ${mediaItems.id}), false)`;
+const candidate = and(artistOnly, eq(titleParts.sourceProvider, "musicbrainz"), eq(titleParts.type, "album"), eq(mediaItems.mediaType, "music"));
 /** PK keyset bounds all work; existing part/media, snapshot identity and user-content indexes cover point reads. */
 export async function cleanupMusicBrainzDiscography(payload: DiscographyCleanupPayload, guard: SnapshotJobGuard, signal: AbortSignal) {
   return withSnapshotJobGuard(guard, async tx => {
@@ -18,7 +19,7 @@ export async function cleanupMusicBrainzDiscography(payload: DiscographyCleanupP
       signal.throwIfAborted();
       await lockSnapshotEntity(tx, { entityType: "media-item", entityId: String(row.mediaItemId) }, { kind: "system" });
       const [part] = await tx.select().from(titleParts).where(and(eq(titleParts.id, row.id), eq(titleParts.mediaItemId, row.mediaItemId))).for("update");
-      const [owner] = await tx.select({ mediaType: mediaItems.mediaType }).from(mediaItems).where(eq(mediaItems.id, row.mediaItemId));
+      const [owner] = await tx.select({ mediaType: mediaItems.mediaType }).from(mediaItems).where(and(eq(mediaItems.id, row.mediaItemId), artistOnly));
       cp.processed++;
       if (owner?.mediaType !== "music" || !part || part.sourceProvider !== "musicbrainz" || part.type !== "album" || !part.externalId) { cp.skippedUnknown++; continue; }
       const [raw] = await tx.select({ payload: providerSnapshots.payload }).from(providerSnapshots)

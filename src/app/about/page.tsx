@@ -18,6 +18,9 @@ const DATA_PROVIDERS = [
   ["Jikan", "https://jikan.moe/"],
   ["AniList", "https://anilist.co/"],
   ["Roblox", "https://www.roblox.com/"],
+  ["MangaUpdates", "https://www.mangaupdates.com/"],
+  ["MusicBrainz", "https://musicbrainz.org/"],
+  ["Fanart.tv", "https://fanart.tv/"],
 ] as const;
 
 const externalLinkClassName =

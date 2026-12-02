@@ -1,5 +1,6 @@
 import { resolveMediaItemDisplayTitles } from "@/lib/media/display-titles";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Play, Plus, Star } from "lucide-react";
 
 import { getMediaCarrierFrame, type MediaCarrierFrame } from "@/lib/media/carrier-frame";
@@ -52,6 +53,7 @@ type ArchiveCoverProps = {
 };
 
 type MediaItemTileProps = {
+  topLeftBadge?: ReactNode;
   showTitle?: boolean;
   hoverEffect?: boolean;
   subtitle?: string;
@@ -673,6 +675,7 @@ export function ArchiveCover({
 }
 
 export function MediaItemTile({
+  topLeftBadge,
   showTitle = true,
   hoverEffect = true,
   currentAuthorScore,
@@ -741,6 +744,7 @@ export function MediaItemTile({
           {displayTitle}
         </span>
       </span> : null}
+      {topLeftBadge ? <span className="absolute left-1.5 top-1.5 z-10 sm:left-2 sm:top-2">{topLeftBadge}</span> : null}
       {profileRating ? (
         <span
           aria-label={`Оценка пользователя ${formatScore(profileRating.score)}, ${profileRating.comparison === "mine" ? "моя оценка" : "средняя оценка"} ${formatScore(comparisonScore)}`}

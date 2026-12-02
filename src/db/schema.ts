@@ -986,6 +986,7 @@ export const jobRuns = pgTable(
     uniqueIndex("job_runs_creator_name_localization_active_unique").on(table.type).where(sql`${table.type} = 'media.creator-name-localization' and ${table.status} in ('queued','running')`),
     index("job_runs_queue_priority_available_idx").on(table.queue, table.priority, table.availableAt, table.id).where(sql`${table.status} = 'queued'`),
     index("job_runs_queue_available_idx").on(table.queue, table.availableAt, table.id).where(sql`${table.status} = 'queued'`),
+    uniqueIndex("job_runs_tmdb_season_episodes_active_unique").on(table.jobId).where(sql`${table.type} = 'media.tmdb-season-episodes' and ${table.jobId} is not null and ${table.status} in ('queued','running')`),
     uniqueIndex("job_runs_musicbrainz_tracklists_active_unique").on(table.jobId).where(sql`${table.type} = 'media.musicbrainz-tracklists' and ${table.jobId} is not null and ${table.status} in ('queued','running')`),
     check("job_runs_scheduling_check", sql`(${table.queue} is null and ${table.priority} is null and ${table.status} not in ('queued','running')) or (${table.queue} is not null and ${table.queue} in ('critical','interactive','background') and ${table.priority} is not null and ${table.priority} in (0,1,2))`),
     index("job_runs_recovery_idx").on(table.lockExpiresAt).where(sql`${table.status} = 'running'`),
@@ -2223,6 +2224,15 @@ export const entryCreatorSources = pgTable("entry_creator_sources", {
   provider: text("provider").notNull(), normalizedExternalCreatorName: text("normalized_external_creator_name").notNull(),
 }, (t) => [primaryKey({ columns: [t.entryId, t.creatorId, t.roleId, t.provider, t.normalizedExternalCreatorName] }), foreignKey({ columns: [t.entryId, t.creatorId, t.roleId], foreignColumns: [entryCreators.entryId, entryCreators.creatorId, entryCreators.roleId] }).onDelete("cascade"), index("entry_creator_sources_binding_idx").on(t.bindingId), foreignKey({name: "entry_creator_sources_binding_owner_fk", columns: [t.bindingId,t.creatorId,t.provider], foreignColumns: [providerCreatorBindings.id,providerCreatorBindings.creatorId,providerCreatorBindings.provider]}).onDelete("restrict")]);
 
+export const musicBrainzWorkReleases = pgTable("musicbrainz_work_releases", {
+  mediaItemId: integer("media_item_id").notNull().references(() => mediaItems.id, { onDelete: "cascade" }),
+  releaseGroupMbid: uuid("release_group_mbid").notNull(),
+  excluded: boolean("excluded").notNull().default(false),
+}, (t) => [
+  primaryKey({ columns: [t.mediaItemId, t.releaseGroupMbid] }),
+  uniqueIndex("musicbrainz_work_releases_confirmed_mbid_idx").on(t.releaseGroupMbid).where(sql`not ${t.excluded}`),
+]);
+
 export const mediaItemMetadata = pgTable("media_item_metadata", {
   mediaItemId: integer("media_item_id")
     .primaryKey()
@@ -2238,6 +2248,8 @@ export const mediaItemMetadata = pgTable("media_item_metadata", {
   ...timestamps(),
 }, (t) => [index("media_item_metadata_source_entry_idx").on(t.sourceProvider,t.mediaItemId),
   index("media_item_metadata_comic_vine_issues_pending_idx").on(sql`coalesce(${t.facts}->>'comicVineIssueLastAttemptAt', '')`, t.mediaItemId).where(sql`${t.sourceProvider} = 'comic-vine' and not (${t.facts} @> '{"comicVineIssuesComplete":true}'::jsonb)`),
+  index("media_item_metadata_tmdb_episode_turn_idx").on(sql`coalesce(${t.facts}->>'tmdbSeasonEpisodesLastAttemptAt','')`, t.mediaItemId)
+    .where(sql`${t.sourceProvider}='tmdb'`),
   index("media_item_metadata_musicbrainz_tracklist_turn_idx").on(sql`coalesce(${t.facts}->>'musicbrainzTracklistLastAttemptAt','')`, t.mediaItemId)
     .where(sql`${t.sourceProvider}='musicbrainz'`),
   index("media_item_metadata_anilist_creators_pending_idx").on(t.mediaItemId).where(sql`${t.sourceProvider} in ('anilist','jikan') and ${t.sourceExternalId} ~ '^[1-9][0-9]*$' and not (${t.facts} @> '{"anilistCreatorsComplete":true}'::jsonb or ${t.facts} @> '{"anilistCreatorsUnavailable":true}'::jsonb)`),
@@ -2368,8 +2380,16 @@ export const titleParts = pgTable("title_parts", {
   uniqueIndex("title_parts_provider_external_unique").on(table.mediaItemId, table.sourceProvider, table.externalId)
     .where(sql`${table.sourceProvider} is not null and ${table.externalId} is not null`),
   index("title_parts_media_sort_idx").on(table.mediaItemId, table.sortOrder, table.id),
+  index("title_parts_tmdb_episode_pending_idx").on(table.mediaItemId, sql`coalesce(${table.facts}->'episodesError'->>'nextRetryAt','')`, table.number, table.id)
+    .where(sql`${table.type}='season' and ${table.sourceProvider}='tmdb' and ${table.number}>0 and jsonb_typeof(${table.facts}->'episodes') is distinct from 'array'`),
+  index("title_parts_tmdb_episode_refresh_idx").on(table.mediaItemId, sql`coalesce(${table.facts}->>'episodesLoadedAt','')`, table.number, table.id)
+    .where(sql`${table.type}='season' and ${table.sourceProvider}='tmdb' and ${table.number}>0`),
   index("title_parts_musicbrainz_pending_idx").on(table.mediaItemId, sql`coalesce(${table.facts}->'tracklistError'->>'nextRetryAt','')`, table.id)
-    .where(sql`${table.type}='album' and ${table.sourceProvider}='musicbrainz' and jsonb_typeof(${table.facts}->'tracklist') is distinct from 'array'`),
+    .where(sql`${table.type}='album' and ${table.sourceProvider}='musicbrainz' and
+      (jsonb_typeof(${table.facts}->'tracklist') is distinct from 'array'
+        or (${table.facts} ? 'musicBrainzAuthorVersion' and
+          (${table.facts}->'musicBrainzAuthorVersion' is distinct from '2'::jsonb
+            or ${table.facts}->>'tracklistReleaseMbid' is distinct from lower(${table.facts}->>'releaseMbid'))))`),
   index("title_parts_musicbrainz_release_idx").on(sql`lower(${table.facts}->>'releaseMbid')`, table.mediaItemId, table.id)
     .where(sql`${table.type}='album' and ${table.sourceProvider}='musicbrainz'`),
   check("title_parts_type_check", sql`${table.type} in ('season', 'issue', 'volume', 'part', 'album')`),

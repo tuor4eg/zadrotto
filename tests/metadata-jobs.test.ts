@@ -69,7 +69,7 @@ function createStore() {
 describe("metadata job schema and selection", () => {
   it("passes encrypted cover provider credentials key to the jobs worker", () => {
     const compose = readFileSync("docker-compose.yml", "utf8")
-    const worker = compose.slice(compose.indexOf("  jobs-worker:"), compose.indexOf("\n  redis:"))
+    const worker = compose.match(/^  jobs-worker-critical: &jobs-worker\n(?:^    .*\n|^\n)*/m)?.[0] ?? ""
     assert.match(worker, /COVER_PROVIDER_CREDENTIALS_KEY: \$\{COVER_PROVIDER_CREDENTIALS_KEY\}/)
   })
 

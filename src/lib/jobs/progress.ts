@@ -55,6 +55,14 @@ export function getJobProgress(type: string, payloadValue: unknown): JobProgress
         const value = count(checkpoint[key]); return value === null ? [] : [{ label, value }];
       }) };
   }
+  if (type === "media.tmdb-season-episodes") {
+    const stages: Record<string, string> = { "provider-disabled": "TMDB выключен", "credentials-missing": "Не настроен доступ к TMDB", episodes: "Серии сезонов", complete: "Обработка завершена", "budget-exhausted": "Лимит HTTP-попыток исчерпан", "season-budget-exhausted": "Лимит сезонов исчерпан", "time-budget-exhausted": "Время запуска исчерпано" };
+    return { done: count(checkpoint.seasonsProcessed), total: null, percent: null,
+      stage: typeof checkpoint.stage === "string" ? stages[checkpoint.stage] ?? null : null,
+      stats: [["attempts", "HTTP-попыток"], ["seasonsProcessed", "Сезонов обработано"], ["cached", "Из кеша"], ["failed", "Ошибок"]].flatMap(([key, label]) => {
+        const value = count(checkpoint[key]); return value === null ? [] : [{ label, value }];
+      }) };
+  }
   if (type === "media.musicbrainz-tracklists") {
     const stages: Record<string, string> = { "provider-disabled": "MusicBrainz выключен", tracklists: "Треклисты", complete: "Обработка завершена", "budget-exhausted": "Лимит HTTP-попыток исчерпан", "album-budget-exhausted": "Лимит альбомов исчерпан", "time-budget-exhausted": "Время запуска исчерпано" };
     return { done: (count(checkpoint.processed) ?? 0) + (count(checkpoint.failed) ?? 0), total: null, percent: null,

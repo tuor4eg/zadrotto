@@ -5,7 +5,7 @@ import { getRedisClient } from "@/lib/services/redis";
 import { getSiteOrigin } from "@/lib/site-url";
 import { JobError } from "@/lib/jobs/types";
 import { boundedJson } from "./book-fetch";
-import { validateMusicBrainzId } from "./musicbrainz-adapter";
+import { MUSICBRAINZ_RELEASE_INC, validateMusicBrainzId } from "./musicbrainz-adapter";
 import { MusicBrainzTracklistError } from "./musicbrainz-tracklist";
 import type { JSONValue } from "./types";
 const ACQUIRE = `local c=redis.call('PTTL',KEYS[3]); if c>0 then return {0,c} end
@@ -46,7 +46,7 @@ export function createMusicBrainzHttp(deps: { redis?: () => Promise<Redis | null
     },
     async release(id: string, options: { signal: AbortSignal; timeoutMs: number; maxMib: number; beforeRequest?: () => Promise<void> }): Promise<JSONValue> {
       const url = new URL(`https://musicbrainz.org/ws/2/release/${validateMusicBrainzId(id)}`);
-      url.search = new URLSearchParams({ inc: "recordings+artist-credits", fmt: "json" }).toString();
+      url.search = new URLSearchParams({ inc: MUSICBRAINZ_RELEASE_INC, fmt: "json" }).toString();
       const userAgent = `Gikoteka/${version} (${getSiteOrigin().href})`;
       const intervalMs = resolveMusicBrainzHttpIntervalSeconds(await deps.intervalSeconds?.()) * 1000;
       const r = await redis(), owner = randomUUID(), keys = [`${prefix}:active`, `${prefix}:interval`, `${prefix}:cooldown`];

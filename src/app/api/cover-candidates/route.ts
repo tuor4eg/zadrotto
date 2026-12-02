@@ -10,7 +10,7 @@ import {
 import { getCurrentAdminUser } from "@/lib/auth/admin-auth";
 import { getCurrentAuthor, getPersonalDataConsentDenial } from "@/lib/auth/author-auth";
 import { getAccessibleMediaTypeCodes } from "@/db/queries/media-types";
-import { createCoverCandidateToken } from "@/lib/covers/candidates";
+import { createCoverCandidateToken, getCoverCandidatePreviewUrl } from "@/lib/covers/candidates";
 import {
   checkAuthorCoverSearchRateLimit,
   createProviderCoverSearchRateLimiter,
@@ -134,7 +134,7 @@ export async function POST(request: Request) {
   return NextResponse.json({
     candidates: result.candidates.map((candidate) => {
       const trimLogo = mediaType === "music" && candidate.imageType === "logo";
-      const previewImageUrl = trimLogo ? candidate.imageUrl : candidate.thumbnailUrl ?? candidate.imageUrl;
+      const previewImageUrl = getCoverCandidatePreviewUrl(candidate, trimLogo);
       const proxyEnabled = trimLogo || candidate.provider === "bgg" || imageSettings.some(
         (setting) => setting.providerCode === candidate.provider && setting.proxyImagesEnabled,
       );
