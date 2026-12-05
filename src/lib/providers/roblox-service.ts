@@ -1,4 +1,6 @@
+import { getJobExecutionContext } from "@/lib/jobs/execution-context";
 import "server-only";
+import { fetchCatalogRequest, ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import type { DbTransaction } from "@/db/transaction";
@@ -35,15 +37,23 @@ export async function prepareRobloxSnapshotReferences(externalId: string, refs: 
   return { primary, dependencies: [], projection: normalizeRobloxSnapshot(primary) };
 }
 
-export async function fetchRobloxMetadata(input: TitleMetadataInput, options: TitleMetadataOptions, fetchImpl: typeof fetch = fetch): Promise<MediaTitleMetadata> {
+export async function fetchRobloxMetadata(input: TitleMetadataInput, options: TitleMetadataOptions, fetchImpl: typeof fetch = (url, init) => fetchCatalogRequest(new URL(String(url)), init ?? {})): Promise<MediaTitleMetadata> {
   if (input.provider !== "roblox" || input.mediaType !== "roblox") throw new Error("INVALID_PROVIDER_SNAPSHOT_TARGET");
   const descriptor = describeRobloxSource(input.externalId);
   let primary = options.snapshotReuseAfter ? await getProviderSnapshot(descriptor) : null;
   if (!primary || primary.fetchedAt < options.snapshotReuseAfter!) {
     const requestStartedAt = await providerRequestStartedAt();
     const signal = withProviderTimeout(options.requestTimeoutMs ?? 8000, options.signal);
+    const runId = getJobExecutionContext()?.runId;
     async function request(url: URL): Promise<JSONValue> {
       signal.throwIfAborted();
+      const checkpoint = runId === undefined ? undefined : {
+        ...descriptor,
+        apiMethod: "universe.request",
+        requestParams: { runId, host: url.hostname, path: url.pathname, query: url.search },
+      };
+      const stored = checkpoint && await getProviderSnapshot(checkpoint);
+      if (stored) return stored.payload;
       const allowed = await options.beforeProviderSearch?.("roblox");
       if (allowed === false || typeof allowed === "string") throw new Error(typeof allowed === "string" ? allowed : "provider-daily-limit");
       const response = await fetchImpl(url, { headers: { accept: "application/json" }, signal, redirect: "error" });
@@ -52,7 +62,12 @@ export async function fetchRobloxMetadata(input: TitleMetadataInput, options: Ti
         await response.body?.cancel();
         throw new SnapshotProviderHttpError(response.status, Number.isFinite(retry) && retry > 0 ? Math.ceil(retry) : 60);
       }
-      return boundedJson(response, options.providerResponseMaxMib);
+      const payload = await boundedJson(response, options.providerResponseMaxMib);
+      if (checkpoint) await saveProviderSnapshot({
+        ...checkpoint, payload, payloadHash: snapshotHash(payload), contentType: "application/json",
+        requestStartedAt, fetchedAt: new Date(),
+      }, options.snapshotJobGuard);
+      return payload;
     }
     const gameUrl = new URL("https://games.roblox.com/v1/games");
     gameUrl.searchParams.set("universeIds", input.externalId);
@@ -76,7 +91,7 @@ export async function fetchRobloxMetadata(input: TitleMetadataInput, options: Ti
       else if (key === "thumbnails") { url.searchParams.set("countPerUniverse", "10"); url.searchParams.set("defaults", "true"); }
       try { payload[key] = await request(url); }
       catch (error) {
-        if (signal.aborted || error instanceof SnapshotProviderHttpError && error.status === 429
+        if (signal.aborted || error instanceof ProviderRequestDeferredError || error instanceof SnapshotProviderHttpError && error.status === 429
           || error instanceof Error && ["provider-daily-limit", "rate-limit-unavailable"].includes(error.message)) throw error;
       }
     }

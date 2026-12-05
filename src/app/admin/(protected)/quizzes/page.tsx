@@ -64,15 +64,6 @@ function StateToggle({ item }: { item: Awaited<ReturnType<typeof getAdminQuizzes
   );
 }
 
-function Answer({ item }: { item: Awaited<ReturnType<typeof getAdminQuizzes>>["items"][number] }) {
-  return (
-    <div className={item.hasEarlierAnswer ? "rounded-md bg-amber-50 px-2 py-1 text-amber-950" : undefined}>
-      <span>{item.answerTitle}</span>
-      {item.hasEarlierAnswer ? <Badge className="ml-2" variant="warning">Ответ уже встречался</Badge> : null}
-    </div>
-  );
-}
-
 export default async function QuizzesPage({
   searchParams,
 }: {
@@ -107,7 +98,6 @@ export default async function QuizzesPage({
               <article className="rounded-lg border border-stone-200 bg-white p-4 shadow-sm" key={item.id}>
                 <div className="flex items-start justify-between gap-3"><StateToggle item={item} /><span className="text-xs text-stone-500">#{item.id}</span></div>
                 <h2 className="mt-3 font-medium">{item.question ?? "Только изображение"}</h2>
-                <div className="mt-2 text-sm"><Answer item={item} /></div>
                 <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-stone-100 pt-3 text-sm">
                   <div><dt className="text-xs text-stone-500">Тип квиза</dt><dd>{QUIZ_MECHANICS[item.type].label}</dd></div>
                   <div><dt className="text-xs text-stone-500">Ответили правильно</dt><dd>{item.correctCount}</dd></div>
@@ -120,10 +110,10 @@ export default async function QuizzesPage({
           </div>
           <TableWrap className="hidden md:block">
             <Table>
-              <THead><tr><TH>Вопрос</TH><TH>Тип квиза</TH><TH>Ответ</TH><TH>Ответили правильно</TH><TH>Попытки</TH><TH>Период</TH><TH>Состояние</TH><TH className="text-right">Действия</TH></tr></THead>
+              <THead><tr><TH>Вопрос</TH><TH>Тип квиза</TH><TH>Ответили правильно</TH><TH>Попытки</TH><TH>Период</TH><TH>Состояние</TH><TH className="text-right">Действия</TH></tr></THead>
               <TBody>{result.items.map((item) => (
                 <TR key={item.id}>
-                  <TD>{item.question ?? "Только изображение"}</TD><TD>{QUIZ_MECHANICS[item.type].label}</TD><TD><Answer item={item} /></TD><TD>{item.correctCount}</TD><TD>{item.attemptLimit}</TD>
+                  <TD>{item.question ?? "Только изображение"}</TD><TD>{QUIZ_MECHANICS[item.type].label}</TD><TD>{item.correctCount}</TD><TD>{item.attemptLimit}</TD>
                   <TD className="whitespace-nowrap text-xs">{formatAdminQuizDateTime(item.startsAt)} — {formatAdminQuizDateTime(item.endsAt)}</TD>
                   <TD><StateToggle item={item} /></TD><TD><QuizActions item={item} /></TD>
                 </TR>

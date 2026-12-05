@@ -1,3 +1,4 @@
+import { fetchCatalogRequest } from "@/lib/covers/provider-request-budget";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { getRedisClient } from "@/lib/services/redis";
@@ -93,7 +94,7 @@ export function createFantlabAuthorClient(dependencies: {
   fetch?: typeof fetch;
   acquire?: (signal: AbortSignal) => Promise<(cooldownMs: number) => Promise<void>>;
 } = {}) {
-  const fetcher = dependencies.fetch ?? fetch;
+  const fetcher = dependencies.fetch ?? ((url, init) => fetchCatalogRequest(new URL(String(url)), init ?? {}));
   async function json(path: string, parentSignal?: AbortSignal, beforeRequest?: () => Promise<void>, attempts = 3, acceptNotFound?: (payload: JSONValue) => void): Promise<JSONValue> {
     const signal = parentSignal ?? AbortSignal.timeout(120_000);
     let lastError: unknown;

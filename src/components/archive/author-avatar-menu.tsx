@@ -57,6 +57,12 @@ export function AuthorAvatarMenu({ author }: { author: NonNullable<PublicSiteHea
               {item.href === "/author/friends" ? <NotificationBadge count={author.incomingFriendRequestCount} /> : null}
             </Link>
           ))}
+          {author.collectionImportEnabled ? (
+            <Link href="/author/collection-imports" className={itemClassName} onClick={() => setIsOpen(false)}>
+              <span className="whitespace-nowrap">Импорт коллекций</span>
+              <span className="rounded border border-stone-600 px-1.5 py-0.5 text-xs text-stone-300">Бета</span>
+            </Link>
+          ) : null}
           <form action={logoutAuthor} className="border-t border-stone-700 pt-1">
             <button type="submit" className={itemClassName}>Выход</button>
           </form>

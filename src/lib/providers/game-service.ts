@@ -34,6 +34,9 @@ export async function fetchGameMetadata(input: TitleMetadataInput, options: Titl
   if ((input.provider !== "igdb" && input.provider !== "rawg") || input.mediaType !== "game") throw new Error("INVALID_PROVIDER_SNAPSHOT_TARGET");
   options.signal?.throwIfAborted();
   const provider = input.provider;
+  const background = options.providerRequestMode
+    ? options.providerRequestMode === "background"
+    : options.snapshotJobGuard ? true : undefined;
   const descriptor = describeGameSource(provider, input.externalId);
   const credentials = options.providerCredentials?.[provider];
   if (provider === "igdb" ? !credentials?.clientId?.trim() || !credentials?.clientSecret?.trim() : !credentials?.apiKey?.trim()) throw new Error("provider-disabled");
@@ -48,7 +51,7 @@ export async function fetchGameMetadata(input: TitleMetadataInput, options: Titl
     if (provider === "rawg" && dependencies.rawgRequest) {
       const url = new URL(`https://api.rawg.io/api/games/${descriptor.externalId}`);
       url.searchParams.set("key", credentials!.apiKey.trim());
-      payload = await dependencies.rawgRequest<import("./types").JSONValue>(url, { signal }, Boolean(options.snapshotJobGuard));
+      payload = await dependencies.rawgRequest<import("./types").JSONValue>(url, { signal }, background);
     } else {
       let url: string | URL;
       let init: RequestInit;
@@ -64,7 +67,7 @@ export async function fetchGameMetadata(input: TitleMetadataInput, options: Titl
         url.searchParams.set("key", credentials!.apiKey.trim());
         init = { signal };
       }
-      const response = await (dependencies.igdbRequest ?? fetchGameProvider)(provider, url, init, Boolean(options.snapshotJobGuard));
+      const response = await (dependencies.igdbRequest ?? fetchGameProvider)(provider, url, init, background);
       if (!response.ok) {
         const retry = response.headers.get("retry-after");
         const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : retry ? Math.ceil((Date.parse(retry) - Date.now()) / 1000) : 60;

@@ -4,6 +4,7 @@ import {
   getFixedWindowRateLimitUsage,
 } from "@/lib/rate-limits/redis";
 import type { CoverProviderRateLimitValue } from "@/db/queries/cover-settings";
+import { admitProviderRequest, getProviderRequestMode, ProviderRequestDeferredError } from "./provider-request-budget";
 import type { CoverProviderCode } from "@/lib/covers/types";
 
 export type CoverSearchRateLimitResult =
@@ -116,7 +117,7 @@ export async function checkAuthorCoverSearchRateLimit(
 }
 
 export function createProviderCoverSearchRateLimiter(
-  rateLimits: readonly CoverProviderRateLimitValue[],
+  rateLimits: readonly Pick<CoverProviderRateLimitValue, "providerCode" | "searchesPerDay">[],
 ) {
   const limitsByProviderCode = new Map(
     rateLimits.map((limit) => [limit.providerCode, limit.searchesPerDay]),
@@ -131,55 +132,24 @@ export function createProviderCoverSearchRateLimiter(
       return blockedError === "rate-limit-unavailable";
     },
     async canSearchProvider(providerCode: CoverProviderCode) {
-      // Game providers account for every HTTP request at the transport boundary.
-      if (providerCode === "igdb" || providerCode === "rawg") return true;
-      const result = await checkFixedWindowRateLimit({
-        keyPrefix: "cover-search:provider",
-        subject: providerCode,
-        window: "day",
-        limit: limitsByProviderCode.get(providerCode) ?? null,
-      })
-
-      if (!result.ok) {
-        blockedError = "rate-limit-unavailable"
-        return "rate-limit-unavailable" as const
+      if (getProviderRequestMode() === "background" || providerCode === "igdb" || providerCode === "rawg") return true;
+      try {
+        await admitProviderRequest(providerCode, {
+          mode: "interactive", interactiveDailyLimit: limitsByProviderCode.get(providerCode) ?? null,
+        });
+        return true;
+      } catch (error) {
+        if (error instanceof ProviderRequestDeferredError) {
+          // Let the transport report the cooldown with its Retry-After value.
+          if (error.code === "provider-rate-limit") return true;
+          if (error.code === "provider-daily-limit") {
+            blockedError ??= error.code;
+            return error.code;
+          }
+        }
+        blockedError = "rate-limit-unavailable";
+        return blockedError;
       }
-
-      if (!result.allowed) {
-        blockedError ??= "provider-daily-limit"
-        return "provider-daily-limit" as const
-      }
-
-      return true
     },
-  }
-}
-
-export function wrapProviderSearchWithReserve(
-  canSearchProvider: (providerCode: CoverProviderCode) => Promise<
-    true | "provider-daily-limit" | "rate-limit-unavailable"
-  >,
-  rateLimits: readonly CoverProviderRateLimitValue[],
-  quotaReserve: number,
-  getUsage: typeof getFixedWindowRateLimitUsage = getFixedWindowRateLimitUsage,
-) {
-  const limitsByProviderCode = new Map(
-    rateLimits.map((limit) => [limit.providerCode, limit.searchesPerDay]),
-  )
-
-  return async (providerCode: CoverProviderCode) => {
-    const dailyLimit = limitsByProviderCode.get(providerCode)
-    if (dailyLimit != null && quotaReserve > 0) {
-      const usage = await getUsage({
-        keyPrefix: "cover-search:provider",
-        subject: providerCode,
-        window: "day",
-        limit: dailyLimit,
-      })
-      if (!usage.ok) return "rate-limit-unavailable" as const
-      if (dailyLimit - usage.used <= quotaReserve) return "provider-daily-limit" as const
-    }
-
-    return canSearchProvider(providerCode)
   }
 }

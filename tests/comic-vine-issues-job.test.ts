@@ -34,11 +34,11 @@ stub("../src/db/queries/cover-settings", {
   getCoverSettings: async () => ({ providerRequestTimeoutMs: 1000 }), getCoverProviderSettings: async () => [{ mediaType: "comic", providerCode: "comic-vine", enabled: true }],
   getCoverProviderRateLimits: async () => [], getCoverProviderCredentialsForSearch: async () => ({}),
 });
-stub("../src/lib/covers/rate-limits", { createProviderCoverSearchRateLimiter: () => ({ canSearchProvider: async () => true }), wrapProviderSearchWithReserve: () => async () => true });
 stub("../src/lib/providers/comic-vine-service", {
   getLinkedComicVineIssueIds: async (id: number) => linked.get(id) ?? new Set<string>(),
   getSavedComicVineBundle: async () => ({ primary: { id: 1, providerCode: "comic-vine", externalId: "1", payloadHash: volumeHash, payload: { id: 1, count_of_issues: 7, issues: Array.from({ length: 7 }, (_, i) => ({ id: i + 10 })) } } }),
-  fetchComicVineSnapshot: async (descriptor: { externalId: string }) => {
+  fetchComicVineSnapshot: async (descriptor: { externalId: string }, _options: unknown, _volumeId: string, beforeRequest?: () => Promise<void>) => {
+    await beforeRequest?.();
     fetched.push(descriptor.externalId);
     if (descriptor.externalId === failIssue && transportFailure) throw new Error("network failure");
     if (descriptor.externalId === failIssue) throw Object.assign(new Error("HTTP 429"), { status: 429, retryAfterSeconds: 60 });

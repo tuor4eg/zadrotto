@@ -1,4 +1,5 @@
 import "server-only";
+import { ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { eq, sql } from "drizzle-orm";
 import { mediaItems, mediaItemMetadata, jobRuns } from "@/db/schema";
 import { getAnimeMissingCreatorRosterQuery } from "@/db/queries/anilist-creators-backfill";
@@ -45,6 +46,7 @@ export async function backfillAniListCreators(input: MetadataBackfillPayload & {
       });
     } catch (error) {
       input.signal?.throwIfAborted();
+      if (error instanceof ProviderRequestDeferredError) throw error;
       if (error instanceof Error && error.message === "provider-disabled") { result.skipped += items.length; return result; }
       if (error instanceof Error && isMetadataQuotaStopError(error.message)) result.stopError = error.message;
       else {

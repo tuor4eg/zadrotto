@@ -1,7 +1,8 @@
 import "./fixtures/server-runtime";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { describe, it } from "node:test";
+import { describe, it as nodeIt, type TestContext } from "node:test";
+import { withProviderBudgetRedis } from "@/lib/covers/provider-request-budget";
 
 import {
   parseCoverProviderRateLimitsFormInput,
@@ -68,6 +69,13 @@ const baseCandidate = {
   imageUrl: "https://example.com/dune.jpg",
   sourcePageUrl: "https://example.com/dune",
 } as const satisfies CoverCandidate;
+
+function it(name: string, run: (context: TestContext) => void | Promise<void>) {
+  return nodeIt(name, (context) => withProviderBudgetRedis(
+    async () => ({ eval: async () => [0, 0] }),
+    () => run(context),
+  ));
+}
 
 describe("cover candidates", () => {
   it("keeps the candidate display limit explicit", () => {
@@ -2564,11 +2572,13 @@ describe("cover settings form", () => {
     });
   });
 
-  it("parses provider daily rate limits", () => {
+  it("parses manual and background provider rate limits and accepts zero for background traffic", () => {
     const formData = new FormData();
 
     for (const { providerCode } of getCoverProviderDefaultSettings()) {
       formData.set(`providerSearchesPerDay:${providerCode}`, "1000");
+      formData.set(`providerBackgroundRequestsPerDay:${providerCode}`, "300");
+      formData.set(`providerBackgroundRequestsPerSecond:${providerCode}`, "0");
     }
 
     const parsed = parseCoverProviderRateLimitsFormInput(formData);
@@ -2576,8 +2586,19 @@ describe("cover settings form", () => {
     assert.equal(parsed.ok, true);
     assert.deepEqual(
       parsed.ok ? parsed.value.find((limit) => limit.providerCode === "anilist") : null,
-      { providerCode: "anilist", searchesPerDay: 1000 },
+      {
+        providerCode: "anilist",
+        searchesPerDay: 1000,
+        backgroundRequestsPerDay: 300,
+        backgroundRequestsPerSecond: 0,
+      },
     );
+
+    formData.set("providerBackgroundRequestsPerDay:anilist", "-1");
+    assert.deepEqual(parseCoverProviderRateLimitsFormInput(formData), {
+      ok: false,
+      error: "invalid-limit",
+    });
   });
 });
 

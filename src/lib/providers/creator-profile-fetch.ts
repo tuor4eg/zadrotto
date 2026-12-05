@@ -1,3 +1,4 @@
+import { fetchCatalogRequest, getProviderRequestMode } from "@/lib/covers/provider-request-budget";
 import { parseMusicBrainzPersonImage } from "@/lib/creators/musicbrainz-person-image";
 import { getMusicBrainzArtistPhotos } from "./musicbrainz-photos";
 import { parseAniListPersonImage } from "@/lib/creators/anilist-person-image";
@@ -58,7 +59,7 @@ export async function fetchCreatorProfileRaw(input: CreatorProfileTarget, option
     const get = async (url: URL) => {
       await options.beforeRequest?.("roblox");
       requestStartedAt ??= await options.requestStartedAt();
-      const response = await (options.fetchImpl ?? fetch)(url, { headers: { accept: "application/json" }, redirect: "error", signal: withProviderTimeout(getActiveProviderRequestTimeoutMs(), options.signal) });
+      const response = await (options.fetchImpl ?? fetchCatalogRequest)(url, { headers: { accept: "application/json" }, redirect: "error", signal: withProviderTimeout(getActiveProviderRequestTimeoutMs(), options.signal) });
       if (!response.ok) {
         const retry = Math.ceil(retryAfterMs(response.headers.get("retry-after")) / 1000);
         await response.body?.cancel();
@@ -144,7 +145,7 @@ export async function fetchCreatorProfileRaw(input: CreatorProfileTarget, option
       signal: target.provider === "anilist" ? options.signal : withProviderTimeout(getActiveProviderRequestTimeoutMs(), options.signal) };
     const response = target.provider === "anilist"
       ? await (options.anilistFetch ?? fetchAniList)(url, init, { fetchImpl: options.fetchImpl, beforeRequest })
-      : target.provider === "tmdb" || target.provider === "comic-vine" ? await (options.fetchImpl ?? fetch)(url, init) : await (options.gameFetch ?? fetchGameProvider)(target.provider, url, init);
+      : target.provider === "tmdb" || target.provider === "comic-vine" ? await (options.fetchImpl ?? fetchCatalogRequest)(url, init) : await (options.gameFetch ?? fetchGameProvider)(target.provider, url, init, getProviderRequestMode() === "background");
     if (!response.ok) {
       const retry = Math.ceil(retryAfterMs(response.headers.get("retry-after")) / 1000);
       await response.body?.cancel();

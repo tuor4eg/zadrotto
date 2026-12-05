@@ -1,3 +1,4 @@
+import { fetchProviderRequest, ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { randomUUID } from "node:crypto";
 import { getRedisClient } from "@/lib/services/redis";
 import { JobError } from "@/lib/jobs/types";
@@ -50,11 +51,11 @@ export function createTmdbSeasonHttp(deps: { redis?: () => Promise<Redis | null>
       if (wait > 0) throw deferred(Math.max(1, Math.ceil(wait / 1000)));
       const signal = AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs)]);
       try {
-        await options.beforeRequest();
-        signal.throwIfAborted();
-        const response = await (deps.fetch ?? fetch)(`https://api.themoviedb.org/3/tv/${identity.seriesId}/season/${identity.seasonNumber}?language=ru-RU`, {
-          redirect: "error", signal, headers: { Authorization: `Bearer ${options.accessToken}`, accept: "application/json" },
-        });
+        const url = `https://api.themoviedb.org/3/tv/${identity.seriesId}/season/${identity.seasonNumber}?language=ru-RU`;
+        const init = { redirect: "error" as const, signal, headers: { Authorization: `Bearer ${options.accessToken}`, accept: "application/json" } };
+        const response = deps.fetch
+          ? await (async () => { await options.beforeRequest(); signal.throwIfAborted(); return deps.fetch!(url, init); })()
+          : await fetchProviderRequest("tmdb", url, init, { mode: "background", beforeRequest: options.beforeRequest });
         if (!response.ok) {
           const retryAfter = tmdbSeasonRetryAfter(response.headers.get("retry-after"));
           await response.body?.cancel();
@@ -67,7 +68,7 @@ export function createTmdbSeasonHttp(deps: { redis?: () => Promise<Redis | null>
         return await boundedJson(response, options.maxMib);
       } catch (error) {
         options.signal.throwIfAborted();
-        if (error instanceof JobError || error instanceof TmdbSeasonEpisodesError) throw error;
+        if (error instanceof ProviderRequestDeferredError || error instanceof JobError || error instanceof TmdbSeasonEpisodesError) throw error;
         if (error instanceof SyntaxError) throw new TmdbSeasonEpisodesError("invalid-season-response");
         if (error instanceof Error && error.message.startsWith("Слишком большой")) throw new TmdbSeasonEpisodesError("http-response-too-large");
         throw new TmdbSeasonEpisodesError(signal.aborted ? "http-timeout" : "http-network", true);

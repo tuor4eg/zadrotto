@@ -13,6 +13,8 @@ import {
 import {
   DEFAULT_COVER_CANDIDATE_LIMIT,
   DEFAULT_COVER_MAX_BYTES,
+  DEFAULT_PROVIDER_BACKGROUND_REQUESTS_PER_DAY,
+  DEFAULT_PROVIDER_BACKGROUND_REQUESTS_PER_SECOND,
   DEFAULT_PROVIDER_RESPONSE_MAX_MIB,
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   DEFAULT_TMDB_COVER_RESULT_SCAN_LIMIT,
@@ -62,6 +64,8 @@ export type CoverProviderCredentialStatus = {
 export type CoverProviderRateLimitValue = {
   providerCode: CoverProviderCode;
   searchesPerDay: number;
+  backgroundRequestsPerDay: number;
+  backgroundRequestsPerSecond: number;
   httpIntervalSeconds?: number;
 };
 
@@ -176,11 +180,12 @@ export async function getCoverSettings(): Promise<CoverSettingsValue> {
 
 export async function updateCoverSettings(
   input: CoverSettingsValue,
+  transaction?: DbTransaction,
 ): Promise<CoverSettingsValue> {
   const providerRequestTimeoutMs = resolveProviderRequestTimeoutMs(
     input.providerRequestTimeoutMs,
   );
-  const [settings] = await db
+  const [settings] = await (transaction ?? db)
     .insert(coverSettings)
     .values({
       id: COVER_SETTINGS_ID,
@@ -301,11 +306,13 @@ export async function updateCoverProviderSettings(
   return getCoverProviderSettings();
 }
 
-export async function getCoverProviderRateLimits(): Promise<CoverProviderRateLimitValue[]> {
-  const rows = await db
+export async function getCoverProviderRateLimits(transaction?: DbTransaction): Promise<CoverProviderRateLimitValue[]> {
+  const rows = await (transaction ?? db)
     .select({
       providerCode: providerRateLimits.providerCode,
       searchesPerDay: providerRateLimits.searchesPerDay,
+      backgroundRequestsPerDay: providerRateLimits.backgroundRequestsPerDay,
+      backgroundRequestsPerSecond: providerRateLimits.backgroundRequestsPerSecond,
       httpIntervalSeconds: providerRateLimits.httpIntervalSeconds,
     })
     .from(providerRateLimits);
@@ -315,41 +322,50 @@ export async function getCoverProviderRateLimits(): Promise<CoverProviderRateLim
       .map((row) => [row.providerCode, row]),
   );
 
-  return [...new Set(getKnownProviderCodes())].map((providerCode) => ({
-    providerCode,
-    httpIntervalSeconds: resolveMusicBrainzHttpIntervalSeconds(rowsByProviderCode.get(providerCode)?.httpIntervalSeconds),
-    searchesPerDay:
-      rowsByProviderCode.get(providerCode)?.searchesPerDay ?? DEFAULT_PROVIDER_SEARCHES_PER_DAY,
-  }));
+  return [...new Set(getKnownProviderCodes())].map((providerCode) => {
+    const row = rowsByProviderCode.get(providerCode);
+    return {
+      providerCode,
+      httpIntervalSeconds: resolveMusicBrainzHttpIntervalSeconds(row?.httpIntervalSeconds),
+      searchesPerDay: row?.searchesPerDay ?? DEFAULT_PROVIDER_SEARCHES_PER_DAY,
+      backgroundRequestsPerDay: row?.backgroundRequestsPerDay ?? DEFAULT_PROVIDER_BACKGROUND_REQUESTS_PER_DAY,
+      backgroundRequestsPerSecond: row?.backgroundRequestsPerSecond ?? DEFAULT_PROVIDER_BACKGROUND_REQUESTS_PER_SECOND,
+    };
+  });
 }
 
 export async function updateCoverProviderRateLimits(
   input: readonly CoverProviderRateLimitValue[],
+  transaction?: DbTransaction,
 ): Promise<CoverProviderRateLimitValue[]> {
   const values = input
     .filter((limit) => isKnownProviderCode(limit.providerCode))
     .map((limit) => ({
       providerCode: limit.providerCode,
       searchesPerDay: limit.searchesPerDay,
+      backgroundRequestsPerDay: limit.backgroundRequestsPerDay,
+      backgroundRequestsPerSecond: limit.backgroundRequestsPerSecond,
       httpIntervalSeconds: resolveMusicBrainzHttpIntervalSeconds(limit.httpIntervalSeconds),
       updatedAt: new Date(),
     }));
 
   if (values.length > 0) {
-    await db
+    await (transaction ?? db)
       .insert(providerRateLimits)
       .values(values)
       .onConflictDoUpdate({
         target: providerRateLimits.providerCode,
         set: {
           searchesPerDay: sql`excluded.searches_per_day`,
+          backgroundRequestsPerDay: sql`excluded.background_requests_per_day`,
+          backgroundRequestsPerSecond: sql`excluded.background_requests_per_second`,
           httpIntervalSeconds: sql`excluded.http_interval_seconds`,
           updatedAt: sql`excluded.updated_at`,
         },
       });
   }
 
-  return getCoverProviderRateLimits();
+  return getCoverProviderRateLimits(transaction);
 }
 
 export async function getCoverProviderImageSettings(): Promise<CoverProviderImageSetting[]> {

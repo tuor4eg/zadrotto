@@ -9,7 +9,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 
 import { db } from "@/db";
 import { entrySources, mediaItems } from "@/db/schema";
-import { lockAuthorForTransaction, runInTransaction } from "@/db/transaction";
+import { type DbTransaction, lockAuthorForTransaction, runInTransaction } from "@/db/transaction";
 import type { AuthorMediaItemInput } from "@/db/queries/media-items";
 import {
   getAuthorPrivateMediaItemLimitUsageForExecutor,
@@ -70,8 +70,9 @@ export async function getAuthorMediaItemByCreationRequestId(input: {
 
 export async function createAuthorPrivateMediaItemWithLimitCheck(
   input: CreateAuthorPrivateMediaItemInput,
+  transaction?: DbTransaction,
 ): Promise<CreateAuthorPrivateMediaItemResult> {
-  return runInTransaction(async (tx) => {
+  const work = async (tx: DbTransaction): Promise<CreateAuthorPrivateMediaItemResult> => {
     await lockClassificationMutations(tx);
     await lockAuthorForTransaction(tx, input.authorId);
 
@@ -163,5 +164,6 @@ export async function createAuthorPrivateMediaItemWithLimitCheck(
     await input.afterWrite?.(tx,item.id);
 
     return { ok: true, created: true, item };
-  });
+  };
+  return transaction ? work(transaction) : runInTransaction(work);
 }

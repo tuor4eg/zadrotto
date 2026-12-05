@@ -3,6 +3,7 @@ import { JobError } from "./types";
 export type JobManualPlacement = "general" | "domain" | "migration" | "none";
 
 const GENERAL = new Set([
+  "wikidata.refresh-external-ids",
   "media.musicbrainz-tracklists",
   "media.tmdb-season-episodes",
   "media.musicbrainz-discography-backfill",

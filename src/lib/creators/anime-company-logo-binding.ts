@@ -1,12 +1,10 @@
 import { animeCompanyLogoBindingsQuery, animeCompanyLogoCreatorQuery, animeCompanyLogoSourceName, animeCompanyLogoSourceAllowed, registerAnimeCompanyLogoCandidates } from "@/db/queries/anime-company-logo-binding";
 import { CreatorRequestError, resolveCreatorRequest } from "@/db/queries/creator-requests";
-import { getCoverProviderCredentialsForSearch, getCoverProviderRateLimits, getCoverProviderSettings } from "@/db/queries/cover-settings";
+import { getCoverProviderCredentialsForSearch, getCoverProviderSettings } from "@/db/queries/cover-settings";
 import { getProviderSnapshot, providerRequestStartedAt, saveProviderSnapshot, withSnapshotJobGuard, type SnapshotJobGuard } from "@/db/queries/provider-snapshots";
-import { createProviderCoverSearchRateLimiter, wrapProviderSearchWithReserve } from "@/lib/covers/rate-limits";
 import { fetchCreatorProfileSnapshot } from "@/lib/providers/creator-profile-service";
 import type { CreatorProfileTarget } from "@/lib/providers/creator-profile-targets";
 import { normalizeSearchText } from "@/lib/search/normalize";
-import { JobError } from "@/lib/jobs/types";
 import { canWriteCreatorImage } from "./image-policy";
 import { animeCompanySearchDescriptor, exactAnimeCompanyCandidates, fetchAnimeCompanySearch, parseAnimeCompanySearch } from "./anime-company-logo-search";
 
@@ -39,16 +37,21 @@ export async function ensureAnimeCompanyLogoBinding(creatorId: number, options: 
   const credentials = await d.credentials();
   const token = credentials.tmdb?.accessToken?.trim();
   if (!token) return { status: "unsupported" };
-  let beforeRequest = options.beforeRequest;
-  if (!beforeRequest) {
-    const limits = await getCoverProviderRateLimits();
-    const limiter = createProviderCoverSearchRateLimiter(limits);
-    const before = wrapProviderSearchWithReserve(limiter.canSearchProvider, limits, 100);
-    beforeRequest = async provider => { if (typeof await before(provider) === "string") throw new JobError("provider-deferred", "Ожидание доступного лимита TMDB.", { deferSeconds: 60 }); };
-  }
+  const beforeRequest = options.beforeRequest;
   if (!search || options.refresh) {
     const requestStartedAt = await d.started();
-    const payload = await d.search(query, { token, signal, beforeRequest: () => beforeRequest!("tmdb") });
+    const pageDescriptor = (page: number) => ({
+      ...descriptor, apiMethod: "search.company.page", requestParams: { ...descriptor.requestParams, page, ...(guard ? { runId: guard.runId } : {}) },
+    });
+    const payload = await d.search(query, {
+      token, signal, beforeRequest: beforeRequest ? () => beforeRequest("tmdb") : undefined,
+      ...(guard && {
+        loadPage: async (page: number) => (await d.saved(pageDescriptor(page)))?.payload,
+        savePage: async (page, payload) => {
+          await d.save({ ...pageDescriptor(page), payload, payloadHash: "", contentType: "application/json", requestStartedAt, fetchedAt: new Date() }, guard);
+        },
+      }),
+    });
     search = await d.save({ ...descriptor, payload, payloadHash: "", contentType: "application/json", requestStartedAt, fetchedAt: new Date() }, guard);
   }
   const payload = parseAnimeCompanySearch(search.payload);

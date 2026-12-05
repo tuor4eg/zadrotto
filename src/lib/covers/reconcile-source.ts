@@ -1,3 +1,4 @@
+import { ProviderRequestDeferredError } from "./provider-request-budget";
 import { CoverRecoveryError, type CoverReconcileMediaItem, type CoverRecoveryResolution } from './reconcile-model';
 import { type CoverSearchOptions, type MediaProvider } from './types';
 import { getCoverProvidersForMediaType, type CoverProviderRuntimeSetting } from './registry';
@@ -89,6 +90,7 @@ export function createCoverRecoveryResolver(loadRuntime: () => Promise<RecoveryR
         if (candidate) return { kind: 'candidate', candidate, exactImage: false, replacement: Boolean(attempt.source.specificImage || (item.coverUrl && !attempt.saved)) };
       } catch (error) {
         policy.signal.throwIfAborted();
+        if (error instanceof ProviderRequestDeferredError) throw new CoverRecoveryError(error.code, true, error.retryAfterSeconds);
         if (error instanceof CoverRecoveryError) throw error;
         const e = error as { code?: string; message?: string; retryAfterSeconds?: number; status?: number; permanent?: boolean };
         if ([400, 401, 403, 404, 410].includes(e.status ?? 0) || e.permanent) continue;
@@ -103,9 +105,8 @@ export function createCoverRecoveryResolver(loadRuntime: () => Promise<RecoveryR
 }
 
 async function loadRecoveryRuntime(): Promise<RecoveryRuntime> {
-  const [{ getCoverSettings, getCoverProviderSettings, getCoverProviderCredentialsForSearch, getCoverProviderRateLimits }, { COVER_PROVIDERS }, { createProviderCoverSearchRateLimiter, wrapProviderSearchWithReserve }] = await Promise.all([import('@/db/queries/cover-settings'), import('./providers'), import('./rate-limits')]);
-  const [settings, providerSettings, credentials, limits] = await Promise.all([getCoverSettings(), getCoverProviderSettings(), getCoverProviderCredentialsForSearch(), getCoverProviderRateLimits()]);
-  const limiter = createProviderCoverSearchRateLimiter(limits);
-  return { providers: COVER_PROVIDERS, settings: providerSettings, options: { candidateLimit: settings.candidateLimit, tmdbResultScanLimit: settings.tmdbResultScanLimit, requestTimeoutMs: settings.providerRequestTimeoutMs, providerCredentials: credentials, beforeProviderSearch: wrapProviderSearchWithReserve(limiter.canSearchProvider, limits, 100) } };
+  const [{ getCoverSettings, getCoverProviderSettings, getCoverProviderCredentialsForSearch }, { COVER_PROVIDERS }] = await Promise.all([import('@/db/queries/cover-settings'), import('./providers')]);
+  const [settings, providerSettings, credentials] = await Promise.all([getCoverSettings(), getCoverProviderSettings(), getCoverProviderCredentialsForSearch()]);
+  return { providers: COVER_PROVIDERS, settings: providerSettings, options: { candidateLimit: settings.candidateLimit, tmdbResultScanLimit: settings.tmdbResultScanLimit, requestTimeoutMs: settings.providerRequestTimeoutMs, providerCredentials: credentials } };
 }
 export const resolveRecoveryCover = createCoverRecoveryResolver(loadRecoveryRuntime);

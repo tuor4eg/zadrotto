@@ -138,6 +138,8 @@ export type MediaTitleMetadata = {
 };
 
 export type ProviderSearchOptions = {
+  providerRequestMode?: import("./provider-request-budget").ProviderRequestMode;
+  providerRateLimits?: readonly import("@/db/queries/cover-settings").CoverProviderRateLimitValue[];
   /** Connection checks must reach the provider rather than use a cached response. */
   bypassCache?: boolean;
   candidateLimit: number;

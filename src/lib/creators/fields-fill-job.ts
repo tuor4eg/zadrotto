@@ -10,14 +10,11 @@ import {
   readCreatorFieldsState,
   type CreatorFieldsState,
 } from "@/db/queries/creator-fields-fill";
-import { getCoverProviderRateLimits } from "@/db/queries/cover-settings";
 import { withSnapshotJobGuard, type SnapshotJobGuard } from "@/db/queries/provider-snapshots";
 import { GameProviderDeferredError } from "@/lib/covers/game-provider-budget";
-import { createProviderCoverSearchRateLimiter, wrapProviderSearchWithReserve } from "@/lib/covers/rate-limits";
 import { COVER_PROVIDER_LABELS } from "@/lib/covers/provider-settings";
 import { JobError, type JobHandlerDefinition } from "@/lib/jobs/types";
 import { fetchCreatorProfileSnapshot } from "@/lib/providers/creator-profile-service";
-import type { CreatorProfileTarget } from "@/lib/providers/creator-profile-targets";
 import { diagnosticMessage, inspectSources, snapshotSources, type SnapshotMap } from "./fields-fill-preview";
 import { snapshotItemError, snapshotItemErrorMessage } from "@/lib/providers/snapshot-item-errors";
 import { getSnapshotBatchSettings } from "@/lib/providers/snapshot-job-payload";
@@ -140,24 +137,13 @@ function nextProgress(progress: CreatorFieldsFillProgress, creatorId: number, re
   };
 }
 
-async function beforeProfileRequest() {
-  const limits = await getCoverProviderRateLimits();
-  const limiter = createProviderCoverSearchRateLimiter(limits);
-  const reserve = wrapProviderSearchWithReserve(limiter.canSearchProvider, limits, 100);
-  return async (provider: CreatorProfileTarget["provider"]) => {
-    if (typeof await reserve(provider) === "string") {
-      throw new JobError("provider-deferred", "Ожидание доступного лимита провайдера.", { deferSeconds: 60 });
-    }
-  };
-}
-
-async function fetchMissingSnapshots(state: CreatorFieldsState, snapshots: SnapshotMap, guard: SnapshotJobGuard, signal: AbortSignal, beforeRequest: Awaited<ReturnType<typeof beforeProfileRequest>>) {
+async function fetchMissingSnapshots(state: CreatorFieldsState, snapshots: SnapshotMap, guard: SnapshotJobGuard, signal: AbortSignal) {
   const errors: string[] = [];
   for (const source of inspectSources(state, snapshots)) {
     if (!source.target || !source.needsSnapshot) continue;
     signal.throwIfAborted();
     try {
-      await fetchCreatorProfileSnapshot(source.target, { includeDates: true, onlyMissing: true, signal, jobGuard: guard, beforeRequest });
+      await fetchCreatorProfileSnapshot(source.target, { includeDates: true, onlyMissing: true, signal, jobGuard: guard });
     } catch (error) {
       signal.throwIfAborted();
       if (error instanceof JobError) throw error;
@@ -196,15 +182,14 @@ export const creatorFieldsFillHandler: JobHandlerDefinition<CreatorFieldsFillPay
     const ids = payload.force && payload.creatorIds
       ? payload.creatorIds.filter(id => id > progress.afterId)
       : await creatorFieldsCandidates({ ...progress, creatorIds: payload.creatorIds, providers: payload.providers, fields: payload.fields, limit: remaining + 1 });
-    const beforeRequest = payload.fetchMissing && ids.length ? await beforeProfileRequest() : undefined;
 
     for (const creatorId of ids.slice(0, remaining)) {
       signal.throwIfAborted();
-      const state = beforeRequest ? await readCreatorFieldsState(creatorId) : null;
+      const state = payload.fetchMissing ? await readCreatorFieldsState(creatorId) : null;
       const current = state ? selectBindings(state, payload.providers) : null;
-      if (current && fieldsFor(current, payload.fields).length && beforeRequest) {
+      if (current && fieldsFor(current, payload.fields).length) {
         const previous = await readCreatorFieldsSnapshots(snapshotSources(current));
-        const errors = await fetchMissingSnapshots(current, previous, guard, signal, beforeRequest);
+        const errors = await fetchMissingSnapshots(current, previous, guard, signal);
         if (errors.length) {
           const next = nextProgress(progress, creatorId, { checked: true, failed: true, missing: true, messages: errors });
           await withSnapshotJobGuard(guard, tx => write(tx, next));

@@ -22,7 +22,7 @@ import { creators, jobRuns, mediaItems, mediaItemMetadata, providerSnapshots } f
 import { commitCreatorSnapshot, creatorSnapshotBatchQuery, getCreatorSnapshotState } from "@/db/queries/creator-provider-snapshots";
 import { fetchCreatorSnapshot, getSavedCreatorSnapshot } from "./creator-service";
 import { getCoverProviderCredentialsForSearch, getCoverProviderRateLimits, getCoverProviderSettings, getCoverSettings } from "@/db/queries/cover-settings";
-import { createProviderCoverSearchRateLimiter, wrapProviderSearchWithReserve } from "@/lib/covers/rate-limits";
+import { ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { upsertMediaItemMetadata } from "@/db/queries/media-item-metadata";
 import { attachProviderSnapshots, attachPartProviderSnapshot, withSnapshotJobGuard, type SnapshotJobGuard } from "@/db/queries/provider-snapshots";
 import { JobError, type JobHandlerDefinition } from "@/lib/jobs/types";
@@ -46,10 +46,6 @@ async function runCreatorSnapshots(payload: SnapshotJobPayload, guard: SnapshotJ
   };
   await checkpoint(guard, { ...payload, checkpoint: state });
   const batch = getSnapshotBatchSettings({ ...payload, checkpoint: state });
-  const tmdbNetwork = payload.provider === "tmdb" && payload.operation !== "process";
-  const limits = tmdbNetwork ? await getCoverProviderRateLimits() : [];
-  const limiter = createProviderCoverSearchRateLimiter(limits);
-  const beforeRequest = wrapProviderSearchWithReserve(limiter.canSearchProvider, limits, 100);
   const candidates = await creatorSnapshotBatchQuery({ afterId: state.afterId, throughId: state.throughId, creatorIds: payload.creatorIds, batchSize: batch.remaining,
     onlyMissingSnapshots: payload.onlyMissingSnapshots, retryId: state.retryId, provider: payload.provider === "tmdb" ? "tmdb" : "fantlab" });
   for (const row of candidates.slice(0, batch.remaining)) {
@@ -64,7 +60,7 @@ async function runCreatorSnapshots(payload: SnapshotJobPayload, guard: SnapshotJ
       if (creator.bindings.length !== 1) throw new Error(creator.bindings.length ? "CREATOR_BINDING_AMBIGUOUS" : "CREATOR_BINDING_MISSING");
       const binding = creator.bindings[0];
       const target = { provider: "tmdb" as const, resourceType: "person" as const, externalId: binding.externalCreatorId.replace(/^person:/, "") };
-      const snapshot = payload.provider === "tmdb" ? (payload.operation === "process" ? await getSavedCreatorProfileSnapshot(target) : await fetchCreatorProfileSnapshot(target, { signal, jobGuard: guard, reuseAfter, onlyMissing: payload.onlyMissingSnapshots, beforeRequest: async provider => { if (typeof await beforeRequest(provider) === "string") throw new JobError("provider-deferred", "Лимит запросов TMDB исчерпан.", { deferSeconds: 60 }); } })) : payload.operation === "process" ? await getSavedCreatorSnapshot(binding.externalCreatorId)
+      const snapshot = payload.provider === "tmdb" ? (payload.operation === "process" ? await getSavedCreatorProfileSnapshot(target) : await fetchCreatorProfileSnapshot(target, { signal, jobGuard: guard, reuseAfter, onlyMissing: payload.onlyMissingSnapshots })) : payload.operation === "process" ? await getSavedCreatorSnapshot(binding.externalCreatorId)
         : await fetchCreatorSnapshot(binding.externalCreatorId, { signal, jobGuard: guard,
           reuseAfter: payload.onlyMissingSnapshots ? new Date(0) : reuseAfter });
       signal.throwIfAborted();
@@ -75,6 +71,7 @@ async function runCreatorSnapshots(payload: SnapshotJobPayload, guard: SnapshotJ
       state = { ...next, diagnostics: [...(next.diagnostics ?? []), ...(result.diagnostics.length ? [{ id: row.id, codes: result.diagnostics }] : [])].slice(-100) };
     } catch (error) {
       signal.throwIfAborted();
+      if (error instanceof ProviderRequestDeferredError) throw error;
       if (error instanceof JobError && ["lease-lost", "provider-deferred"].includes(error.code)) throw error;
       const message = error instanceof Error ? error.message : "";
       const http = error && typeof error === "object" && "status" in error ? Number(error.status) : null;
@@ -123,8 +120,6 @@ export const providerSnapshotJobHandler: JobHandlerDefinition<SnapshotJobPayload
     const rows=candidates.slice(0,batch.remaining);
     const network=payload.operation==="refresh" || payload.operation==="refresh-process";
     const [settings,providerSettings,limits,credentials]=network ? await Promise.all([getCoverSettings(),getCoverProviderSettings(),getCoverProviderRateLimits(),getCoverProviderCredentialsForSearch()]) : [null,[],[],{}];
-    const limiter=createProviderCoverSearchRateLimiter(limits);
-    const before=wrapProviderSearchWithReserve(limiter.canSearchProvider,limits,100);
     for (const row of rows) {
       signal.throwIfAborted();
       if (payload.onlyMissingSnapshots) {
@@ -150,7 +145,7 @@ export const providerSnapshotJobHandler: JobHandlerDefinition<SnapshotJobPayload
           if (payload.operation !== "verify") await repairAniListCreatorSnapshotLinks(row.id, row.externalId, guard);
           const metadata = network ? await runWithProviderRequestTimeout(settings!.providerRequestTimeoutMs, () => fetchAniListMetadata({ provider: "anilist", externalId: row.externalId!, mediaType: "anime" }, {
             candidateLimit: 1, tmdbResultScanLimit: 1, requestTimeoutMs: settings!.providerRequestTimeoutMs,
-            providerResponseMaxMib: settings!.providerResponseMaxMib, beforeProviderSearch: before,
+            providerResponseMaxMib: settings!.providerResponseMaxMib, providerRequestMode: "background", providerRateLimits: limits,
             snapshotJobGuard: guard, snapshotReuseAfter: payload.onlyMissingSnapshots ? new Date(0) : run.createdAt, signal,
           })) : null;
           const saved = metadata ? null : await getSavedAniListMetadataBundle(row.externalId);
@@ -158,7 +153,7 @@ export const providerSnapshotJobHandler: JobHandlerDefinition<SnapshotJobPayload
         } else if (anime) {
           if (network) {
             const evidence=await runWithProviderRequestTimeout(settings!.providerRequestTimeoutMs, () => fetchAniListCreatorSnapshot({provider:row.provider as "anilist"|"jikan",externalId:row.externalId!,mediaType:"anime"}, {
-              candidateLimit:1,tmdbResultScanLimit:1,requestTimeoutMs:settings!.providerRequestTimeoutMs,providerResponseMaxMib:settings!.providerResponseMaxMib,beforeProviderSearch:before,snapshotJobGuard:guard,
+              candidateLimit:1,tmdbResultScanLimit:1,requestTimeoutMs:settings!.providerRequestTimeoutMs,providerResponseMaxMib:settings!.providerResponseMaxMib,providerRequestMode:"background",providerRateLimits:limits,snapshotJobGuard:guard,
               snapshotReuseAfter:payload.onlyMissingSnapshots ? new Date(0) : run.createdAt,signal,
             }));
             if (!evidence) throw new Error("ANILIST_MEDIA_MISSING");
@@ -170,7 +165,7 @@ export const providerSnapshotJobHandler: JobHandlerDefinition<SnapshotJobPayload
           }
         } else if (network) {
           const metadata=await (manga ? fetchMangaUpdatesMetadata : roblox ? fetchRobloxMetadata : comic ? fetchComicVineMetadata : boardgame ? fetchBggMetadata : game ? fetchGameMetadata : row.provider === "tmdb" ? row.mediaType === "series" ? fetchTmdbSeriesMetadata : fetchTmdbFilmMetadata : fetchBookMetadata)({provider:row.provider as import("./types").BookProviderCode | "tmdb" | "igdb" | "rawg" | "bgg" | "comic-vine" | "mangaupdates" | "roblox",externalId:row.externalId,mediaType:row.mediaType},{candidateLimit:1,tmdbResultScanLimit:1,requestTimeoutMs:settings!.providerRequestTimeoutMs,providerResponseMaxMib:settings!.providerResponseMaxMib,
-            providerCredentials:credentials,beforeProviderSearch:before,snapshotJobGuard:guard,snapshotReuseAfter:payload.onlyMissingSnapshots ? new Date(0) : run.createdAt,signal});
+            providerCredentials:credentials,providerRequestMode:"background",providerRateLimits:limits,snapshotJobGuard:guard,snapshotReuseAfter:payload.onlyMissingSnapshots ? new Date(0) : run.createdAt,signal});
           refs=metadata.snapshotReferences!;
         } else {
           const bundle = manga ? { ...(await getSavedMangaUpdatesBundle(row.id,row.externalId)), dependencies: [] } : roblox ? await getSavedRobloxBundle(row.externalId) : comic ? await getSavedComicVineBundle(row.id,row.externalId) : boardgame ? await getSavedBggBundle(row.externalId) : game ? await getSavedGameBundle(row.provider as "igdb" | "rawg", row.externalId) : row.provider === "tmdb" ? row.mediaType === "series" ? await getSavedTmdbSeriesBundle(row.externalId) : await getSavedTmdbFilmBundle(row.externalId) : await getSavedBookBundle(row.provider as import("./types").BookProviderCode,row.externalId);
@@ -231,6 +226,7 @@ export const providerSnapshotJobHandler: JobHandlerDefinition<SnapshotJobPayload
         state=nextState;
       } catch(error) {
         signal.throwIfAborted();
+        if (error instanceof ProviderRequestDeferredError) throw error;
         const code=error instanceof Error?error.message:"provider-error";
         if (code==="STALE_SNAPSHOT_JOB" || (error instanceof JobError && error.code==="lease-lost")) throw error;
         const retryAfter=error && typeof error==="object" && "retryAfterSeconds" in error ? Number(error.retryAfterSeconds) : null;

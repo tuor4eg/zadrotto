@@ -1,4 +1,5 @@
 import "server-only";
+import { fetchProviderRequest, getProviderRequestMode } from "@/lib/covers/provider-request-budget";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import type { DbTransaction } from "@/db/transaction";
@@ -30,13 +31,14 @@ export async function fetchTmdbFilmMetadata(input: TitleMetadataInput, options: 
   if (!token) throw new Error("provider-disabled");
   let primary = options.snapshotReuseAfter ? await getProviderSnapshot(descriptor) : null;
   if (!primary || primary.fetchedAt < options.snapshotReuseAfter!) {
-    const allowed = await options.beforeProviderSearch?.("tmdb");
+    const mode = options.providerRequestMode ?? getProviderRequestMode();
+    const allowed = mode === "interactive" ? await options.beforeProviderSearch?.("tmdb") : true;
     if (allowed === false || typeof allowed === "string") throw new Error(typeof allowed === "string" ? allowed : "provider-daily-limit");
     const url = new URL(`https://api.themoviedb.org/3/movie/${descriptor.externalId}`);
     url.searchParams.set("language", "ru-RU");
     url.searchParams.set("append_to_response", "credits");
     const requestStartedAt = await providerRequestStartedAt();
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}`, accept: "application/json" }, redirect: "error", signal: withProviderTimeout(getActiveProviderRequestTimeoutMs(), options.signal) });
+    const response = await fetchProviderRequest("tmdb", url, { headers: { Authorization: `Bearer ${token}`, accept: "application/json" }, redirect: "error", signal: withProviderTimeout(getActiveProviderRequestTimeoutMs(), options.signal) }, { mode, limits: options.providerRateLimits, chargeInteractive: false });
     if (!response.ok) {
       const retry = response.headers.get("retry-after");
       const retrySeconds = retry && /^\d+$/.test(retry) ? Number(retry) : retry ? Math.ceil((Date.parse(retry) - Date.now()) / 1000) : 60;

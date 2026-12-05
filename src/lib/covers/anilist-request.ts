@@ -1,3 +1,4 @@
+import { fetchProviderRequest, getProviderRequestMode } from "@/lib/covers/provider-request-budget";
 import { setTimeout as delay } from "node:timers/promises";
 import { getRedisClient } from "@/lib/services/redis";
 import { getActiveProviderRequestTimeoutMs, getActiveProviderRequestSignal, ProviderHttpError, withProviderTimeout } from "./providers/shared";
@@ -59,10 +60,13 @@ export async function fetchAniList(input: RequestInfo | URL, init: RequestInit =
   const redis = options.redis ?? await getRedisClient();
   if (!redis) throw new Error("rate-limit-unavailable");
   await acquire(redis, signal);
-  await options.beforeRequest?.();
-  signal.throwIfAborted();
-  const response = await (options.fetchImpl ?? fetch)(input, { ...init,
-    signal: withProviderTimeout(getActiveProviderRequestTimeoutMs(), signal), redirect: "error" });
+  const request = { ...init, signal: withProviderTimeout(getActiveProviderRequestTimeoutMs(), signal), redirect: "error" as const };
+  const mode = getProviderRequestMode();
+  const response = options.fetchImpl
+    ? await (async () => { await options.beforeRequest?.(); signal.throwIfAborted(); return options.fetchImpl!(input, request); })()
+    : await fetchProviderRequest("anilist", input instanceof Request ? input.url : input, request, {
+      mode, chargeInteractive: false, beforeRequest: mode === "interactive" ? options.beforeRequest : undefined,
+    });
   if (response.status === 429 || (response.ok && response.headers.get("x-ratelimit-remaining") === "0")) {
     const cooldownMs = aniListRetryAfterSeconds(response.headers) * 1000 + 1000;
     try {

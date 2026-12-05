@@ -3,21 +3,11 @@ import { db } from "@/db";
 import { jobRuns } from "@/db/schema";
 import { creatorImagesBatchQuery, creatorImagesScopeQuery, validateCreatorImageFilters } from "@/db/queries/creator-images";
 import { withSnapshotJobGuard, type SnapshotJobGuard } from "@/db/queries/provider-snapshots";
-import { getCoverProviderRateLimits } from "@/db/queries/cover-settings";
-import { createProviderCoverSearchRateLimiter, wrapProviderSearchWithReserve } from "@/lib/covers/rate-limits";
 import { GameProviderDeferredError } from "@/lib/covers/game-provider-budget";
 import { JobError, type JobHandlerDefinition } from "@/lib/jobs/types";
 import { fillCreatorImage } from "./image-fill";
 import { parseCreatorImageRefreshPayload, parseCreatorImageFillPayload, parseCreatorImagesPayload, type CreatorImageCheckpoint, type CreatorImagesPayload } from "./image-policy";
 
-async function imageBeforeRequest() {
-  const limits = await getCoverProviderRateLimits();
-  const limiter = createProviderCoverSearchRateLimiter(limits);
-  const before = wrapProviderSearchWithReserve(limiter.canSearchProvider, limits, 100);
-  return async (provider: Parameters<typeof before>[0]) => {
-    if (typeof await before(provider) === "string") throw new JobError("provider-deferred", "Ожидание доступного лимита провайдера.", { deferSeconds: 60 });
-  };
-}
 export function creatorImageError(error: unknown): JobError {
   if (error instanceof JobError) return error;
   if (error instanceof GameProviderDeferredError) return new JobError(error.code, "Ожидание доступного лимита провайдера.", { deferSeconds: error.retryAfterSeconds });
@@ -35,12 +25,12 @@ export const creatorImageFillHandler: JobHandlerDefinition<ReturnType<typeof par
     if (!lockToken) throw new JobError("lease-lost", "Задача потеряла право выполнения.", { retryable: false });
     const guard = { runId, lockToken };
     try {
-      const outcome = await fillCreatorImage(payload.creatorId, signal, { guard, bindingFingerprint: payload.bindingFingerprint, refreshCompanySearch: payload.refreshCompanySearch, beforeRequest: await imageBeforeRequest() });
+      const outcome = await fillCreatorImage(payload.creatorId, signal, { guard, bindingFingerprint: payload.bindingFingerprint, refreshCompanySearch: payload.refreshCompanySearch });
       await withSnapshotJobGuard(guard, async tx => { await tx.update(jobRuns).set({ payload: { ...payload, outcome }, updatedAt: new Date() }).where(eq(jobRuns.id, runId)); });
     } catch (error) { signal.throwIfAborted(); throw creatorImageError(error); }
   },
 };
-export async function runCreatorImagesBatch(input: CreatorImagesPayload, guard: SnapshotJobGuard, signal: AbortSignal, dependencies: { fill?: typeof fillCreatorImage; beforeRequest?: Awaited<ReturnType<typeof imageBeforeRequest>> } = {}) {
+export async function runCreatorImagesBatch(input: CreatorImagesPayload, guard: SnapshotJobGuard, signal: AbortSignal, dependencies: { fill?: typeof fillCreatorImage; beforeRequest?: NonNullable<Parameters<typeof fillCreatorImage>[2]>["beforeRequest"] } = {}) {
   const [run] = await db.select({ payload: jobRuns.payload }).from(jobRuns).where(eq(jobRuns.id, guard.runId));
   const payload = parseCreatorImagesPayload(run?.payload ?? input);
   await validateCreatorImageFilters(payload);
@@ -55,7 +45,7 @@ export async function runCreatorImagesBatch(input: CreatorImagesPayload, guard: 
   });
   await save(state);
   if (!state.total) return;
-  const beforeRequest = dependencies.beforeRequest ?? await imageBeforeRequest();
+  const beforeRequest = dependencies.beforeRequest;
   const rows = await creatorImagesBatchQuery({ ...payload, afterId: state.afterId, throughId: state.throughId });
   for (const row of rows.slice(0, payload.batchSize)) {
     signal.throwIfAborted();
@@ -99,7 +89,7 @@ export const creatorImageRefreshHandler: JobHandlerDefinition<ReturnType<typeof 
     if (!lockToken) throw new JobError("lease-lost", "Задача потеряла право выполнения.", { retryable: false });
     const guard = { runId, lockToken };
     try {
-      const outcome = await fillCreatorImage(payload.creatorId, signal, { guard, refreshBindingId: payload.bindingId, beforeRequest: await imageBeforeRequest() });
+      const outcome = await fillCreatorImage(payload.creatorId, signal, { guard, refreshBindingId: payload.bindingId });
       await withSnapshotJobGuard(guard, async tx => { await tx.update(jobRuns).set({ payload: { ...payload, outcome }, updatedAt: new Date() }).where(eq(jobRuns.id, runId)); });
     } catch (error) { signal.throwIfAborted(); throw creatorImageError(error); }
   },

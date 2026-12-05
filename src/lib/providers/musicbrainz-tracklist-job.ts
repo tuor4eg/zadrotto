@@ -25,6 +25,7 @@ export const musicBrainzTracklistHandler: JobHandlerDefinition<TracklistPayload>
     const state = { attempts: 0, processed: 0, cached: 0, failed: 0, ...payload.checkpoint,
       albumsProcessed: payload.checkpoint?.albumsProcessed ?? 0, startedAt: payload.checkpoint?.startedAt ?? new Date().toISOString() };
     const budgets = { maxAlbums: payload.maxAlbums, maxRuntimeSeconds: payload.maxRuntimeSeconds };
+    if (state.stage === "waiting-for-provider") state.startedAt = new Date().toISOString();
     const deadlineAt = Date.parse(state.startedAt) + payload.maxRuntimeSeconds * 1000;
     const save = () => saveTracklistProgress(guard, payload.limit, state, budgets);
     const stop = async (stage: string) => { state.stage = stage; await save(); };
@@ -109,6 +110,10 @@ export const musicBrainzTracklistHandler: JobHandlerDefinition<TracklistPayload>
         await stop("time-budget-exhausted"); return;
       }
       if (error instanceof JobError) {
+        if (error.deferSeconds !== null && ["provider-rate-limit", "provider-daily-limit", "rate-limit-unavailable", "provider-background-paused"].includes(error.code)) {
+          await stop("waiting-for-provider");
+          throw error;
+        }
         if (error.deferSeconds !== null) error.deferSeconds = Math.max(1, Math.min(error.deferSeconds, Math.ceil((deadlineAt - Date.now()) / 1000)));
         throw error;
       }

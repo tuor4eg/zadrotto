@@ -26,7 +26,11 @@ export async function runInDomainEventTransaction<TResult>(
     ) => Promise<PersistedDomainEvent<TType>[]>,
   ) => Promise<TResult>,
   onStage?: (name: string) => void,
+  transaction?: DbTransaction,
 ) {
+  if (transaction) {
+    return callback(transaction, event => appendDomainEvent(transaction, event), events => appendDomainEvents(transaction, events));
+  }
   const eventIds: string[] = [];
   onStage?.("transaction.acquireAndBegin");
   const result = await db.transaction(async (tx) => {

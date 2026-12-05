@@ -1,3 +1,4 @@
+import { fetchCatalogRequest, ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { withProviderTimeout } from "./shared";
 import type {
   CoverCandidate,
@@ -98,6 +99,7 @@ async function fetchRobloxJson(
     try {
       return await response.json();
     } catch (error) {
+      if (error instanceof ProviderRequestDeferredError) throw error;
       throw new RobloxProviderError(
         "provider-invalid-response",
         "Roblox API returned invalid JSON.",
@@ -105,6 +107,7 @@ async function fetchRobloxJson(
       );
     }
   } catch (error) {
+      if (error instanceof ProviderRequestDeferredError) throw error;
     if (error instanceof RobloxProviderError) throw error;
     if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
       throw new RobloxProviderError("provider-timeout", "Roblox API timed out.", { cause: error });
@@ -168,7 +171,7 @@ function buildGameThumbnailsUrl(universeId: number, count: number) {
 }
 
 export function createRobloxProvider(dependencies: RobloxProviderDependencies = {}): MediaProvider {
-  const fetchImplementation = dependencies.fetch ?? globalThis.fetch;
+  const fetchImplementation = dependencies.fetch ?? ((url, init) => fetchCatalogRequest(new URL(String(url)), init ?? {}));
   const searchAdapter = dependencies.searchAdapter ?? robloxSearchAdapter;
   const timeoutMs = dependencies.timeoutMs ?? API_TIMEOUT_MS;
 
@@ -190,7 +193,8 @@ export function createRobloxProvider(dependencies: RobloxProviderDependencies = 
               timeoutMs,
             ),
           );
-        } catch {
+        } catch (error) {
+          if (error instanceof ProviderRequestDeferredError) throw error;
           // Icons are optional for discovery and must not hide valid search candidates.
         }
       }

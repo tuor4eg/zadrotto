@@ -1,3 +1,4 @@
+import { fetchCatalogRequest } from "@/lib/covers/provider-request-budget";
 import { createHash } from "node:crypto";
 import { getActiveProviderRequestTimeoutMs, ProviderHttpError, withProviderTimeout } from "@/lib/covers/providers/shared";
 import { acquireFantlabRequestSlot, retryAfterMs } from "@/lib/creators/fantlab-api";
@@ -54,7 +55,7 @@ export async function fetchBookSnapshot(descriptor: SnapshotDescriptor, options:
   try {
     requestStartedAt = await options.requestStartedAt();
     const timeoutMs = descriptor.providerCode === "fantlab" ? Math.min(15_000, getActiveProviderRequestTimeoutMs()) : getActiveProviderRequestTimeoutMs();
-    const response = await (options.fetchImpl ?? fetch)(url, { headers: { accept: "application/json" }, redirect: "error", signal: withProviderTimeout(timeoutMs, parentSignal) });
+    const response = await (options.fetchImpl ?? fetchCatalogRequest)(url, { headers: { accept: "application/json" }, redirect: "error", signal: withProviderTimeout(timeoutMs, parentSignal) });
     if (!response.ok) {
       cooldownMs = retryAfterMs(response.headers.get("retry-after"));
       await response.body?.cancel();

@@ -1,3 +1,4 @@
+import { COLLECTION_IMPORT_JOB } from "@/lib/collection-import/background-model";
 import { JOB_SCHEDULING_POLICY, buildJobRunValues, isJobPriority, isJobQueue, type JobQueue, type JobPriority, type JobRunValuesInput } from "@/lib/jobs/scheduling";
 export { buildJobRunValues } from "@/lib/jobs/scheduling";
 import { getRetiredJob } from "@/lib/jobs/retired";
@@ -188,6 +189,7 @@ export async function retryFailedJobRun(id: number, createdByAdminId: number | n
     if (!source) return null;
     const retired = getRetiredJob(source.type);
     if (retired) throw new JobError("job-type-retired", retired.reason, { retryable: false });
+    if (source.type === COLLECTION_IMPORT_JOB) throw new JobError("import-owner-required", "Повторить импорт может его владелец.", { retryable: false });
     if (source.type === "reputation.initialize") throw new JobError("reputation-subject-required", "Повторите инициализацию на странице репутации.", { retryable: false });
     const checkId = automoderationCheckId(source);
     if (checkId) {

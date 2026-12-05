@@ -232,6 +232,41 @@
       "when": 1796073929074,
       "tag": "0032_musicbrainz_work_author_priority",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796237804498,
+      "tag": "0033_wikidata_external_ids",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796240330153,
+      "tag": "0034_collection_imports",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796243248929,
+      "tag": "0035_collection_import_confirmation",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796281951305,
+      "tag": "0036_collection_import_kinopoisk_timeout",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796373182823,
+      "tag": "0037_provider_background_quotas",
+      "breakpoints": true
     }
   ]
 }

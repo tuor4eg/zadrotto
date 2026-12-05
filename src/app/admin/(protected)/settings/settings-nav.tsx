@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Archive, Library, Layers3, Bell, CircleHelp, ShieldCheck, Trophy, Users } from "lucide-react";
+import { Archive, Download, Library, Layers3, Bell, CircleHelp, ShieldCheck, Trophy, Users } from "lucide-react";
 
 import { cn } from "@/lib/common/utils";
 
@@ -39,6 +39,7 @@ const SETTINGS_NAV_ITEMS = [
     icon: CircleHelp,
   },
   { href: "/admin/settings/tier-lists", label: "Тир-листы", icon: Layers3 },
+  { href: "/admin/settings/collection-imports", label: "Импорт коллекций", icon: Download },
   {
     href: "/admin/settings/notifications",
     label: "Уведомления",

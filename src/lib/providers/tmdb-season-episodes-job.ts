@@ -1,8 +1,8 @@
 import "server-only";
-import { getCoverProviderCredentialsForSearch, getCoverProviderRateLimits, getCoverProviderSettings, getCoverSettings } from "@/db/queries/cover-settings";
+import { getCoverProviderCredentialsForSearch, getCoverProviderSettings, getCoverSettings } from "@/db/queries/cover-settings";
 import { applyTmdbSeasonEpisodes, claimTmdbSeasonEpisodes, saveSeasonEpisodesProgress } from "@/db/queries/tmdb-season-episodes";
 import { getProviderSnapshot, providerRequestStartedAt, saveProviderSnapshot } from "@/db/queries/provider-snapshots";
-import { createProviderCoverSearchRateLimiter } from "@/lib/covers/rate-limits";
+import { ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { JobError, type JobHandlerDefinition } from "@/lib/jobs/types";
 import { snapshotHash } from "./snapshot-values";
 import { describeTmdbSeasonSource, normalizeTmdbSeasonEpisodes, parseSeasonEpisodesPayload, seasonEpisodesRetryDelay, TMDB_SEASON_EPISODES_JOB, TMDB_SEASON_REFRESH_MS, TmdbSeasonEpisodesError, type SeasonEpisodesCheckpoint, type SeasonEpisodesPayload } from "./tmdb-season-episodes";
@@ -12,14 +12,10 @@ const runtime = {
   claim: claimTmdbSeasonEpisodes, apply: applyTmdbSeasonEpisodes, progress: saveSeasonEpisodesProgress,
   getSnapshot: getProviderSnapshot, saveSnapshot: saveProviderSnapshot, requestStartedAt: providerRequestStartedAt, http: tmdbSeasonHttp,
   async configuration() {
-    const [providers, credentials, settings, rateLimits] = await Promise.all([getCoverProviderSettings(), getCoverProviderCredentialsForSearch(), getCoverSettings(), getCoverProviderRateLimits()]);
-    const limiter = createProviderCoverSearchRateLimiter(rateLimits);
+    const [providers, credentials, settings] = await Promise.all([getCoverProviderSettings(), getCoverProviderCredentialsForSearch(), getCoverSettings()]);
     return { enabled: providers.some(p => p.mediaType === "series" && p.providerCode === "tmdb" && p.enabled), accessToken: credentials.tmdb?.accessToken?.trim(),
       timeoutMs: settings.providerRequestTimeoutMs, maxMib: settings.providerResponseMaxMib,
-      beforeRequest: async () => {
-        const allowed = await limiter.canSearchProvider("tmdb");
-        if (allowed !== true) throw new JobError(allowed === "rate-limit-unavailable" ? allowed : "provider-daily-limit", "Ожидание квоты TMDB.", { deferSeconds: allowed === "rate-limit-unavailable" ? 60 : 3600 });
-      } };
+      beforeRequest: async () => {} };
   },
 };
 
@@ -32,7 +28,8 @@ export function createTmdbSeasonEpisodesHandler(dependencies: Partial<typeof run
       if (!lockToken) throw new JobError("lease-lost", "Задача потеряла право выполнения.", { retryable: false });
       const payload = parseSeasonEpisodesPayload(rawPayload), guard = { runId, lockToken };
       const state: SeasonEpisodesCheckpoint = { attempts: 0, processed: 0, cached: 0, failed: 0, seasonsProcessed: 0, startedAt: new Date().toISOString(), ...payload.checkpoint };
-      const deadlineAt = Date.parse(state.startedAt) + payload.maxRuntimeSeconds * 1000;
+      const deadlineAt = (state.stage === "waiting-for-provider" ? Date.now() : Date.parse(state.startedAt)) + payload.maxRuntimeSeconds * 1000;
+      if (state.stage === "waiting-for-provider") state.startedAt = new Date().toISOString();
       const save = () => deps.progress(guard, payload, state);
       const stop = async (stage: string) => { state.stage = stage; await save(); };
       const exhausted = () => Date.now() >= deadlineAt ? "time-budget-exhausted" : state.seasonsProcessed >= payload.maxSeasons ? "season-budget-exhausted" : state.attempts >= payload.limit ? "budget-exhausted" : null;
@@ -86,6 +83,10 @@ export function createTmdbSeasonEpisodesHandler(dependencies: Partial<typeof run
       } catch (error) {
         signal.throwIfAborted();
         if (Date.now() >= deadlineAt || activeSignal.aborted) { await stop("time-budget-exhausted"); return; }
+        if (error instanceof ProviderRequestDeferredError) {
+          await stop("waiting-for-provider");
+          throw error;
+        }
         if (error instanceof JobError) {
           if (error.deferSeconds !== null) error.deferSeconds = Math.max(1, Math.min(error.deferSeconds, Math.ceil((deadlineAt - Date.now()) / 1000)));
           throw error;

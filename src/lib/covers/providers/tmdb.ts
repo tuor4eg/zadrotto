@@ -8,6 +8,7 @@ import {
 } from "@/lib/covers/providers/shared";
 
 type TmdbSearchResponse = {
+  total_pages?: number;
   results?: Array<{
     id?: number;
     title?: string;
@@ -180,9 +181,10 @@ function getTmdbAverageEpisodeRuntimeMinutes(details: TmdbSeriesDetailsResponse)
   return null;
 }
 
-function createTmdbClient(input: { accessToken: string; mediaType: TmdbMediaType }) {
+function createTmdbClient(input: { accessToken: string; mediaType: TmdbMediaType; request?: typeof fetchSearchJson }) {
   const tmdbType = getTmdbType(input.mediaType);
   const headers = { Authorization: `Bearer ${input.accessToken}` };
+  const request = input.request ?? fetchSearchJson;
 
   return {
     tmdbType,
@@ -195,27 +197,79 @@ function createTmdbClient(input: { accessToken: string; mediaType: TmdbMediaType
         ...(releaseYear ? (tmdbType === "movie" ? { year: releaseYear } : { first_air_date_year: releaseYear }) : {}),
       });
 
-      return fetchSearchJson<TmdbSearchResponse>(url, { headers });
+      return request<TmdbSearchResponse>(url, { headers });
+    },
+    findByImdb(imdbId: string) {
+      const url = buildUrl(`https://api.themoviedb.org/3/find/${encodeURIComponent(imdbId)}`, {
+        external_source: "imdb_id", language: "ru-RU",
+      });
+      return request<{ movie_results?: TmdbSearchResponse["results"]; tv_results?: TmdbSearchResponse["results"] }>(url, { headers });
     },
     searchImages(id: number, originalLanguage: string | null | undefined) {
       const imagesUrl = buildUrl(`https://api.themoviedb.org/3/${tmdbType}/${id}/images`, {
         include_image_language: getUniqueTmdbImageLanguages(originalLanguage).join(","),
       });
 
-      return fetchSearchJson<TmdbImagesResponse>(imagesUrl, { headers });
+      return request<TmdbImagesResponse>(imagesUrl, { headers });
     },
     searchMetadata(id: number) {
       const metadataUrl = buildUrl(`https://api.themoviedb.org/3/${tmdbType}/${id}`, {
         language: "ru-RU",
       });
 
-      return fetchSearchJson<TmdbMovieDetailsResponse | TmdbSeriesDetailsResponse>(metadataUrl, { headers });
+      return request<(TmdbMovieDetailsResponse | TmdbSeriesDetailsResponse) & NonNullable<TmdbSearchResponse["results"]>[number]>(metadataUrl, { headers });
     },
     sourcePageUrl(id: number) {
       return `https://www.themoviedb.org/${tmdbType}/${id}`;
     },
     posterUrl(path: string) {
       return `https://image.tmdb.org/t/p/w780${path}`;
+    },
+  };
+}
+
+type TmdbWorkType = "film" | "series";
+
+export function createTmdbCandidateLookup(accessToken: string, request: typeof fetchSearchJson) {
+  function toCandidate(item: NonNullable<TmdbSearchResponse["results"]>[number], mediaType: TmdbWorkType) {
+    const title = getTmdbTitle(item, "").trim();
+    if (!title || !Number.isSafeInteger(item.id) || !item.id || item.id < 1) return null;
+    return {
+      externalId: String(item.id), mediaType, title,
+      originalTitle: getTmdbOriginalTitle(item, title), releaseYear: getTmdbYear(item),
+    };
+  }
+
+  return {
+    async byId(mediaType: TmdbWorkType, externalId: string) {
+      if (!/^[1-9]\d*$/.test(externalId) || !Number.isSafeInteger(Number(externalId))) throw new Error("invalid-tmdb-id");
+      const client = createTmdbClient({ accessToken, mediaType, request });
+      const result = await client.searchMetadata(Number(externalId));
+      if (String(result?.id) !== externalId) throw new Error("invalid-tmdb-response");
+      const candidate = toCandidate(result, mediaType);
+      if (!candidate) throw new Error("invalid-tmdb-response");
+      return candidate;
+    },
+    async byImdb(imdbId: string) {
+      const result = await createTmdbClient({ accessToken, mediaType: "film", request }).findByImdb(imdbId);
+      if (!Array.isArray(result?.movie_results) || !Array.isArray(result.tv_results)) throw new Error("invalid-tmdb-response");
+      return [...result.movie_results.map((item) => toCandidate(item, "film")),
+        ...result.tv_results.map((item) => toCandidate(item, "series"))].map((candidate) => {
+        if (!candidate) throw new Error("invalid-tmdb-response");
+        return candidate;
+      });
+    },
+    async byTitle(mediaType: TmdbWorkType, title: string, releaseYear: number) {
+      const result = await createTmdbClient({ accessToken, mediaType, request }).searchTitles(title, releaseYear);
+      if (!Array.isArray(result?.results) || !Number.isInteger(result.total_pages)) throw new Error("invalid-tmdb-response");
+      return {
+        candidates: result.results.map((item) => {
+          const candidate = toCandidate(item, mediaType);
+          if (!candidate) throw new Error("invalid-tmdb-response");
+          return candidate;
+        }),
+        incomplete: (result.total_pages ?? 0) > 1,
+      };
     },
   };
 }

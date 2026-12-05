@@ -11,33 +11,41 @@ test("game provider transport fails closed when Redis is unavailable",async()=>{
   assert.equal(calls,0);
 });
 
-test("game provider Redis admission shares ordinary/backfill daily quota and enforces slots",{skip:!process.env.GAME_PROVIDER_TEST_REDIS_URL},async()=>{
+test("game provider Redis admission separates interactive and background quotas and shares transport slots",{skip:!process.env.GAME_PROVIDER_TEST_REDIS_URL},async()=>{
   // The supplied Redis must be disposable: these are deliberately the production key names.
   const client=createClient({url:process.env.GAME_PROVIDER_TEST_REDIS_URL});
   await client.connect();
   let calls=0;
-  let limit:number|null=102;
   let response=()=>new Response("{}");
-  const request=createGameProviderFetch({redis:async()=>client,dailyLimit:async()=>limit,fetch:async()=>{calls++;return response();}});
-  const key=(provider:"igdb"|"rawg")=>getFixedWindowRateLimitKey({keyPrefix:"cover-search:provider",subject:provider,window:"day",limit:102});
+  const request=createGameProviderFetch({redis:async()=>client,limits:[
+    {providerCode:"rawg",searchesPerDay:102,backgroundRequestsPerDay:2,backgroundRequestsPerSecond:1},
+    {providerCode:"igdb",searchesPerDay:102,backgroundRequestsPerDay:2,backgroundRequestsPerSecond:1},
+  ],fetch:async()=>{calls++;return response();}});
+  const key=(provider:"igdb"|"rawg", background=false)=>getFixedWindowRateLimitKey({
+    keyPrefix:background ? "provider-background" : "cover-search:provider",subject:provider,window:"day",limit:background ? 2 : 102,
+  });
+  const resetSecond = () => client.del(["game-provider:rawg:second", "provider-background:rawg:second"]);
   try {
     await client.flushDb();
     await request("rawg","https://example.invalid",{},true);
-    assert.equal(await client.get(key("rawg")),"1");
+    assert.equal(await client.get(key("rawg",true)),"1");
+    assert.equal(await client.get(key("rawg")),null);
     await assert.rejects(request("rawg","https://example.invalid"),error=>error instanceof GameProviderDeferredError && error.code==="provider-rate-limit");
     assert.equal(calls,1);
-    assert.equal(await client.get(key("rawg")),"1");
-    await client.del("game-provider:rawg:second");
+    assert.equal(await client.get(key("rawg",true)),"1");
+    assert.equal(await client.get(key("rawg")),null);
+    await resetSecond();
     await request("rawg","https://example.invalid",{},true);
-    await client.del("game-provider:rawg:second");
+    await resetSecond();
     await assert.rejects(request("rawg","https://example.invalid",{},true),error=>error instanceof GameProviderDeferredError && error.code==="provider-daily-limit" && error.retryAfterSeconds>0);
+    await resetSecond();
     await request("rawg","https://example.invalid");
-    assert.equal(await client.get(key("rawg")),"3");
-    await client.del("game-provider:rawg:second");
+    assert.equal(await client.get(key("rawg")),"1");
+    assert.equal(await client.get(key("rawg",true)),"2");
+    await resetSecond();
     await client.set(key("rawg"),"102");
     await assert.rejects(request("rawg","https://example.invalid"),error=>error instanceof GameProviderDeferredError && error.code==="provider-daily-limit");
     await client.flushDb();
-    limit=null;
     await request("igdb","https://example.invalid");
     await request("igdb","https://example.invalid");
     await request("igdb","https://example.invalid");
@@ -46,9 +54,10 @@ test("game provider Redis admission shares ordinary/backfill daily quota and enf
     await client.flushDb();
     response=()=>new Response("{}",{status:429,headers:{"Retry-After":"17"}});
     await assert.rejects(request("rawg","https://example.invalid"),error=>error instanceof GameProviderDeferredError && error.retryAfterSeconds===17);
-    assert.ok(await client.pTTL("game-provider:rawg:cooldown")>15000);
+    assert.ok(await client.pTTL("provider-cooldown:rawg")>15000);
+    await resetSecond();
     const before=calls;
-    await assert.rejects(request("rawg","https://example.invalid"),error=>error instanceof GameProviderDeferredError && error.code==="provider-rate-limit");
+    await assert.rejects(request("rawg","https://example.invalid",{},true),error=>error instanceof GameProviderDeferredError && error.code==="provider-rate-limit" && error.retryAfterSeconds>1);
     assert.equal(calls,before);
     assert.equal(await client.zCard("game-provider:rawg:active"),0);
     await client.flushDb();

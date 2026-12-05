@@ -6,7 +6,7 @@ import { jobRuns, mediaItems, mediaItemMetadata } from "@/db/schema";
 import { applyComicVineIssueAggregation } from "@/db/queries/comic-vine-issue-aggregation";
 import { withSnapshotJobGuard } from "@/db/queries/provider-snapshots";
 import { getCoverSettings, getCoverProviderSettings, getCoverProviderRateLimits, getCoverProviderCredentialsForSearch } from "@/db/queries/cover-settings";
-import { createProviderCoverSearchRateLimiter, wrapProviderSearchWithReserve } from "@/lib/covers/rate-limits";
+import { ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { JobError, type JobHandlerContext } from "@/lib/jobs/types";
 import { getSavedComicVineBundle, fetchComicVineSnapshot, getLinkedComicVineIssueIds } from "./comic-vine-service";
 import { describeComicVineIssue } from "./comic-vine-adapter";
@@ -48,8 +48,6 @@ export async function runComicVineIssueItem(
       while (processed < ids.length && linked.has(ids[processed])) processed++;
       const [settings, providers, limits, credentials] = await Promise.all([getCoverSettings(), getCoverProviderSettings(), getCoverProviderRateLimits(), getCoverProviderCredentialsForSearch()]);
       if (!providers.some(provider => provider.mediaType === "comic" && provider.providerCode === "comic-vine" && provider.enabled !== false)) throw new JobError("provider-disabled", "Включите Comic Vine для комиксов.", { retryable: false });
-      const limiter = createProviderCoverSearchRateLimiter(limits);
-      const before = wrapProviderSearchWithReserve(limiter.canSearchProvider, limits, 100);
       const save = async (issue?: { id: number; payloadHash: string }) => {
         signal.throwIfAborted();
         await withSnapshotJobGuard(guard, async tx => {
@@ -63,16 +61,14 @@ export async function runComicVineIssueItem(
       while (processed < through) {
         signal.throwIfAborted();
         if (linked.has(ids[processed])) { processed++; continue; }
-        // Charge attempts before requesting, including failed requests and crash recovery.
-        await budget?.consume();
-        const issue = await fetchComicVineSnapshot(describeComicVineIssue(ids[processed]), { candidateLimit: 1, tmdbResultScanLimit: 1, requestTimeoutMs: settings.providerRequestTimeoutMs, providerResponseMaxMib: settings.providerResponseMaxMib, providerCredentials: credentials, beforeProviderSearch: before, snapshotJobGuard: guard, snapshotReuseAfter: new Date(0), signal }, item.externalId);
+        const issue = await fetchComicVineSnapshot(describeComicVineIssue(ids[processed]), { candidateLimit: 1, tmdbResultScanLimit: 1, requestTimeoutMs: settings.providerRequestTimeoutMs, providerResponseMaxMib: settings.providerResponseMaxMib, providerCredentials: credentials, providerRequestMode: "background", providerRateLimits: limits, snapshotJobGuard: guard, snapshotReuseAfter: new Date(0), signal }, item.externalId, budget ? () => budget.consume() : undefined);
         processed++;
         await save({ id: issue.id, payloadHash: issue.payloadHash });
       }
       if (processed < ids.length) throw new JobError("comic-issues-continue", `Обработано выпусков: ${processed}/${ids.length}.`, { deferSeconds: 1 });
     } catch (error) {
       signal.throwIfAborted();
-      if (error instanceof JobError || (error instanceof Error && error.message === "STALE_SNAPSHOT_JOB")) throw error;
+      if (error instanceof ProviderRequestDeferredError || error instanceof JobError || (error instanceof Error && error.message === "STALE_SNAPSHOT_JOB")) throw error;
       const deferral = snapshotProviderDeferral(error, payload.mediaItemId);
       if (deferral) throw new JobError("provider-deferred", deferral.message, { deferSeconds: deferral.deferSeconds });
       const safe = snapshotItemError(payload.mediaItemId, error);

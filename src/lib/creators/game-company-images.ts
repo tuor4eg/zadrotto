@@ -158,7 +158,7 @@ export const gameCompanyEnrichHandler: JobHandlerDefinition<{ provider: GameComp
     return { provider: row.provider, externalIds: row.externalIds as string[] };
   },
   async execute({ payload, signal, runId, lockToken }) {
-    try { await enrichGameCompanyProfiles(payload.provider, payload.externalIds, signal, false, lockToken ? { runId, lockToken } : undefined); }
+    try { await enrichGameCompanyProfiles(payload.provider, payload.externalIds, signal, true, lockToken ? { runId, lockToken } : undefined); }
     catch (error) {
       if (error instanceof GameProviderDeferredError) throw new JobError(error.code, "Ожидание доступного лимита провайдера.", { deferSeconds: error.retryAfterSeconds });
       throw error;

@@ -16,7 +16,8 @@ import { creatorFieldsFillHandler } from "@/lib/creators/fields-fill-job";
 import { creatorImageFillHandler, creatorImagesBackfillHandler, creatorImageRefreshHandler } from "@/lib/creators/image-jobs";
 import { tmdbDirectorApprovalHandler } from "@/lib/creators/tmdb-director-jobs";
 import { tmdbCompanyApprovalHandler } from "@/lib/creators/tmdb-company-jobs";
-import type { SnapshotJobGuard } from "@/db/queries/provider-snapshots";
+import { withSnapshotJobGuard, type SnapshotJobGuard } from "@/db/queries/provider-snapshots";
+import { cleanupCollectionImports } from "@/db/queries/collection-imports";
 import { providerSnapshotJobHandler } from "@/lib/providers/snapshot-job";
 import { platformLogosSyncHandler } from "@/lib/platforms/logo-sync-job";
 import { gameCompanyEnrichHandler } from "@/lib/creators/game-company-images";
@@ -56,6 +57,8 @@ import { processAutomoderationCheck } from "@/lib/automoderation/process";
 import { MEDIA_AUTOMODERATION_JOB_TYPE } from "@/lib/automoderation/model";
 import { JobError, type JobHandlerDefinition } from "./types";
 import { promoteEligibleTrustedAuthors } from "@/lib/reputation/service";
+import { collectionImportHandler } from "@/lib/collection-import/background-job";
+import { refreshWikidataExternalIds } from "@/lib/wikidata/refresh";
 
 function jobGuard(runId: number, lockToken?: string): SnapshotJobGuard | undefined {
   return lockToken ? {runId, lockToken} : undefined;
@@ -96,8 +99,11 @@ const jobHistoryCleanupHandler: JobHandlerDefinition<Record<string, never>> = {
   label: "Очистка истории фоновых задач",
   parsePayload: parseEmptyPayload,
   async execute({ runId, lockToken }) {
-    await cleanupJobRunHistory(new Date(), jobGuard(runId, lockToken));
-    await cleanupTierListQuotaHistory(jobGuard(runId, lockToken));
+    const guard = jobGuard(runId, lockToken);
+    const now = new Date();
+    await withSnapshotJobGuard(guard, (tx) => cleanupCollectionImports(tx, now));
+    await cleanupJobRunHistory(now, guard);
+    await cleanupTierListQuotaHistory(guard);
   },
 };
 
@@ -580,7 +586,28 @@ const creatorRequestApplyHandler: JobHandlerDefinition<{ requestId: number }> = 
   },
   async execute({ payload, signal, runId, lockToken }) { await applyCreatorRequest(payload.requestId, { signal, jobRunId: runId, jobGuard: jobGuard(runId, lockToken) }); },
 };
+const wikidataRefreshHandler: JobHandlerDefinition<Record<string, never>> = {
+  type: "wikidata.refresh-external-ids",
+  label: "Обновление справочника Wikidata",
+  parsePayload: parseEmptyPayload,
+  defaultTimeoutSeconds: 300,
+  defaultRetryBaseSeconds: 120,
+  async execute({ runId, lockToken, signal }) {
+    const startedAt = performance.now();
+    try {
+      const result = await refreshWikidataExternalIds({ runId, lockToken, signal });
+      console.info("Wikidata refresh completed", { runId, ...result });
+    } catch (error) {
+      const code = error instanceof JobError ? error.code : "execution-failed";
+      console.warn("Wikidata refresh failed", { runId, code, durationMs: Math.round(performance.now() - startedAt) });
+      throw error;
+    }
+  },
+};
+
 export const jobHandlerRegistry = createJobHandlerRegistry([
+  collectionImportHandler,
+  wikidataRefreshHandler,
   musicBrainzTracklistHandler,
   tmdbSeasonEpisodesHandler,
   musicBrainzDiscographyCleanupHandler,

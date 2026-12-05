@@ -2,6 +2,8 @@ import { MUSICBRAINZ_HTTP_INTERVAL_SECONDS } from "@/lib/providers/musicbrainz-h
 import {
   DEFAULT_COVER_CANDIDATE_LIMIT,
   DEFAULT_COVER_MAX_BYTES,
+  DEFAULT_PROVIDER_BACKGROUND_REQUESTS_PER_DAY,
+  DEFAULT_PROVIDER_BACKGROUND_REQUESTS_PER_SECOND,
   DEFAULT_PROVIDER_RESPONSE_MAX_MIB,
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   DEFAULT_TMDB_COVER_RESULT_SCAN_LIMIT,
@@ -53,6 +55,8 @@ export type CoverProviderSettingsFormInput = {
 export type CoverProviderRateLimitFormInput = {
   providerCode: CoverProviderCode;
   searchesPerDay: number;
+  backgroundRequestsPerDay: number;
+  backgroundRequestsPerSecond: number;
   httpIntervalSeconds?: number;
 };
 
@@ -219,8 +223,16 @@ export function parseCoverProviderRateLimitsFormInput(formData: FormData) {
       min: PROVIDER_DAILY_LIMIT_MIN,
       max: PROVIDER_DAILY_LIMIT_MAX,
     });
+    const backgroundRequestsPerDay = parseBoundedInteger({
+      value: String(formData.get(`providerBackgroundRequestsPerDay:${providerCode}`) ?? ""),
+      ...COVER_SETTINGS_FORM_LIMITS.providerBackgroundRequestsPerDay,
+    });
+    const backgroundRequestsPerSecond = parseBoundedInteger({
+      value: String(formData.get(`providerBackgroundRequestsPerSecond:${providerCode}`) ?? ""),
+      ...COVER_SETTINGS_FORM_LIMITS.providerBackgroundRequestsPerSecond,
+    });
 
-    if (!searchesPerDay.ok) {
+    if (!searchesPerDay.ok || !backgroundRequestsPerDay.ok || !backgroundRequestsPerSecond.ok) {
       return { ok: false as const, error: "invalid-limit" as const };
     }
 
@@ -233,6 +245,8 @@ export function parseCoverProviderRateLimitsFormInput(formData: FormData) {
     limits.push({
       providerCode,
       searchesPerDay: searchesPerDay.value,
+      backgroundRequestsPerDay: backgroundRequestsPerDay.value,
+      backgroundRequestsPerSecond: backgroundRequestsPerSecond.value,
       ...(interval?.ok ? { httpIntervalSeconds: interval.value } : {}),
     });
   }
@@ -269,5 +283,15 @@ export const COVER_SETTINGS_FORM_LIMITS = {
     min: PROVIDER_DAILY_LIMIT_MIN,
     max: PROVIDER_DAILY_LIMIT_MAX,
     defaultValue: 1000,
+  },
+  providerBackgroundRequestsPerDay: {
+    min: 0,
+    max: PROVIDER_DAILY_LIMIT_MAX,
+    defaultValue: DEFAULT_PROVIDER_BACKGROUND_REQUESTS_PER_DAY,
+  },
+  providerBackgroundRequestsPerSecond: {
+    min: 0,
+    max: 1000,
+    defaultValue: DEFAULT_PROVIDER_BACKGROUND_REQUESTS_PER_SECOND,
   },
 } as const;

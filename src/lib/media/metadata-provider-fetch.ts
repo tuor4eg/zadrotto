@@ -7,16 +7,14 @@ import {
   getCoverProviderSettings,
   getCoverSettings,
 } from "@/db/queries/cover-settings"
-import {
-  createProviderCoverSearchRateLimiter,
-  wrapProviderSearchWithReserve,
-} from "@/lib/covers/rate-limits"
+import { createProviderCoverSearchRateLimiter } from "@/lib/covers/rate-limits"
+import { getProviderRequestMode } from "@/lib/covers/provider-request-budget"
 import { getTitleMetadata, searchTitleCandidates, getMetadataProviderForMediaType } from "@/lib/covers/registry"
 import type { TitleMetadataInput, TitleSearchInput } from "@/lib/covers/types"
 import type { MetadataJobContext } from "@/lib/media/metadata-jobs"
 
 export async function createMetadataProviderJobContext(
-  quotaReserve: number,
+  _quotaReserve: number,
   snapshotJobGuard?: {runId:number;lockToken:string},
   signal?: AbortSignal,
 ): Promise<MetadataJobContext> {
@@ -37,11 +35,9 @@ export async function createMetadataProviderJobContext(
     requestTimeoutMs: coverSettings.providerRequestTimeoutMs,
     providerResponseMaxMib: coverSettings.providerResponseMaxMib,
     providerCredentials,
-    beforeProviderSearch: wrapProviderSearchWithReserve(
-      limiter.canSearchProvider,
-      providerRateLimits,
-      quotaReserve,
-    ),
+    providerRequestMode: getProviderRequestMode(),
+    providerRateLimits,
+    beforeProviderSearch: limiter.canSearchProvider,
   }
 
   return {

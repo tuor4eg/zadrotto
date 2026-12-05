@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 
-import { wrapProviderSearchWithReserve } from "@/lib/covers/rate-limits"
 import type { MediaTitleCandidate } from "@/lib/covers/types"
 import {
   runMetadataBackfill,
@@ -101,9 +100,10 @@ describe("metadata job schema and selection", () => {
     assert.match(refreshSource, /input\.mediaItemId \? 1 : input\.limit \?\? 20/)
   })
 
-  it("shares provider quota with the UI search limiter and a reserve", () => {
+  it("passes provider quota settings without using the interactive reserve", () => {
     assert.match(fetchSource, /createProviderCoverSearchRateLimiter\(/)
-    assert.match(fetchSource, /wrapProviderSearchWithReserve\(/)
+    assert.doesNotMatch(fetchSource, /wrapProviderSearchWithReserve\(/)
+    assert.match(fetchSource, /providerRequestMode: getProviderRequestMode\(\)/)
     assert.match(fetchSource, /limiter\.canSearchProvider/)
     assert.match(backfillSource, /quotaReserve \?\? 100/)
     assert.match(refreshSource, /quotaReserve \?\? 100/)
@@ -483,46 +483,6 @@ describe("metadata backfill and refresh runs", () => {
     assert.equal(result.skipped, 1)
     assert.deepEqual(attempts, [41, 42])
     assert.equal(upserts.length, 1)
-  })
-})
-
-describe("provider quota reserve", () => {
-  it("stops before incrementing when remaining quota is at the reserve", async () => {
-    const searched: string[] = []
-    const wrapped = wrapProviderSearchWithReserve(
-      async (providerCode) => {
-        searched.push(providerCode)
-        return true
-      },
-      [{ providerCode: "tmdb", searchesPerDay: 1000 }],
-      100,
-      async () => ({ ok: true, used: 900 }),
-    )
-
-    assert.equal(await wrapped("tmdb"), "provider-daily-limit")
-    assert.deepEqual(searched, [])
-  })
-
-  it("allows a search when remaining quota is above the reserve", async () => {
-    const wrapped = wrapProviderSearchWithReserve(
-      async () => true,
-      [{ providerCode: "tmdb", searchesPerDay: 1000 }],
-      100,
-      async () => ({ ok: true, used: 899 }),
-    )
-
-    assert.equal(await wrapped("tmdb"), true)
-  })
-
-  it("treats redis unavailability as a quota stop", async () => {
-    const wrapped = wrapProviderSearchWithReserve(
-      async () => true,
-      [{ providerCode: "tmdb", searchesPerDay: 1000 }],
-      100,
-      async () => ({ ok: false, error: "unavailable" }),
-    )
-
-    assert.equal(await wrapped("tmdb"), "rate-limit-unavailable")
   })
 })
 

@@ -1,3 +1,4 @@
+import { isCollectionImportEnabled } from "@/db/queries/collection-imports";
 import { hasPublicTags } from "@/db/queries/tags";
 import { getEnabledMediaTypeCodes } from "@/db/queries/media-types";
 import { getIncomingFriendRequestCount } from "@/db/queries/friends";
@@ -18,11 +19,12 @@ export async function getPublicSiteHeaderState(
     currentAuthor === undefined ? getCurrentAuthor() : Promise.resolve(currentAuthor),
     getCurrentAdminUser(),
   ]);
-  const [adminNotificationCount, activeQuiz, incomingFriendRequestCount, hasTags] = await Promise.all([
+  const [adminNotificationCount, activeQuiz, incomingFriendRequestCount, hasTags, collectionImportEnabled] = await Promise.all([
     adminUser ? getSubmittedModerationRequestCountForAdmin() : Promise.resolve(0),
     author ? getActiveQuiz() : Promise.resolve(null),
     author ? getIncomingFriendRequestCount(author.id) : Promise.resolve(0),
     getEnabledMediaTypeCodes(author?.id).then(hasPublicTags),
+    author ? isCollectionImportEnabled() : false,
   ]);
   const [activeQuizParticipant, effectiveMediaTypes] = activeQuiz && author
     ? await Promise.all([
@@ -51,7 +53,7 @@ export async function getPublicSiteHeaderState(
       hasTags,
       adminNotificationCount,
       author: author
-        ? { avatarObjectKey: author.avatarObjectKey, name: author.name, id: author.id, incomingFriendRequestCount }
+        ? { avatarObjectKey: author.avatarObjectKey, name: author.name, id: author.id, incomingFriendRequestCount, collectionImportEnabled }
         : null,
       currentAdminUser: Boolean(adminUser),
       quiz: activeQuiz

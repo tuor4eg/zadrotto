@@ -30,11 +30,13 @@ const initialState: UpdateCoverSettingsState = {
 
 export function ProviderLimitsForm({
   providerRateLimits,
-  providerRateLimitUsage,
+  manualUsage,
+  backgroundUsage,
   settings,
 }: {
   providerRateLimits: CoverProviderRateLimitValue[];
-  providerRateLimitUsage: ProviderCoverSearchRateLimitUsage[];
+  manualUsage: ProviderCoverSearchRateLimitUsage[];
+  backgroundUsage: ProviderCoverSearchRateLimitUsage[];
   settings: CoverSettingsValue;
 }) {
   const [state, formAction, isPending] = useActionState(
@@ -45,9 +47,8 @@ export function ProviderLimitsForm({
     ...(state.success ? [{ id: "success", tone: "success" as const, text: state.success }] : []),
     ...(state.error ? [{ id: "error", tone: "error" as const, text: state.error }] : []),
   ] satisfies AdminToast[];
-  const usageByProviderCode = new Map(
-    providerRateLimitUsage.map((usage) => [usage.providerCode, usage.used]),
-  );
+  const manualUsageByProvider = new Map(manualUsage.map(({ providerCode, used }) => [providerCode, used]));
+  const backgroundUsageByProvider = new Map(backgroundUsage.map(({ providerCode, used }) => [providerCode, used]));
 
   return (
     <div className="grid gap-5">
@@ -62,20 +63,10 @@ export function ProviderLimitsForm({
           <legend className="px-1 text-xs font-semibold uppercase tracking-[0.14em] text-stone-500">
             Внешние запросы
           </legend>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <NumberField
-              id="musicbrainz-http-interval-seconds"
-              label="Интервал запросов MusicBrainz HTTP API, сек"
-              name="musicbrainzHttpIntervalSeconds"
-              min={MUSICBRAINZ_HTTP_INTERVAL_SECONDS.min}
-              max={MUSICBRAINZ_HTTP_INTERVAL_SECONDS.max}
-              defaultValue={String(providerRateLimits.find(limit => limit.providerCode === "musicbrainz")?.httpIntervalSeconds ?? MUSICBRAINZ_HTTP_INTERVAL_SECONDS.defaultValue)}
-              disabled={isPending}
-              description="Общая пауза между HTTP-запросами всех воркеров. По умолчанию 10 секунд. Не влияет на SQL, CAA и Wikimedia."
-            />
+          <div className="grid gap-4 sm:grid-cols-2">
             <NumberField
               id="provider-request-timeout-seconds"
-              label="Таймаут запросов к внешним каталогам, сек"
+              label="Таймаут запроса, сек"
               name="providerRequestTimeoutSeconds"
               min={COVER_SETTINGS_FORM_LIMITS.providerRequestTimeoutSeconds.min}
               max={COVER_SETTINGS_FORM_LIMITS.providerRequestTimeoutSeconds.max}
@@ -83,7 +74,6 @@ export function ProviderLimitsForm({
                 settings.providerRequestTimeoutMs,
               )}
               disabled={isPending}
-              description="Максимальное время ожидания ответа от внешнего каталога. При превышении запрос прерывается и провайдер считается временно недоступным."
             />
             <NumberField
               id="provider-response-max-mib"
@@ -93,34 +83,86 @@ export function ProviderLimitsForm({
               max={COVER_SETTINGS_FORM_LIMITS.providerResponseMaxMib.max}
               defaultValue={settings.providerResponseMaxMib.toString()}
               disabled={isPending}
-              description="Лимит на один JSON-ответ при загрузке снимков метаданных внешних каталогов, в том числе TMDB."
             />
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {providerRateLimits.map((providerLimit) => (
-              <NumberField
-                key={providerLimit.providerCode}
-                id={`cover-provider-daily-limit-${providerLimit.providerCode}`}
-                label={COVER_PROVIDER_LABELS[providerLimit.providerCode]}
-                name={`providerSearchesPerDay:${providerLimit.providerCode}`}
-                min={COVER_SETTINGS_FORM_LIMITS.providerSearchesPerDay.min}
-                max={COVER_SETTINGS_FORM_LIMITS.providerSearchesPerDay.max}
-                defaultValue={providerLimit.searchesPerDay.toString()}
-                disabled={isPending}
-                description={formatProviderRateLimitUsage({
-                  limit: providerLimit.searchesPerDay,
-                  used: usageByProviderCode.get(providerLimit.providerCode) ?? null,
-                })}
-              />
-            ))}
-          </div>
         </fieldset>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          {providerRateLimits.map((providerLimit) => {
+            const { providerCode, searchesPerDay, backgroundRequestsPerDay, backgroundRequestsPerSecond } = providerLimit;
+            return (
+              <fieldset key={providerCode} className="grid content-start gap-4 rounded-md border border-stone-200 bg-white p-3">
+                <legend className="px-1 text-sm font-semibold text-stone-700">
+                  {COVER_PROVIDER_LABELS[providerCode]}
+                </legend>
+                <div className="grid items-start gap-4 sm:grid-cols-2">
+                  <NumberField
+                    id={`cover-provider-daily-limit-${providerCode}`}
+                    label="Ручные запросы в сутки"
+                    name={`providerSearchesPerDay:${providerCode}`}
+                    min={COVER_SETTINGS_FORM_LIMITS.providerSearchesPerDay.min}
+                    max={COVER_SETTINGS_FORM_LIMITS.providerSearchesPerDay.max}
+                    defaultValue={String(searchesPerDay)}
+                    disabled={isPending}
+                    description={formatProviderRateLimitUsage(
+                      searchesPerDay, manualUsageByProvider.get(providerCode) ?? null,
+                    )}
+                  />
+                  <NumberField
+                    id={`cover-provider-background-daily-limit-${providerCode}`}
+                    label="Фоновые запросы в сутки"
+                    name={`providerBackgroundRequestsPerDay:${providerCode}`}
+                    min={COVER_SETTINGS_FORM_LIMITS.providerBackgroundRequestsPerDay.min}
+                    max={COVER_SETTINGS_FORM_LIMITS.providerBackgroundRequestsPerDay.max}
+                    defaultValue={String(backgroundRequestsPerDay)}
+                    disabled={isPending}
+                    description={formatProviderRateLimitUsage(
+                      backgroundRequestsPerDay, backgroundUsageByProvider.get(providerCode) ?? null,
+                    )}
+                  />
+                  <NumberField
+                    id={`cover-provider-background-second-limit-${providerCode}`}
+                    label="Фоновые запросы в секунду"
+                    name={`providerBackgroundRequestsPerSecond:${providerCode}`}
+                    min={COVER_SETTINGS_FORM_LIMITS.providerBackgroundRequestsPerSecond.min}
+                    max={COVER_SETTINGS_FORM_LIMITS.providerBackgroundRequestsPerSecond.max}
+                    defaultValue={String(backgroundRequestsPerSecond)}
+                    disabled={isPending}
+                  />
+                  {providerCode === "musicbrainz" ? (
+                    <NumberField
+                      id="musicbrainz-http-interval-seconds"
+                      label="Интервал запросов HTTP API, сек"
+                      name="musicbrainzHttpIntervalSeconds"
+                      min={MUSICBRAINZ_HTTP_INTERVAL_SECONDS.min}
+                      max={MUSICBRAINZ_HTTP_INTERVAL_SECONDS.max}
+                      defaultValue={String(providerLimit.httpIntervalSeconds ?? MUSICBRAINZ_HTTP_INTERVAL_SECONDS.defaultValue)}
+                      disabled={isPending}
+                      description="Общая пауза между HTTP-запросами всех воркеров"
+                    />
+                  ) : null}
+                  {providerCode === "tmdb" ? (
+                    <NumberField
+                      id="cover-tmdb-scan-limit"
+                      label="Результатов для поиска обложек"
+                      name="tmdbResultScanLimit"
+                      min={COVER_SETTINGS_FORM_LIMITS.tmdbResultScanLimit.min}
+                      max={COVER_SETTINGS_FORM_LIMITS.tmdbResultScanLimit.max}
+                      defaultValue={String(settings.tmdbResultScanLimit)}
+                      disabled={isPending}
+                    />
+                  ) : null}
+                </div>
+              </fieldset>
+            );
+          })}
+        </div>
 
         <fieldset className="grid gap-3 rounded-md border border-stone-200 bg-white p-3">
           <legend className="px-1 text-xs font-semibold uppercase tracking-[0.14em] text-stone-500">
             Обложки
           </legend>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <NumberField
               id="cover-candidate-limit"
               label="Вариантов"
@@ -128,15 +170,6 @@ export function ProviderLimitsForm({
               min={COVER_SETTINGS_FORM_LIMITS.candidateLimit.min}
               max={COVER_SETTINGS_FORM_LIMITS.candidateLimit.max}
               defaultValue={settings.candidateLimit.toString()}
-              disabled={isPending}
-            />
-            <NumberField
-              id="cover-tmdb-scan-limit"
-              label="TMDB-скан"
-              name="tmdbResultScanLimit"
-              min={COVER_SETTINGS_FORM_LIMITS.tmdbResultScanLimit.min}
-              max={COVER_SETTINGS_FORM_LIMITS.tmdbResultScanLimit.max}
-              defaultValue={settings.tmdbResultScanLimit.toString()}
               disabled={isPending}
             />
             <NumberField
@@ -194,24 +227,13 @@ function NumberField({
         inputMode="numeric"
         defaultValue={defaultValue}
         disabled={disabled}
+        aria-describedby={description ? `${id}-description` : undefined}
       />
-      {description ? <p className="text-xs text-stone-500">{description}</p> : null}
+      {description ? <p id={`${id}-description`} className="text-xs text-stone-500">{description}</p> : null}
     </div>
   );
 }
 
-function formatProviderRateLimitUsage({
-  limit,
-  used,
-}: {
-  limit: number;
-  used: number | null;
-}) {
-  if (used === null) {
-    return "Использование недоступно";
-  }
-
-  return used >= limit
-    ? `Лимит исчерпан: ${used} из ${limit}`
-    : `Использовано сегодня: ${used} из ${limit}`;
+function formatProviderRateLimitUsage(limit: number, used: number | null) {
+  return used === null ? "Расход недоступен" : `Расход за сутки — ${used} из ${limit}`;
 }

@@ -17,7 +17,7 @@ export type GameCompanyApiOptions = {
 };
 export type GameCompanyRoster = { externalId: string; references: GameCompanyReference[] };
 
-export async function fetchRawgJson<T>(url: URL, init?: RequestInit, backfill = false): Promise<T> {
+export async function fetchRawgJson<T>(url: URL, init?: RequestInit, backfill?: boolean): Promise<T> {
   const response = await fetchGameProvider("rawg", url, {...init, signal:withProviderTimeout(getActiveProviderRequestTimeoutMs(),init?.signal)},backfill);
   if (!response.ok) throw new ProviderHttpError(response.status,null);
   return await response.json() as T;

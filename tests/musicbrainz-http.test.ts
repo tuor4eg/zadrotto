@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { version } from "../package.json";
 import { createMusicBrainzHttp, musicBrainzRetryAfter } from "@/lib/providers/musicbrainz-http";
+import { ProviderRequestDeferredError, type fetchProviderRequest } from "@/lib/covers/provider-request-budget";
 import { MusicBrainzTracklistError } from "@/lib/providers/musicbrainz-tracklist";
 
 const id = "83d91898-7763-47d7-b03b-b92132375c47";
 process.env.SITE_URL = "https://gikoteka.test";
 type Redis = NonNullable<Awaited<ReturnType<typeof import("@/lib/services/redis").getRedisClient>>>;
-function fixture(options: { acquire?: number[]; fetch?: typeof fetch; unavailable?: boolean; failGet?: boolean; intervalSeconds?: () => Promise<number> } = {}) {
+function fixture(options: { acquire?: number[]; fetch?: typeof fetch; unavailable?: boolean; failGet?: boolean; intervalSeconds?: () => Promise<number>; providerRequest?: typeof fetchProviderRequest } = {}) {
   const calls: Array<{ script: string; keys: string[]; arguments: string[] }> = [];
   let owner: string | null = null;
   const redis = {
@@ -21,7 +22,7 @@ function fixture(options: { acquire?: number[]; fetch?: typeof fetch; unavailabl
     async get() { if (options.failGet) throw new Error("offline after work"); return owner; },
     async set(_key: string, token: string) { if (owner) return null; owner = token; return "OK"; },
   } as unknown as Redis;
-  const http = createMusicBrainzHttp({ prefix: "test:musicbrainz:unit", intervalSeconds: options.intervalSeconds, redis: async () => options.unavailable ? null : redis, fetch: options.fetch ?? (async () => Response.json({ id })) });
+  const http = createMusicBrainzHttp({ prefix: "test:musicbrainz:unit", providerRequest: options.providerRequest, intervalSeconds: options.intervalSeconds, redis: async () => options.unavailable ? null : redis, fetch: options.fetch ?? (async () => Response.json({ id })) });
   return { http, calls, get owner() { return owner; } };
 }
 const opts = () => ({ signal: new AbortController().signal, timeoutMs: 2000, maxMib: 1 });
@@ -127,4 +128,19 @@ test("configured interval is read per HTTP request and passed to the shared Redi
   seconds = 30;
   await f.http.release(id, opts());
   assert.deepEqual(f.calls.filter(call => call.script.includes("SET',KEYS[2]")).map(call => call.arguments[1]), ["17000", "30000"]);
+});
+
+test("background admission defers MusicBrainz without recording an HTTP attempt", async () => {
+  let attempts = 0;
+  const f = fixture({ providerRequest: async (provider, _url, _init, options) => {
+    assert.equal(provider, "musicbrainz");
+    assert.equal(options.mode, "background");
+    assert.equal(options.returnRateLimitedResponse, true);
+    throw new ProviderRequestDeferredError("provider-background-paused", 300);
+  } });
+  await assert.rejects(f.http.release(id, { ...opts(), beforeRequest: async () => { attempts++; } }), {
+    code: "provider-background-paused", deferSeconds: 300,
+  });
+  assert.equal(attempts, 0);
+  assert.ok(f.calls.some(c => c.script.includes("SET',KEYS[2]")));
 });

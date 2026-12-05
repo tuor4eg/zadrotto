@@ -1,3 +1,4 @@
+import { fetchCatalogRequest } from "@/lib/covers/provider-request-budget";
 import { BggRequestError, createBggRuntime } from "@/lib/covers/providers/bgg-runtime";
 import { MAX_BGG_XML_BYTES } from "./bgg-xml";
 
@@ -7,7 +8,7 @@ const defaultRuntime = createBggRuntime();
 
 export async function fetchBggXml(path: "search" | "thing", params: Record<string, string>, ctx: { token: string; signal: AbortSignal }, dependencies: BggFetchDependencies = {}) {
   const runtime = dependencies.runtime ?? defaultRuntime;
-  const fetchImplementation = dependencies.fetch ?? globalThis.fetch;
+  const fetchImplementation = dependencies.fetch ?? ((url, init) => fetchCatalogRequest(new URL(String(url)), init ?? {}));
   await runtime.waitForRequest(ctx.signal);
   const url = new URL(path, API);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);

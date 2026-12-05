@@ -26,6 +26,7 @@ export type PublicSiteHeaderProps = {
   author: {
     id: number;
     incomingFriendRequestCount: number;
+    collectionImportEnabled?: boolean;
     avatarObjectKey: string | null;
     name: string;
   } | null;

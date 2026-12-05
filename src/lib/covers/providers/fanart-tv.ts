@@ -1,3 +1,4 @@
+import { fetchCatalogRequest } from "@/lib/covers/provider-request-budget";
 import { createHash } from "node:crypto";
 import { ProviderHttpError, withProviderTimeout } from "@/lib/covers/providers/shared";
 import type { CoverCandidate, CoverSearchInput, CoverSearchOptions, MediaProvider, TitleMetadataInput } from "@/lib/covers/types";
@@ -14,7 +15,7 @@ export type FanartRuntime = {
 };
 const memory = new Map<string, { value: string; expires: number }>();
 const runtime: FanartRuntime = {
-  fetch: (...args) => fetch(...args),
+  fetch: (url, init) => fetchCatalogRequest(new URL(String(url)), init ?? {}),
   async getCache(key) {
     const local = memory.get(key);
     if (local && local.expires > Date.now()) return local.value;

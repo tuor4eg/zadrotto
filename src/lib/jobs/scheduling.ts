@@ -49,6 +49,8 @@ export const JOB_SCHEDULING_POLICY: Readonly<Record<string, Policy>> = {
   "reputation.promote-trusted": backgroundNormal,
   "media.musicbrainz-tracklists": background,
   "media.tmdb-season-episodes": background,
+  "wikidata.refresh-external-ids": background,
+  "collection-import.kinopoisk": background,
   "media.musicbrainz-discography-backfill": background,
   "reviews.body-length-backfill": background,
   "media.creator-name-localization": background,

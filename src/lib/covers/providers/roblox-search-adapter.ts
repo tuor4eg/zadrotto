@@ -1,3 +1,4 @@
+import { fetchCatalogRequest, ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 export type RobloxSearchCandidate = {
   universeId: number;
   rootPlaceId: number | null;
@@ -124,7 +125,7 @@ export class RobloxSearchAdapter {
   private cooldownUntil = 0;
 
   constructor(options: RobloxSearchAdapterOptions = {}) {
-    this.fetchImplementation = options.fetch ?? globalThis.fetch;
+    this.fetchImplementation = options.fetch ?? ((url, init) => fetchCatalogRequest(new URL(String(url)), init ?? {}));
     this.now = options.now ?? Date.now;
     this.createSessionId = options.createSessionId ?? (() => crypto.randomUUID());
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -210,6 +211,7 @@ export class RobloxSearchAdapter {
 
       return parseSearchResponse(data, limit);
     } catch (error) {
+      if (error instanceof ProviderRequestDeferredError) throw error;
       if (error instanceof RobloxProviderError) throw error;
       if (controller.signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
         throw new RobloxProviderError("provider-timeout", "Roblox search timed out.", { cause: error });

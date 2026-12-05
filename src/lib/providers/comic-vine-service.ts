@@ -1,4 +1,5 @@
 import "server-only";
+import { fetchProviderRequest, getProviderRequestMode, ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { providerSnapshots, mediaItems, mediaItemMetadata } from "@/db/schema";
@@ -28,7 +29,7 @@ export async function prepareComicVineSnapshotReferences(externalId: string, ref
   return { primary, issue: issue ?? null, projection, issueCreators: issue ? normalizeComicVineIssue(issue, externalId) : null };
 }
 
-export async function fetchComicVineSnapshot(descriptor: SnapshotDescriptor, options: TitleMetadataOptions, volumeId?: string) {
+export async function fetchComicVineSnapshot(descriptor: SnapshotDescriptor, options: TitleMetadataOptions, volumeId?: string, beforeRequest?: () => Promise<void>) {
   const cached = options.snapshotReuseAfter ? await getProviderSnapshot(descriptor) : null;
   if (cached && cached.fetchedAt >= options.snapshotReuseAfter!) return cached;
   const apiKey = options.providerCredentials?.["comic-vine"]?.apiKey?.trim();
@@ -39,7 +40,7 @@ export async function fetchComicVineSnapshot(descriptor: SnapshotDescriptor, opt
   url.searchParams.set("api_key", apiKey);
   url.searchParams.set("format", "json");
   const requestStartedAt = await providerRequestStartedAt();
-  const response = await fetch(url, { headers: { "User-Agent": "geekoteka/1.0 comic archive", accept: "application/json" }, redirect: "error", signal: withProviderTimeout(options.requestTimeoutMs ?? getActiveProviderRequestTimeoutMs(), options.signal) });
+  const response = await fetchProviderRequest("comic-vine", url, { headers: { "User-Agent": "geekoteka/1.0 comic archive", accept: "application/json" }, redirect: "error", signal: withProviderTimeout(options.requestTimeoutMs ?? getActiveProviderRequestTimeoutMs(), options.signal) }, { mode: options.providerRequestMode ?? getProviderRequestMode(), chargeInteractive: false, limits: options.providerRateLimits, beforeRequest });
   if (!response.ok) { await response.body?.cancel(); throw new SnapshotProviderHttpError(response.status, 60); }
   const payload = await boundedJson(response, options.providerResponseMaxMib);
   if (!payload || typeof payload !== "object" || Array.isArray(payload) || payload.status_code !== 1 || !payload.results) throw new Error("INCOMPLETE_PROVIDER_SNAPSHOTS");
@@ -60,6 +61,7 @@ export async function fetchComicVineMetadata(input: TitleMetadataInput, options:
       issue = candidate;
     } catch (error) {
       options.signal?.throwIfAborted();
+      if (error instanceof ProviderRequestDeferredError && (options.providerRequestMode ?? getProviderRequestMode()) === "background") throw error;
       if (error instanceof Error && (error.message === "STALE_SNAPSHOT_JOB" || ("code" in error && error.code === "lease-lost"))) throw error;
     }
   }

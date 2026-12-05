@@ -1,3 +1,4 @@
+import { fetchCatalogRequest } from "@/lib/covers/provider-request-budget";
 import {
   DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
   resolveProviderRequestTimeoutMs,
@@ -75,7 +76,7 @@ function buildProviderFetchInit(init?: RequestInit): RequestInit {
 }
 
 export async function fetchJson<T>(url: URL, init?: RequestInit) {
-  const response = await fetch(url, buildProviderFetchInit(init));
+  const response = await fetchCatalogRequest(url, buildProviderFetchInit(init));
 
   if (!response.ok) {
     if (getActiveProviderStrictHttpErrors() && ![404, 410].includes(response.status)) {
@@ -125,7 +126,7 @@ function getProviderErrorMessage(value: unknown): string | null {
 }
 
 export async function fetchSearchJson<T>(url: URL, init?: RequestInit) {
-  const response = await fetch(url, buildProviderFetchInit(init));
+  const response = await fetchCatalogRequest(url, buildProviderFetchInit(init));
 
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as unknown;

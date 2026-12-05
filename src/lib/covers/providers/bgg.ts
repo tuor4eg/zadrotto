@@ -1,3 +1,4 @@
+import { fetchCatalogRequest } from "@/lib/covers/provider-request-budget";
 import { normalizeBggId, parseBggXml, parseBggItem, type BggItem } from "@/lib/providers/bgg-xml";
 import { fetchBggXml } from "@/lib/providers/bgg-fetch";
 export { normalizeBggId, parseBggXml } from "@/lib/providers/bgg-xml";
@@ -24,7 +25,7 @@ function candidate(item: BggItem, query: string): MediaTitleCandidate {
 }
 
 export function createBggProvider(dependencies: { fetch?: typeof fetch; runtime?: ReturnType<typeof createBggRuntime> } = {}): MediaProvider {
-  const fetchImplementation = dependencies.fetch ?? globalThis.fetch;
+  const fetchImplementation = dependencies.fetch ?? ((url, init) => fetchCatalogRequest(new URL(String(url)), init ?? {}));
   const runtime = dependencies.runtime ?? createBggRuntime();
   function context(options: ProviderSearchOptions) {
     const token = options.providerCredentials?.bgg?.accessToken?.trim();

@@ -10,13 +10,13 @@ const fixed: Array<{ queue: JobQueue; priority: JobPriority; types: string[] }> 
   { queue: "interactive", priority: 1, types: ["tier-lists.preview-generate", "media.creator-image-fill", "media.creator-image-refresh", "media.anilist-creator-approve", "media.tmdb-director-approve", "media.tmdb-company-approve", "media.game-company-enrich", "media.editorial-summary-generate"] },
   { queue: "background", priority: 2, types: ["admin.export-generate", "classification.apply", "classification.rollback", "media.musicbrainz-discography-cleanup"] },
   { queue: "background", priority: 1, types: ["auth.cleanup", "jobs.cleanup-history", "admin.export-cleanup", "tier-lists.preview-cleanup", "media.rating-stats-reconcile", "reputation.promote-trusted"] },
-  { queue: "background", priority: 0, types: ["media.musicbrainz-tracklists", "media.tmdb-season-episodes", "media.musicbrainz-discography-backfill", "reviews.body-length-backfill", "media.creator-name-localization", "media.comic-vine-issue-creators", "media.creator-images-backfill", "media.platform-logos-sync", "media.cover-thumbnails-backfill", "media.covers-reconcile", "media.creator-images-reconcile", "media.metadata-refresh", "media.anime-shikimori-backfill", "media.editorial-summary-sweep", "achievements.backfill", "reputation.initialize"] },
+  { queue: "background", priority: 0, types: ["media.musicbrainz-tracklists", "media.tmdb-season-episodes", "media.musicbrainz-discography-backfill", "reviews.body-length-backfill", "media.creator-name-localization", "media.comic-vine-issue-creators", "media.creator-images-backfill", "media.platform-logos-sync", "media.cover-thumbnails-backfill", "media.covers-reconcile", "media.creator-images-reconcile", "media.metadata-refresh", "media.anime-shikimori-backfill", "media.editorial-summary-sweep", "achievements.backfill", "reputation.initialize", "wikidata.refresh-external-ids", "collection-import.kinopoisk"] },
 ];
 const dynamic = ["media.title-part-poster", "media.metadata-backfill", "provider.snapshots", "media.creator-fields-fill", "media.creator-request-auto-approve"];
 
 test("all registered job types have an explicit product scheduling policy", async () => {
   const expected = [...fixed.flatMap(group => group.types), ...dynamic].sort();
-  assert.equal(expected.length, 49);
+  assert.equal(expected.length, 51);
   assert.deepEqual(Object.keys(JOB_SCHEDULING_POLICY).sort(), expected);
   const { jobHandlerRegistry } = await import("../src/lib/jobs/handlers");
   assert.deepEqual(jobHandlerRegistry.list().map(handler => handler.type).sort(), expected);

@@ -1,3 +1,4 @@
+import { getProviderRequestMode, ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { normalizeCoverCandidates } from "@/lib/covers/candidates";
 import {
   DEFAULT_COVER_CANDIDATE_LIMIT,
@@ -64,6 +65,7 @@ function getAggregatedSearchError(errors: readonly ProviderSearchError[]) {
 }
 
 function getProviderExecutionError(error: unknown): ProviderSearchError {
+  if (error instanceof ProviderRequestDeferredError && getProviderRequestMode() === "background") throw error;
   if (error && typeof error === "object" && "code" in error && error.code === "rate-limit-unavailable") return "rate-limit-unavailable";
   if (
     error &&
@@ -640,6 +642,7 @@ export async function getTitleMetadata(
       const metadata = await withProviderRequestTimeout(options,()=>fetchMetadata(input, options));
       return { metadata: ["film", "series"].includes(input.mediaType) ? normalizeTitleMetadata(metadata) : metadata, error: null };
     } catch (error) {
+      if (error instanceof ProviderRequestDeferredError && getProviderRequestMode() === "background") throw error;
       const message = error instanceof Error ? error.message : "";
       if (message === "provider-daily-limit" || message === "rate-limit-unavailable") return {metadata:null,error:message};
       const retryAfterSeconds = getRetryAfterSeconds(error);
@@ -661,6 +664,7 @@ export async function getTitleMetadata(
     }
     return { metadata, error: null };
   } catch (error) {
+    if (error instanceof ProviderRequestDeferredError && getProviderRequestMode() === "background") throw error;
     if (error instanceof Error && (error.message === "provider-daily-limit" || error.message === "rate-limit-unavailable")) return { metadata: null, error: error.message };
     const retryAfterSeconds = getRetryAfterSeconds(error);
     return { metadata: null, error: getProviderExecutionError(error), ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}) };

@@ -1,4 +1,6 @@
 import type { JobQueue, JobPriority } from "@/lib/jobs/scheduling";
+import type { Preview, ResultCategory } from "@/lib/collection-import/background-model";
+import type { ImportedCollectionEntry } from "@/lib/collection-import/types";
 import { sql } from "drizzle-orm";
 import type { CoverAttribution, CoverImageType } from "@/lib/covers/types";
 import type { GameCompanyReference } from "@/lib/creators/game-companies";
@@ -283,6 +285,8 @@ export const providerRateLimits = pgTable(
   {
     providerCode: text("provider_code").notNull(),
     searchesPerDay: integer("searches_per_day").default(1000).notNull(),
+    backgroundRequestsPerDay: integer("background_requests_per_day").default(300).notNull(),
+    backgroundRequestsPerSecond: integer("background_requests_per_second").default(1).notNull(),
     httpIntervalSeconds: integer("http_interval_seconds").default(10).notNull(),
     ...timestamps(),
   },
@@ -293,6 +297,8 @@ export const providerRateLimits = pgTable(
     }),
     check("provider_rate_limits_http_interval_seconds_check", sql`${table.httpIntervalSeconds} between 2 and 3600`),
     check("provider_rate_limits_searches_per_day_check", sql`${table.searchesPerDay} >= 1`),
+    check("provider_rate_limits_background_per_day_check", sql`${table.backgroundRequestsPerDay} between 0 and 100000`),
+    check("provider_rate_limits_background_per_second_check", sql`${table.backgroundRequestsPerSecond} between 0 and 1000`),
   ],
 );
 
@@ -979,6 +985,7 @@ export const jobRuns = pgTable(
     ...timestamps(),
   },
   (table) => [
+    uniqueIndex("job_runs_collection_import_active_author_idx").on(sql`(${table.payload}->>'authorId')`).where(sql`${table.type} = 'collection-import.kinopoisk' and ${table.status} in ('queued','running')`),
     index("job_runs_current_idx").on(sql`${table.status} desc`, table.createdAt, table.id).where(sql`${table.status} in ('queued','running')`),
     index("job_runs_journal_active_idx").on(sql`(case when ${table.status} in ('queued','running') then 0 else 1 end)`, sql`${table.createdAt} desc`, sql`${table.id} desc`),
     index("job_runs_platform_catalogue_idx").on(table.id).where(sql`${table.type}='media.platform-logos-sync' and ${table.payload}->'checkpoint'->>'stage'='complete'`),
@@ -2825,3 +2832,52 @@ export const tierListQuotaEvents = pgTable('tier_list_quota_events', {
 }, table => [index('tier_list_quota_events_author_time_idx').on(table.authorId, table.kind, table.occurredAt), check('tier_list_quota_events_kind_check', sql`${table.kind} in ('created','published')`)]);
 
 export { classificationMigrationRuns } from "./classification-migration-schema";
+
+export { wikidataSchema, wikidataExternalIds } from "./wikidata-schema";
+
+export const collectionImportSettings = pgTable("collection_import_settings", {
+  kinopoiskRequestTimeoutSeconds: integer("kinopoisk_request_timeout_seconds").notNull().default(10),
+  id: integer("id").primaryKey(),
+  enabled: boolean("enabled").notNull().default(false),
+}, (table) => [check("collection_import_settings_singleton_check", sql`${table.id} = 1`),
+  check("collection_import_settings_timeout_check", sql`${table.kinopoiskRequestTimeoutSeconds} between 5 and 120`)]);
+
+export const collectionImports = pgTable("collection_imports", {
+  id: uuid("id").primaryKey(),
+  authorId: integer("author_id").notNull().references(() => authors.id, { onDelete: "cascade" }),
+  runId: integer("run_id").notNull().unique().references(() => jobRuns.id, { onDelete: "cascade" }),
+  profileId: text("profile_id").notNull(),
+  nextPage: integer("next_page").notNull().default(1),
+  total: integer("total"),
+  downloaded: integer("downloaded").notNull().default(0),
+  processed: integer("processed").notNull().default(0),
+  errors: integer("errors").notNull().default(0),
+  httpRequests: integer("http_requests").notNull().default(0),
+  tmdbRequests: integer("tmdb_requests").notNull().default(0),
+  applyTotal: integer("apply_total").notNull().default(0),
+  applied: integer("applied").notNull().default(0),
+  skipped: integer("skipped").notNull().default(0),
+  applyErrors: integer("apply_errors").notNull().default(0),
+  applyProcessed: integer("apply_processed").notNull().default(0),
+  transferRatings: boolean("transfer_ratings").notNull().default(true),
+  overwriteRatings: boolean("overwrite_ratings").notNull().default(false),
+  stage: text("stage").$type<"download" | "match" | "ready" | "applying" | "applied">().notNull().default("download"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [index("collection_imports_author_created_idx").on(table.authorId, table.createdAt.desc(), table.id.desc())]);
+
+export const collectionImportEntries = pgTable("collection_import_entries", {
+  importId: uuid("import_id").notNull().references(() => collectionImports.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  externalId: text("external_id").notNull(),
+  entry: jsonb("entry").$type<ImportedCollectionEntry>().notNull(),
+  category: text("category").$type<ResultCategory>(),
+  preview: jsonb("preview").$type<Preview>(),
+  selectedCandidate: jsonb("selected_candidate").$type<import("@/lib/collection-import/background-model").PublicCandidate>(),
+  tmdbCheckpoint: jsonb("tmdb_checkpoint").$type<import("@/lib/collection-import/kinopoisk/resolve").TmdbLookupCheckpoint>(),
+  applyStatus: text("apply_status").$type<"applied" | "skipped" | "error">(),
+  applyError: text("apply_error"),
+}, (table) => [
+  primaryKey({ columns: [table.importId, table.position] }),
+  uniqueIndex("collection_import_entries_external_idx").on(table.importId, table.externalId),
+  index("collection_import_entries_category_idx").on(table.importId, table.category, table.position),
+]);

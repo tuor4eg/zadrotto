@@ -1,4 +1,5 @@
 import "server-only";
+import { fetchCatalogRequest } from "@/lib/covers/provider-request-budget";
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { getRedisClient } from "@/lib/services/redis";
@@ -23,7 +24,7 @@ export function mangaUpdatesRetryAfterSeconds(value: string | null, now = Date.n
 // Operational courtesy spacing, not an advertised numeric MangaUpdates API limit.
 const REQUEST_SLOT = "local ttl = redis.call('PTTL', KEYS[1]); if ttl > 0 then return ttl end redis.call('SET', KEYS[1], '1', 'PX', 1000); return 0";
 const COOLDOWN = "local ttl = redis.call('PTTL', KEYS[1]); if ttl < tonumber(ARGV[1]) then redis.call('SET', KEYS[1], '1', 'PX', ARGV[1]) end return 0";
-export async function requestMangaUpdates(path: string, options: TitleMetadataOptions, body?: Record<string, JSONValue>, fetchImpl: typeof fetch = fetch): Promise<JSONValue> {
+export async function requestMangaUpdates(path: string, options: TitleMetadataOptions, body?: Record<string, JSONValue>, fetchImpl: typeof fetch = (url, init) => fetchCatalogRequest(new URL(String(url)), init ?? {})): Promise<JSONValue> {
   const signal = options.signal ?? AbortSignal.timeout(120_000);
   const redis = await getRedisClient();
   if (!redis) throw new Error("rate-limit-unavailable");
@@ -68,7 +69,7 @@ export async function getSavedMangaUpdatesBundle(mediaItemId: number, externalId
   if (!linked) throw new Error("PROVIDER_SNAPSHOT_MISSING");
   return prepareMangaUpdatesSnapshotReferences(externalId, [{ id: linked.snapshot.id, payloadHash: linked.snapshot.payloadHash }], executor);
 }
-export async function fetchMangaUpdatesMetadata(input: TitleMetadataInput, options: TitleMetadataOptions, fetchImpl: typeof fetch = fetch): Promise<MediaTitleMetadata> {
+export async function fetchMangaUpdatesMetadata(input: TitleMetadataInput, options: TitleMetadataOptions, fetchImpl: typeof fetch = (url, init) => fetchCatalogRequest(new URL(String(url)), init ?? {})): Promise<MediaTitleMetadata> {
   if (input.provider !== "mangaupdates" || input.mediaType !== "manga") throw new Error("INVALID_PROVIDER_SNAPSHOT_TARGET");
   const descriptor = describeMangaUpdatesSeries(input.externalId);
   let primary = options.snapshotReuseAfter && !options.bypassCache ? await getProviderSnapshot(descriptor) : null;

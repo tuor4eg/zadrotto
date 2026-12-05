@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { getMediaTypeCodeFilterSql } from "@/db/queries/media-types";
 import { authorMediaStatuses, mediaItems, ratings, titleParts } from "@/db/schema";
 import { lockAuthorMediaState } from "@/db/queries/author-media-statuses";
-import { runInDomainEventTransaction } from "@/db/transaction";
+import { type DbTransaction, runInDomainEventTransaction } from "@/db/transaction";
 import { getTitlePartLabel } from "@/lib/media/title-parts";
 import { PUBLISHED_PUBLICATION_STATUS } from "@/lib/media/publication-status";
 
@@ -23,10 +23,11 @@ export async function upsertAuthorRating(input: {
   authorId: number;
   score: number;
   partId?: number | null;
-}) {
+  overwrite?: boolean;
+}, transaction?: DbTransaction) {
   const now = new Date();
 
-  await runInDomainEventTransaction(async (tx, appendEvent) => {
+  return runInDomainEventTransaction(async (tx, appendEvent) => {
     await lockAuthorMediaState(tx, input);
     const [existingRating] = await tx
       .select({ id: ratings.id })
@@ -37,12 +38,13 @@ export async function upsertAuthorRating(input: {
         input.partId == null ? isNull(ratings.partId) : eq(ratings.partId, input.partId),
       ))
       .limit(1);
+    if (existingRating && input.overwrite === false) return false;
     await tx
       .delete(authorMediaStatuses)
       .where(and(eq(authorMediaStatuses.mediaItemId, input.mediaItemId), eq(authorMediaStatuses.authorId, input.authorId)));
     await tx
       .insert(ratings)
-      .values({ ...input, createdAt: now, updatedAt: now })
+      .values({ mediaItemId: input.mediaItemId, authorId: input.authorId, partId: input.partId, score: input.score, createdAt: now, updatedAt: now })
       .onConflictDoUpdate({
         target: input.partId == null
           ? [ratings.mediaItemId, ratings.authorId]
@@ -60,7 +62,8 @@ export async function upsertAuthorRating(input: {
         type: "rating.created",
       });
     }
-  });
+    return true;
+  }, undefined, transaction);
 }
 
 export async function getAuthorRating(mediaItemId: number, authorId: number, partId: number | null = null) {

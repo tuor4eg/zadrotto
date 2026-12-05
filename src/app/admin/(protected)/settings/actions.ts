@@ -16,6 +16,7 @@ import {
   updateCoverSettings,
 } from "@/db/queries/cover-settings";
 import { updateArchiveSettings } from "@/db/queries/archive-settings";
+import { runInTransaction } from "@/db/transaction";
 import { isAutomoderationMode } from "@/lib/automoderation/model";
 import { requireAdminUser, setAdminSessionCookie } from "@/lib/auth/admin-auth";
 import {
@@ -370,8 +371,10 @@ export async function updateCoverSettingsAction(
   }
 
   try {
-    await updateCoverSettings(settings.value);
-    await updateCoverProviderRateLimits(providerRateLimits.value);
+    await runInTransaction(async (transaction) => {
+      await updateCoverSettings(settings.value, transaction);
+      await updateCoverProviderRateLimits(providerRateLimits.value, transaction);
+    });
   } catch (error) {
     console.error(error);
 

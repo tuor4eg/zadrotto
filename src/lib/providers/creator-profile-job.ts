@@ -4,10 +4,9 @@ import { jobRuns, providerCreatorBindings } from "@/db/schema";
 import { attachCreatorProfileSnapshot, creatorProfileBindingBatchQuery } from "@/db/queries/creator-profile-snapshots";
 import { withSnapshotJobGuard, type SnapshotJobGuard } from "@/db/queries/provider-snapshots";
 import { getCoverProviderRateLimits } from "@/db/queries/cover-settings";
-import { createProviderCoverSearchRateLimiter, wrapProviderSearchWithReserve } from "@/lib/covers/rate-limits";
-import { GameProviderDeferredError } from "@/lib/covers/game-provider-budget";
+import { ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { JobError } from "@/lib/jobs/types";
-import { creatorProfileTargetFromBinding, type CreatorProfileTarget } from "./creator-profile-targets";
+import { creatorProfileTargetFromBinding } from "./creator-profile-targets";
 import { fetchCreatorProfileSnapshot } from "./creator-profile-service";
 import { snapshotItemError } from "./snapshot-item-errors";
 import type { SnapshotJobPayload } from "./snapshot-job-payload";
@@ -32,13 +31,6 @@ export async function runCreatorProfileSnapshots(payload: SnapshotJobPayload, gu
   const targets = external ? external.slice(state.nextTargetIndex, state.nextTargetIndex + batchSize).map((target, index) => ({ target, index: state.nextTargetIndex + index,
     bindingId: undefined as number | undefined, creatorId: undefined as number | undefined }))
     : bindingRows.slice(0, batchSize).map(row => ({ target: creatorProfileTargetFromBinding(row), index: 0, bindingId: row.id, creatorId: row.creatorId }));
-  const limits = await (dependencies.getLimits ?? getCoverProviderRateLimits)();
-  const limiter = createProviderCoverSearchRateLimiter(limits);
-  const before = wrapProviderSearchWithReserve(limiter.canSearchProvider, limits, 100);
-  const beforeRequest = async (provider: CreatorProfileTarget["provider"]) => {
-    const allowed = await before(provider);
-    if (typeof allowed === "string") throw new JobError("provider-deferred", "Лимит запросов провайдера исчерпан. Обработка продолжится позже.", { deferSeconds: 60 });
-  };
   for (const item of targets) {
     signal.throwIfAborted();
     const next = { ...state, retryCount: undefined, processed: state.processed + 1,
@@ -46,7 +38,7 @@ export async function runCreatorProfileSnapshots(payload: SnapshotJobPayload, gu
     try {
       if (!item.target) throw new Error("INVALID_CREATOR_PROFILE_TARGET");
       const snapshot = await (dependencies.fetchProfile ?? fetchCreatorProfileSnapshot)(item.target, { signal, jobGuard: guard, reuseAfter,
-        onlyMissing: payload.onlyMissingSnapshots, beforeRequest });
+        onlyMissing: payload.onlyMissingSnapshots });
       signal.throwIfAborted();
       if (item.creatorId && item.bindingId) {
         await attachCreatorProfileSnapshot({ creatorId: item.creatorId, bindingId: item.bindingId,
@@ -58,7 +50,7 @@ export async function runCreatorProfileSnapshots(payload: SnapshotJobPayload, gu
       signal.throwIfAborted();
       if (error instanceof JobError && error.code === "lease-lost") throw error;
       if (error instanceof JobError && error.deferSeconds !== null) throw error;
-      if (error instanceof GameProviderDeferredError) throw new JobError(error.code, "Ожидание доступного лимита провайдера.", { deferSeconds: error.retryAfterSeconds });
+      if (error instanceof ProviderRequestDeferredError) throw new JobError(error.code, "Ожидание доступного лимита провайдера.", { deferSeconds: error.retryAfterSeconds });
       const http = error && typeof error === "object" && "status" in error ? Number(error.status) : null;
       const retryAfter = error && typeof error === "object" && "retryAfterSeconds" in error ? Number(error.retryAfterSeconds) : 60;
       if (http === 429) throw new JobError("provider-deferred", "Провайдер ограничил частоту запросов. Обработка продолжится позже.", { deferSeconds: Math.max(1, retryAfter) });

@@ -1,3 +1,4 @@
+import { unionAll } from "drizzle-orm/pg-core";
 import { persistedCoverImageType } from "@/lib/covers/image-type";
 import { creatorWorksCondition, entryHasRelationshipsSql } from "@/db/queries/entry-sources";
 import { getVisibleMediaItemTagsForItems } from "@/db/queries/tags";
@@ -1022,67 +1023,84 @@ export async function getAuthorPrivateMediaItemLimitUsage(input: {
   return getAuthorPrivateMediaItemLimitUsageForExecutor(db, input);
 }
 
-function mediaItemDuplicateSearchCondition(input: MediaItemDuplicateCheckInput) {
-  const searchTerms = [input.title, input.originalTitle, ...(input.aliases ?? [])]
+function mediaItemDuplicateSearchCondition(input: DuplicateNames) {
+  const searchTerms = [...new Set([input.title, input.originalTitle, ...(input.aliases ?? [])]
     .map((value) => normalizeSearchText(value ?? ""))
-    .filter((value) => value.length >= 2);
+    .filter((value) => value.length >= 2))];
 
-  if (searchTerms.length === 0) {
-    return undefined;
-  }
+  if (searchTerms.length === 0) return undefined;
 
   return or(
-    ...searchTerms.flatMap((searchTerm) => {
-      return [
-        containsNormalizedSearchWordsSql(mediaItems.title, searchTerm),
-        containsNormalizedSearchWordsSql(mediaItems.originalTitle, searchTerm),
-        containsNormalizedSearchWordsSql(mediaItems.code, searchTerm),
-        exists(
-          db
-            .select({ id: mediaItemTitleAliases.id })
-            .from(mediaItemTitleAliases)
-            .where(
-              and(
-                eq(mediaItemTitleAliases.mediaItemId, mediaItems.id),
-                containsNormalizedSearchWordsSql(mediaItemTitleAliases.value, searchTerm),
-              ),
-            ),
-        ),
-      ];
-    }),
+    ...searchTerms.flatMap((searchTerm) => [
+      containsNormalizedSearchWordsSql(mediaItems.title, searchTerm),
+      containsNormalizedSearchWordsSql(mediaItems.originalTitle, searchTerm),
+      containsNormalizedSearchWordsSql(mediaItems.code, searchTerm),
+    ]),
+    exists(
+      db.select({ id: mediaItemTitleAliases.id }).from(mediaItemTitleAliases)
+        .where(and(
+          eq(mediaItemTitleAliases.mediaItemId, mediaItems.id),
+          or(...searchTerms.map((term) => containsNormalizedSearchWordsSql(mediaItemTitleAliases.value, term))),
+        )),
+    ),
   );
+}
+
+type DuplicateNames = Pick<MediaItemDuplicateCheckInput, "title" | "originalTitle" | "aliases">;
+
+function publishedDuplicateCandidatesQuery(searchCondition: SQL, index: number,
+  mediaType?: MediaType, excludeMediaItemId?: number, executor: DbTransaction | typeof db = db) {
+  return executor.select({
+    inputIndex: sql<number>`${index}::int`.as("input_index"),
+    id: mediaItems.id,
+    code: mediaItems.code,
+    title: mediaItems.title,
+    originalTitle: mediaItems.originalTitle,
+    aliases: mediaItemTitleAliasesSql(),
+    mediaType: mediaItems.mediaType,
+    releaseYear: mediaItems.releaseYear,
+  })
+    .from(mediaItems)
+    .where(and(
+      publishedMediaItemCondition,
+      mediaType ? eq(mediaItems.mediaType, mediaType) : undefined,
+      excludeMediaItemId ? ne(mediaItems.id, excludeMediaItemId) : undefined,
+      searchCondition,
+    ))
+    .orderBy(asc(mediaItems.title), asc(mediaItems.code))
+    .limit(10);
 }
 
 export async function findPublishedMediaItemDuplicateCandidates(
   input: MediaItemDuplicateCheckInput,
 ): Promise<MediaItemDuplicateMatch[]> {
-  const searchCondition = mediaItemDuplicateSearchCondition(input);
+  const condition = mediaItemDuplicateSearchCondition(input);
+  if (!condition) return [];
+  const matches = await publishedDuplicateCandidatesQuery(condition, 0, input.mediaType, input.excludeMediaItemId);
+  return matches.map(({ id, code, title, originalTitle, aliases, mediaType, releaseYear }) =>
+    ({ id, code, title, originalTitle, aliases, mediaType, releaseYear }));
+}
 
-  if (!searchCondition) {
-    return [];
+const DUPLICATE_BATCH_SIZE = 10;
+
+/** The import searches the published archive across providers and media types. */
+export function publishedDuplicateBatchQuery(inputs: readonly DuplicateNames[], executor: DbTransaction | typeof db = db) {
+  const queries = inputs.flatMap((input, index) => {
+    const condition = mediaItemDuplicateSearchCondition(input);
+    return condition ? [publishedDuplicateCandidatesQuery(condition, index, undefined, undefined, executor)] : [];
+  });
+  const [first, second, ...rest] = queries;
+  return first && (second ? unionAll(first, second, ...rest) : first);
+}
+
+export async function findPublishedMediaItemDuplicateCandidatesBatch(inputs: readonly DuplicateNames[], executor: DbTransaction | typeof db = db) {
+  const results: MediaItemDuplicateMatch[][] = inputs.map(() => []);
+  for (let offset = 0; offset < inputs.length; offset += DUPLICATE_BATCH_SIZE) {
+    const query = publishedDuplicateBatchQuery(inputs.slice(offset, offset + DUPLICATE_BATCH_SIZE), executor);
+    if (!query) continue;
+    for (const { inputIndex, ...match } of await query) results[offset + inputIndex].push(match);
   }
-
-  return db
-    .select({
-      id: mediaItems.id,
-      code: mediaItems.code,
-      title: mediaItems.title,
-      originalTitle: mediaItems.originalTitle,
-      aliases: mediaItemTitleAliasesSql(),
-      mediaType: mediaItems.mediaType,
-      releaseYear: mediaItems.releaseYear,
-    })
-    .from(mediaItems)
-    .where(
-      and(
-        publishedMediaItemCondition,
-        eq(mediaItems.mediaType, input.mediaType),
-        input.excludeMediaItemId ? ne(mediaItems.id, input.excludeMediaItemId) : undefined,
-        searchCondition,
-      ),
-    )
-    .orderBy(asc(mediaItems.title), asc(mediaItems.code))
-    .limit(10);
+  return results;
 }
 
 export type AuthorMediaItemInput = {
@@ -1394,7 +1412,7 @@ export async function submitAuthorMediaItemForPublication(input: {
   authorId: number;
   mediaItemId: number;
   nextStatus: Extract<PublicationStatus, "submitted" | "published">;
-}) {
+}, transaction?: DbTransaction) {
   const now = new Date();
   return runInDomainEventTransaction(async (tx, appendEvent) => {
     await lockClassificationMutations(tx);
@@ -1449,7 +1467,7 @@ export async function submitAuthorMediaItemForPublication(input: {
     }
 
     return item ?? null;
-  });
+  }, undefined, transaction);
 }
 
 export async function withdrawAuthorMediaItemFromReview(input: {

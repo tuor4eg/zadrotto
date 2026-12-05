@@ -1,3 +1,4 @@
+import { ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { withJobExecutionContext } from "./execution-context";
 import { isJobQueue, isJobPriority } from "./scheduling";
 import { deferJobRun, finishJobRun, requeueJobRun, isJobRunLeaseCurrent } from "@/db/queries/jobs";
@@ -46,7 +47,7 @@ export async function executeClaimedJobRun(input: {
       throw new JobError("invalid-payload", "Параметры задачи не прошли проверку.", { retryable: false });
     }
     if (!isJobQueue(run.queue) || !isJobPriority(run.priority)) throw new JobError("invalid-scheduling", "У запуска не задана очередь.", { retryable: false });
-    await withJobExecutionContext({ type: run.type, queue: run.queue, priority: run.priority }, () => handler.execute({ lockToken: run.lockToken, attempt: run.attempts, jobId: run.jobId, payload, runId: run.id, signal, source: run.source as import("./model").JobRunSource } as never));
+    await withJobExecutionContext({ type: run.type, runId: run.id, queue: run.queue, priority: run.priority }, () => handler.execute({ lockToken: run.lockToken, attempt: run.attempts, jobId: run.jobId, payload, runId: run.id, signal, source: run.source as import("./model").JobRunSource } as never));
     if (input.signal?.aborted) throw new JobError("interrupted", "Задача прервана при остановке worker.");
     if (controller.signal.reason instanceof JobError) throw controller.signal.reason;
     if (controller.signal.aborted) {
@@ -62,11 +63,13 @@ export async function executeClaimedJobRun(input: {
         ? new JobError("interrupted", "Задача прервана при остановке worker.")
       : controller.signal.aborted
         ? new JobError("timeout", "Превышено время выполнения задачи.")
+        : error instanceof ProviderRequestDeferredError
+        ? new JobError(error.code, "Ожидание доступной квоты провайдера.", { deferSeconds: error.retryAfterSeconds })
         : new JobError("execution-failed", "Не удалось выполнить задачу.");
     // Another owner or the administrator now controls this run. Do not finish,
     // retry or defer it on behalf of the stale worker.
     if (normalized.code === "lease-lost") return;
-    if (!(error instanceof JobError) && !(controller.signal.reason instanceof JobError)) {
+    if (!(error instanceof JobError || error instanceof ProviderRequestDeferredError) && !(controller.signal.reason instanceof JobError)) {
       const errorName = error instanceof Error ? error.name : typeof error;
       console.error(`jobs worker: run ${run.id} failed with unexpected ${errorName}`);
     }

@@ -1,3 +1,4 @@
+import { fetchCatalogRequest } from "@/lib/covers/provider-request-budget";
 import { normalizeSearchText } from "@/lib/search/normalize";
 import { boundedJson, SnapshotProviderHttpError } from "@/lib/providers/book-fetch";
 import type { JSONValue, SnapshotDescriptor } from "@/lib/providers/types";
@@ -26,19 +27,27 @@ export function exactAnimeCompanyCandidates(payload: AnimeCompanySearchPayload) 
   return payload.results.filter(row => normalizeSearchText(row.name) === normalized);
 }
 /** All pages are required to prove that an exact normalized name is unique. */
-export async function fetchAnimeCompanySearch(query: string, options: { token: string; signal: AbortSignal; beforeRequest: () => Promise<void>; fetchImpl?: typeof fetch }) {
+export async function fetchAnimeCompanySearch(query: string, options: { token: string; signal: AbortSignal; beforeRequest?: () => Promise<void>; fetchImpl?: typeof fetch; loadPage?: (page: number) => Promise<JSONValue | undefined>; savePage?: (page: number, payload: JSONValue) => Promise<void> }) {
   const candidates = new Map<number, CompanySearchCandidate>();
   const responses: JSONValue[] = [];
   let pages: number | undefined;
   let total: number | undefined;
   for (let page = 1; ; page++) {
     options.signal.throwIfAborted();
-    await options.beforeRequest();
-    const url = new URL("https://api.themoviedb.org/3/search/company");
-    url.searchParams.set("query", query); url.searchParams.set("page", String(page));
-    const response = await (options.fetchImpl ?? fetch)(url, { headers: { accept: "application/json", Authorization: `Bearer ${options.token}` }, redirect: "error", signal: withProviderTimeout(getActiveProviderRequestTimeoutMs(), options.signal) });
-    if (!response.ok) { const retry = Number(response.headers.get("retry-after")); await response.body?.cancel(); throw new SnapshotProviderHttpError(response.status, retry > 0 ? retry : 60); }
-    const raw = await boundedJson(response) as { page?: number; total_pages?: number; total_results?: number; results?: unknown[] };
+    const stored = await options.loadPage?.(page);
+    const raw = (stored ?? await (async () => {
+      await options.beforeRequest?.();
+      const url = new URL("https://api.themoviedb.org/3/search/company");
+      url.searchParams.set("query", query);
+      url.searchParams.set("page", String(page));
+      const response = await (options.fetchImpl ?? fetchCatalogRequest)(url, { headers: { accept: "application/json", Authorization: `Bearer ${options.token}` }, redirect: "error", signal: withProviderTimeout(getActiveProviderRequestTimeoutMs(), options.signal) });
+      if (!response.ok) {
+        const retry = Number(response.headers.get("retry-after"));
+        await response.body?.cancel();
+        throw new SnapshotProviderHttpError(response.status, retry > 0 ? retry : 60);
+      }
+      return boundedJson(response);
+    })()) as { page?: number; total_pages?: number; total_results?: number; results?: unknown[] };
     if (raw.page !== page || !Number.isSafeInteger(raw.total_pages) || Number(raw.total_pages) < 0 || Number(raw.total_pages) > 500
       || !Number.isSafeInteger(raw.total_results) || Number(raw.total_results) < 0 || !Array.isArray(raw.results)
       || (pages !== undefined && (pages !== raw.total_pages || total !== raw.total_results))) throw new Error("INCOMPLETE_COMPANY_SEARCH");
@@ -49,6 +58,7 @@ export async function fetchAnimeCompanySearch(query: string, options: { token: s
       if (candidates.has(row.id) && candidates.get(row.id)!.name !== row.name) throw new Error("CONFLICTING_COMPANY_SEARCH");
       candidates.set(row.id, row);
     }
+    if (stored === undefined) await options.savePage?.(page, raw as JSONValue);
     if (page >= pages) break;
     if (!rows.length) throw new Error("INCOMPLETE_COMPANY_SEARCH");
   }

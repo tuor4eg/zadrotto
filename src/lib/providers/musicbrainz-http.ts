@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { version } from "../../../package.json";
 import { getRedisClient } from "@/lib/services/redis";
 import { getSiteOrigin } from "@/lib/site-url";
+import { fetchProviderRequest, ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { JobError } from "@/lib/jobs/types";
 import { boundedJson } from "./book-fetch";
 import { MUSICBRAINZ_RELEASE_INC, validateMusicBrainzId } from "./musicbrainz-adapter";
@@ -23,7 +24,7 @@ export function musicBrainzRetryAfter(value: string | null, now = Date.now()) {
   const numeric = Number(value), seconds = Number.isFinite(numeric) ? numeric : (Date.parse(value) - now) / 1000;
   return Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds)) : 60;
 }
-export function createMusicBrainzHttp(deps: { redis?: () => Promise<Redis | null>; fetch?: typeof fetch; prefix?: string; intervalSeconds?: () => Promise<number> } = {}) {
+export function createMusicBrainzHttp(deps: { redis?: () => Promise<Redis | null>; fetch?: typeof fetch; providerRequest?: typeof fetchProviderRequest; prefix?: string; intervalSeconds?: () => Promise<number> } = {}) {
   const prefix = deps.prefix ?? "musicbrainz:ws2:v1";
   async function redis() { try { const r = await (deps.redis ?? getRedisClient)(); if (!r) throw deferred(); return r; } catch { throw deferred(); } }
   return {
@@ -62,8 +63,20 @@ export function createMusicBrainzHttp(deps: { redis?: () => Promise<Redis | null
       }
       const signal = AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs)]);
       try {
-        await options.beforeRequest?.(); signal.throwIfAborted();
-        const response = await (deps.fetch ?? fetch)(url, { redirect: "error", signal, headers: { accept: "application/json", "User-Agent": userAgent } });
+        const init = { redirect: "error", signal, headers: { accept: "application/json", "User-Agent": userAgent } } as const;
+        const beforeRequest = async () => {
+          await options.beforeRequest?.();
+          signal.throwIfAborted();
+        };
+        let response: Response;
+        if (deps.providerRequest) {
+          response = await deps.providerRequest("musicbrainz", url, init, {
+            mode: "background", beforeRequest, returnRateLimitedResponse: true, fetch: deps.fetch,
+          });
+        } else {
+          await beforeRequest();
+          response = await (deps.fetch ?? fetch)(url, init);
+        }
         if (!response.ok) {
           const wait = musicBrainzRetryAfter(response.headers.get("retry-after"));
           await response.body?.cancel();
@@ -76,6 +89,9 @@ export function createMusicBrainzHttp(deps: { redis?: () => Promise<Redis | null
         return await boundedJson(response, options.maxMib);
       } catch (error) {
         options.signal.throwIfAborted();
+        if (error instanceof ProviderRequestDeferredError) {
+          throw new JobError(error.code, "Ожидание доступного лимита MusicBrainz.", { deferSeconds: error.retryAfterSeconds });
+        }
         if (error instanceof JobError || error instanceof MusicBrainzTracklistError) throw error;
         if (error instanceof SyntaxError) throw new MusicBrainzTracklistError("invalid-release-response");
         if (error instanceof Error && error.message.startsWith("Слишком большой")) throw new MusicBrainzTracklistError("http-response-too-large");
@@ -87,7 +103,7 @@ export function createMusicBrainzHttp(deps: { redis?: () => Promise<Redis | null
     },
   };
 }
-export const musicBrainzHttp = createMusicBrainzHttp({ intervalSeconds: async () => {
+export const musicBrainzHttp = createMusicBrainzHttp({ providerRequest: fetchProviderRequest, intervalSeconds: async () => {
   const { getCoverProviderRateLimits } = await import("@/db/queries/cover-settings");
   const limits = await getCoverProviderRateLimits();
   return resolveMusicBrainzHttpIntervalSeconds(limits.find(limit => limit.providerCode === "musicbrainz")?.httpIntervalSeconds);

@@ -1,0 +1,2 @@
+ALTER TABLE "collection_import_settings" ADD COLUMN "kinopoisk_request_timeout_seconds" integer DEFAULT 10 NOT NULL;--> statement-breakpoint
+ALTER TABLE "collection_import_settings" ADD CONSTRAINT "collection_import_settings_timeout_check" CHECK ("collection_import_settings"."kinopoisk_request_timeout_seconds" between 5 and 120);
