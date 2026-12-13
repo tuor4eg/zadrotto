@@ -181,7 +181,7 @@ export function ArchiveAuthorMediaSuggestion({
                         id="archive-author-media-suggestion-title"
                         className="media-carrier-font-pc-steam text-2xl leading-none text-stone-950"
                       >
-                        Добавить произведение
+                        Добавить в архив
                       </div>
                     </div>
                     <button

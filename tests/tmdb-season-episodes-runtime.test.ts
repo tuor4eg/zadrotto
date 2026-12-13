@@ -43,12 +43,12 @@ test("TMDB season episodes: migrated storage, fairness, refresh, RAW, guards and
       return { runId: run.id as number, lockToken };
     };
     const pauseOthers = () => sql`update media_items set metadata_search_disabled=true where media_type='series'`;
-    const series = async (options: { seriesId?: string; publication?: string; disabled?: boolean; status?: string } = {}) => {
+    const series = async (options: { seriesId?: string; publication?: string; disabled?: boolean; status?: string; currentSeason?: unknown } = {}) => {
       const [row] = await sql`insert into media_items(code,title,media_type,publication_status,metadata_search_disabled) values(${randomUUID()},'Season fixture','series',${options.publication ?? "published"},${options.disabled ?? false}) returning id`;
       const seriesId = options.seriesId ?? String(100000 + row.id);
       await sql`insert into media_item_metadata(media_item_id,source_provider,source_external_id,facts) values(${row.id},'tmdb',${seriesId},'{}')`;
       if (options.status) {
-        const raw = { id: Number(seriesId), status: options.status };
+        const raw = { id: Number(seriesId), status: options.status, last_episode_to_air: options.currentSeason === undefined ? null : { season_number: options.currentSeason } };
         const snapshot = await saveProviderSnapshot({ providerCode: "tmdb", resourceType: "tv", externalId: seriesId, apiMethod: "tv.details", requestParams: { language: "ru-RU", append_to_response: "aggregate_credits" }, payload: raw, payloadHash: snapshotHash(raw), contentType: "application/json", requestStartedAt: new Date(), fetchedAt: new Date() });
         await sql`insert into provider_snapshot_links(snapshot_id,entity_type,entity_id,purpose) values(${snapshot.id},'media-item',${String(row.id)},'primary')`;
       }
@@ -88,13 +88,13 @@ test("TMDB season episodes: migrated storage, fairness, refresh, RAW, guards and
       assert.equal((await claim(g, signal(), Date.now()+10000))?.mediaItemId, big.id);
       assert.equal((await claim(g, signal(), Date.now()+10000))?.partId, smallPart.partId);
     });
-    await t.test("daily refresh skips Ended/Canceled, handles unknown and preserves lists on failure", async () => {
+    await t.test("daily refresh skips completed and unknown series and preserves lists on failure", async () => {
       await pauseOthers();
-      for (const status of ["Ended", "Canceled"]) {
+      for (const status of ["Ended", "Canceled", "Planned", undefined]) {
         const completed = await season(await series({ status }));
         await sql`update title_parts set facts=${sql.json({ episodes: [], episodesSource: identityOf(completed), episodesLoadedAt: "2000-01-01T00:00:00.000Z" })} where id=${completed.partId}`;
       }
-      const active = await season(await series());
+      const active = await season(await series({ status: "Returning Series", currentSeason: 1 }));
       const originalEpisodes = [{ id: 5, number: 1, name: "Old", runtimeMinutes: 45 }];
       await sql`update title_parts set facts=${sql.json({ manual: "keep", episodes: originalEpisodes, episodesSource: identityOf(active), episodesLoadedAt: "2000-01-01T00:00:00.000Z" })} where id=${active.partId}`;
       const g = await guard(), target = (await claim(g, signal(), Date.now()+10000))!;
@@ -102,6 +102,24 @@ test("TMDB season episodes: migrated storage, fairness, refresh, RAW, guards and
       const error = { code: "http-503", at: new Date().toISOString(), attempts: 1, nextRetryAt: new Date(Date.now()+86400000).toISOString(), source: identityOf(target) };
       await apply({ target, error, guard: g, signal: signal(), deadlineAt: Date.now()+10000, payload, checkpoint });
       assert.deepEqual((await facts(active.partId)).episodes, originalEpisodes);
+      assert.equal(await claim(g, signal(), Date.now()+10000), null);
+    });
+    await t.test("refresh only follows last aired season, ignoring old and announced seasons", async () => {
+      await pauseOthers();
+      const owner = await series({ status: "Returning Series", currentSeason: 2 });
+      const parts = await Promise.all([1, 2, 3].map(number => season(owner, number)));
+      for (const part of parts) await sql`update title_parts set facts=${sql.json({ episodes: [], episodesSource: identityOf(part), episodesLoadedAt: "2000-01-01T00:00:00.000Z" })} where id=${part.partId}`;
+      const g = await guard();
+      const target = (await claim(g, signal(), Date.now()+10000))!;
+      assert.equal(target.partId, parts[1].partId);
+      assert.equal(target.mediaTitle, "Season fixture");
+      await sql`update title_parts set facts=jsonb_set(facts,'{episodesLoadedAt}',to_jsonb(${new Date().toISOString()}::text)) where id=${target.partId}`;
+      assert.equal(await claim(g, signal(), Date.now()+10000), null);
+      await pauseOthers();
+      for (const currentSeason of [undefined, null, {}, "invalid", 0]) {
+        const part = await season(await series({ status: "Returning Series", currentSeason }));
+        await sql`update title_parts set facts=${sql.json({ episodes: [], episodesSource: identityOf(part), episodesLoadedAt: "2000-01-01T00:00:00.000Z" })} where id=${part.partId}`;
+      }
       assert.equal(await claim(g, signal(), Date.now()+10000), null);
     });
     await t.test("successful apply binds full RAW, preserves editorial data and concurrent application is idempotent", async () => {

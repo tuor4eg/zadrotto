@@ -13,9 +13,11 @@ import { resolveCoverUrl } from "@/lib/services/minio";
 import { resolveAchievementImageUrl } from "@/lib/achievements/images";
 import { resolveCollectionImageUrl } from "@/lib/collections/images";
 
-type FeedInput = { groupMedia?: boolean; oldest?: boolean; publicOnly?: boolean; pageSize?: number; mineOnly?: boolean; friendsOnly?: boolean; friendId?: number; authorId?: number; mediaTypeCodes: readonly string[]; position?: FeedPosition };
+export const FEED_GROUP_BATCH_SIZE = 10;
+
+type FeedInput = { groupPage?: { anchor: FeedPosition["cursor"]; before: FeedPosition["cursor"] }; groupMedia?: boolean; oldest?: boolean; publicOnly?: boolean; pageSize?: number; mineOnly?: boolean; friendsOnly?: boolean; friendId?: number; authorId?: number; mediaTypeCodes: readonly string[]; position?: FeedPosition };
 type FeedRow = {
-  group_id: number | null; id: number; kind: number; at: string; title: string; original_title: string | null; aliases: string[];
+  group_total?: number; group_id: number | null; id: number; kind: number; at: string; title: string; original_title: string | null; aliases: string[];
   code: string; cover: string | null; thumb: string | null; actor_name: string | null; actor_id: number | null; actor_avatar_object_key: string | null;
   score: number | null; part_type: TitlePartType | null; part_number: number | null; part_name: string | null;
   media_type_name: string | null; release_year: number | null; media_id: number | null; review_title: string | null; actor_is_friend: boolean;
@@ -44,7 +46,7 @@ export function buildFeedQuery(input: FeedInput): SQL {
   const pageSize = Number.isInteger(input.pageSize) && input.pageSize! > 0 ? Math.min(input.pageSize!, FEED_PAGE_SIZE) : FEED_PAGE_SIZE;
   const newer = input.position?.direction === "newer" || (!input.position && input.oldest === true);
   const order = sql.raw(newer ? "asc" : "desc");
-  const visibleMediaFor = (table: "media_items" | "earlier") => {
+  const visibleMediaFor = (table: "media_items" | "later") => {
     const type = sql.raw(`${table}.media_type`);
     const status = sql.raw(`${table}.publication_status`);
     return input.mediaTypeCodes.length
@@ -53,14 +55,15 @@ export function buildFeedQuery(input: FeedInput): SQL {
   };
   const visibleMedia = visibleMediaFor("media_items");
   const moscowDay = (time: SQL) => sql`date_trunc('day', ${time} at time zone 'Europe/Moscow')`;
-  const groupAnchor = input.groupMedia ? sql`and (
+  // The newest visible member is the group's cursor, before branch/page limits.
+  const groupAnchor = input.groupMedia && !input.groupPage ? sql`and (
     media_items.created_by_author_id is null or not exists (
-      select 1 from media_items earlier
-      join authors creator on creator.id=earlier.created_by_author_id and creator.blocked_at is null and not creator.is_system
-      where earlier.created_by_author_id = media_items.created_by_author_id
-        and ${visibleMediaFor("earlier")}
-        and earlier.created_at >= (${moscowDay(sql`media_items.created_at`)} at time zone 'Europe/Moscow')
-        and (earlier.created_at, earlier.id) < (media_items.created_at, media_items.id)
+      select 1 from media_items later
+      join authors creator on creator.id=later.created_by_author_id and creator.blocked_at is null and not creator.is_system
+      where later.created_by_author_id = media_items.created_by_author_id
+        and ${visibleMediaFor("later")}
+        and later.created_at < ((${moscowDay(sql`media_items.created_at`)} + interval '1 day') at time zone 'Europe/Moscow')
+        and (later.created_at, later.id) > (media_items.created_at, media_items.id)
     )
   )` : sql``;
   const bound = (time: SQL, kind: number, id: SQL) => input.position
@@ -69,6 +72,7 @@ export function buildFeedQuery(input: FeedInput): SQL {
   const top = (table: string, kind: number, joins: SQL, where: SQL, time = "created_at") => sql`(
     select ${sql.raw(`${table}.id`)} id, ${kind}::int kind, ${sql.raw(`${table}.${time}`)} occurred_at
     from ${sql.raw(table)} ${joins} where ${where}
+    ${input.groupPage ? sql`and ${kind}::int=${input.groupPage.anchor.kind} and ${sql.raw(`${table}.id`)}=${input.groupPage.anchor.id} and ${sql.raw(`${table}.${time}`)}=${input.groupPage.anchor.at}::timestamptz` : sql``}
     ${bound(sql.raw(`${table}.${time}`), kind, sql.raw(`${table}.id`))}
     order by ${sql.raw(`${table}.${time}`)} ${order}, ${sql.raw(`${table}.id`)} ${order} limit ${pageSize + 1}
   )`;
@@ -85,13 +89,13 @@ export function buildFeedQuery(input: FeedInput): SQL {
       sql`${sql.raw(`${table}.${authorColumn}`)}=f.id and ${where}`, time)} candidate
     order by occurred_at ${order}, id ${order} limit ${pageSize + 1}
   )`;
-  const wantedAnchor = input.groupMedia ? sql`and not exists (
-    select 1 from author_media_statuses earlier_status
-    join media_items earlier on earlier.id=earlier_status.media_item_id
-    where earlier_status.author_id=author_media_statuses.author_id
-      and earlier_status.status='wanted' and ${visibleMediaFor("earlier")}
-      and earlier_status.updated_at >= (${moscowDay(sql`author_media_statuses.updated_at`)} at time zone 'Europe/Moscow')
-      and (earlier_status.updated_at, earlier_status.id) < (author_media_statuses.updated_at, author_media_statuses.id)
+  const wantedAnchor = input.groupMedia && !input.groupPage ? sql`and not exists (
+    select 1 from author_media_statuses later_status
+    join media_items later on later.id=later_status.media_item_id
+    where later_status.author_id=author_media_statuses.author_id
+      and later_status.status='wanted' and ${visibleMediaFor("later")}
+      and later_status.updated_at < ((${moscowDay(sql`author_media_statuses.updated_at`)} + interval '1 day') at time zone 'Europe/Moscow')
+      and (later_status.updated_at, later_status.id) > (author_media_statuses.updated_at, author_media_statuses.id)
   )` : sql``;
   const personal = (table: "ratings" | "author_media_statuses", kind: number) => actorTop(table, kind,
     sql`join media_items on media_items.id=${sql.raw(`${table}.media_item_id`)}`,
@@ -125,30 +129,34 @@ export function buildFeedQuery(input: FeedInput): SQL {
   ];
   const groupedMembers = input.groupMedia ? sql`
     union all
-    select member.id, e.kind, member.created_at, e.id
+    select member.id, e.kind, member.created_at, e.id, member.group_total
     from selected e
     join media_items anchor on e.kind=1 and anchor.id=e.id
     join authors creator on creator.id=anchor.created_by_author_id and creator.blocked_at is null and not creator.is_system
     cross join lateral (
-      select media_items.id, media_items.created_at
+      select media_items.id, media_items.created_at, ${input.groupPage ? sql`null::integer` : sql`count(*) over ()::int + 1`} group_total
       from media_items
       where media_items.created_by_author_id=anchor.created_by_author_id
         and ${visibleMedia}
-        and (media_items.created_at, media_items.id) > (anchor.created_at, anchor.id)
-        and media_items.created_at < ((${moscowDay(sql`anchor.created_at`)} + interval '1 day') at time zone 'Europe/Moscow')
+        and (media_items.created_at, media_items.id) < (anchor.created_at, anchor.id)
+        and media_items.created_at >= (${moscowDay(sql`anchor.created_at`)} at time zone 'Europe/Moscow')
+        ${input.groupPage ? sql`and (media_items.created_at,media_items.id) < (${input.groupPage.before.at}::timestamptz,${input.groupPage.before.id})` : sql``}
+      order by media_items.created_at desc,media_items.id desc limit ${FEED_GROUP_BATCH_SIZE - 1}
     ) member
     union all
-    select member.id, e.kind, member.updated_at, e.id
+    select member.id, e.kind, member.updated_at, e.id, member.group_total
     from selected e
     join author_media_statuses anchor_status on e.kind=6 and anchor_status.id=e.id
     cross join lateral (
-      select author_media_statuses.id, author_media_statuses.updated_at
+      select author_media_statuses.id, author_media_statuses.updated_at, ${input.groupPage ? sql`null::integer` : sql`count(*) over ()::int + 1`} group_total
       from author_media_statuses
       join media_items on media_items.id=author_media_statuses.media_item_id
       where author_media_statuses.author_id=anchor_status.author_id
         and author_media_statuses.status='wanted' and ${visibleMedia}
-        and (author_media_statuses.updated_at, author_media_statuses.id) > (anchor_status.updated_at, anchor_status.id)
-        and author_media_statuses.updated_at < ((${moscowDay(sql`anchor_status.updated_at`)} + interval '1 day') at time zone 'Europe/Moscow')
+        and (author_media_statuses.updated_at, author_media_statuses.id) < (anchor_status.updated_at, anchor_status.id)
+        and author_media_statuses.updated_at >= (${moscowDay(sql`anchor_status.updated_at`)} at time zone 'Europe/Moscow')
+        ${input.groupPage ? sql`and (author_media_statuses.updated_at,author_media_statuses.id) < (${input.groupPage.before.at}::timestamptz,${input.groupPage.before.id})` : sql``}
+      order by author_media_statuses.updated_at desc,author_media_statuses.id desc limit ${FEED_GROUP_BATCH_SIZE - 1}
     ) member` : sql``;
   return sql`with friends as materialized (${friends}), actors as materialized (${actors}), candidates as materialized (
     select * from (${sql.join(branches, sql` union all `)}) sources
@@ -156,7 +164,7 @@ export function buildFeedQuery(input: FeedInput): SQL {
   ), selected as materialized (
     select * from candidates order by occurred_at ${order}, kind ${order}, id ${order} limit ${pageSize}
   ), media_events as (
-    select selected.*, null::integer group_id from selected where kind in (1,3,5,6)
+    select selected.*, null::integer group_id, null::integer group_total from selected where kind in (1,3,5,6)
     ${groupedMembers}
   ), details as (
     select e.group_id,e.id,e.kind,e.occurred_at,media_items.title,media_items.original_title,media_items.code,
@@ -203,7 +211,7 @@ export function buildFeedQuery(input: FeedInput): SQL {
     join achievement_levels al on al.id=ua.achievement_level_id
     join achievements ac on ac.id=al.achievement_id
     join authors a on a.id=ua.author_id
-  ) select coalesce(jsonb_agg(to_jsonb(d) - 'occurred_at' || jsonb_build_object('actor_is_friend', exists(select 1 from friends where friends.id=d.actor_id), 'at',
+  ) select coalesce(jsonb_agg(to_jsonb(d) - 'occurred_at' || jsonb_build_object('group_total', (select max(me.group_total) from media_events me where me.group_id=d.id and me.kind=d.kind), 'actor_is_friend', exists(select 1 from friends where friends.id=d.actor_id), 'at',
     to_char(d.occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
     order by d.occurred_at desc,d.kind desc,d.id desc),'[]'::jsonb) items,
     exists(select 1 from candidates offset ${pageSize}) has_more from details d`;
@@ -224,17 +232,23 @@ export async function getFeedPage(input: FeedInput) {
       actorName: row.actor_name, actorId: row.actor_id, actorAvatarObjectKey: row.actor_avatar_object_key, actorIsFriend: row.actor_is_friend, score: row.score,
       partLabel: kind === "achievement" ? (row.part_number === null ? null : `Ур. ${row.part_number}`) : row.part_type !== null && row.part_number !== null ? getTitlePartLabel({ type: row.part_type, number: row.part_number, name: row.part_name }) : null,
       reviewTitle: row.review_title,
+      groupTotal: row.group_total ?? undefined,
     };
     if (row.group_id === null) {
-      const group = (kind === "media" || kind === "wanted") ? members.get(`${kind}-${row.id}`) : undefined;
-      items.push(group ? { ...item, groupedMedia: [...group, item] } : item);
+      items.push(item);
     } else {
       const group = members.get(`${kind}-${row.group_id}`);
       if (group) group.push(item);
       else members.set(`${kind}-${row.group_id}`, [item]);
     }
   }
-  return { items, ...getFeedNavigation(items, input.position, result?.has_more ?? false, input.oldest) };
+  // Anchors now precede their members in descending SQL order. Assemble only after
+  // every row is mapped, keeping both group and carousel anchored at the newest item.
+  const groupedItems = items.map(item => {
+    const group = members.get(item.key);
+    return group ? { ...item, groupedMedia: [item, ...group] } : item;
+  });
+  return { items: groupedItems, ...getFeedNavigation(groupedItems, input.position, result?.has_more ?? false, input.oldest) };
 }
 
 /** Hydrate only the current page, deduplicated across events, using bounded batch reads. */

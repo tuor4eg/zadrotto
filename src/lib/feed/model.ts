@@ -20,6 +20,7 @@ export type FeedItem = {
   score: number | null;
   partLabel: string | null;
   reviewTitle: string | null;
+  groupTotal?: number;
   groupedMedia?: readonly FeedItem[];
 };
 

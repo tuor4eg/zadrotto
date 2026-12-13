@@ -5,7 +5,7 @@ import {
   type NotificationTransportCode,
 } from "@/lib/notifications/transports/catalog"
 
-export const EXTERNAL_NOTIFICATION_ROUTE_CODES = ["submission_created", "bug_report_created", "auto_moderation_approved"] as const
+export const EXTERNAL_NOTIFICATION_ROUTE_CODES = ["submission_created", "bug_report_created", "auto_moderation_approved", "provider_daily_quota_exhausted"] as const
 
 export type ExternalNotificationRouteCode = (typeof EXTERNAL_NOTIFICATION_ROUTE_CODES)[number]
 
@@ -44,6 +44,12 @@ export const EXTERNAL_NOTIFICATION_ROUTES = [
     label: "Автоматическое одобрение",
     notificationTypes: ["automoderation.approved"],
   },
+  {
+    code: "provider_daily_quota_exhausted",
+    description: "Исчерпана суточная квота ручных или фоновых запросов к провайдеру.",
+    label: "Исчерпание суточной квоты провайдера",
+    notificationTypes: ["provider.daily-quota-exhausted"],
+  },
 ] as const
 
 export function isExternalNotificationRouteCode(value: string): value is ExternalNotificationRouteCode {
@@ -74,6 +80,9 @@ export function normalizeExternalTransportCodes(values: unknown) {
 
 export function parseExternalNotificationRouteForm(formData: FormData) {
   const routes: Record<ExternalNotificationRouteCode, NotificationTransportCode[]> = {
+    provider_daily_quota_exhausted: formData.get("provider_daily_quota_exhausted_telegram") === "1"
+      ? [TELEGRAM_TRANSPORT_CODE]
+      : [],
     submission_created: formData.get("submission_created_telegram") === "1"
       ? [TELEGRAM_TRANSPORT_CODE]
       : [],

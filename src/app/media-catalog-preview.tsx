@@ -204,6 +204,19 @@ export function MediaCatalogPreview({
             {metaItems.length ? <span className="mx-1.5">•</span> : null}
             <MediaItemWriterLinks creators={item.writerCreators} />
           </> : null}
+          {item.mediaType === "series" ? (() => {
+            const networks = item.entryCreators.filter(creator => creator.roleCode === "network");
+            const fallback = getStringListFact(item.metadataFacts, "networks").join(", ");
+            if (!networks.length && !fallback) return null;
+            return <>
+              {metaItems.length ? <span className="mx-1.5" aria-hidden="true">•</span> : null}
+              <span title="Вещатели" className="break-words">
+                <CreatorRoleIcon code="network" className="mr-1 inline-block size-3.5 align-text-bottom text-stone-500" />
+                <span className="sr-only">Вещатели: </span>
+                {networks.length ? <MediaItemCreatorLinks creators={networks} mediaType="series" /> : fallback}
+              </span>
+            </>;
+          })() : null}
           {item.mediaType === "film" || item.mediaType === "anime" ? (() => {
             const directors = item.entryCreators.filter(creator => creator.roleCode === "director");
             const fallback = getStringListFact(item.metadataFacts, "directors").join(", ");

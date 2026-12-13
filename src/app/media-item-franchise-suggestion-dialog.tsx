@@ -166,10 +166,10 @@ export function MediaItemFranchiseSuggestionDialog({
   return (
     <>
       <ArchiveTooltip label={label} portal={triggerTooltipPortal} side={triggerTooltipSide}>
-        <Button type="button" size="icon" className="size-6 rounded-full bg-[var(--archive-bg-end)] text-white hover:bg-[var(--archive-bg-start)]" aria-label={label} onClick={() => setOpen(true)}>
-          <span aria-hidden="true" className="grid size-3 place-items-center">
-            <span className="col-start-1 row-start-1 h-0.5 w-3 bg-current" />
-            <span className="col-start-1 row-start-1 h-3 w-0.5 bg-current" />
+        <Button type="button" size="icon" className="size-5 rounded-full bg-[var(--archive-bg-end)] text-white hover:bg-[var(--archive-bg-start)]" aria-label={label} onClick={() => setOpen(true)}>
+          <span aria-hidden="true" className="grid size-2.5 place-items-center">
+            <span className="col-start-1 row-start-1 h-0.5 w-2.5 bg-current" />
+            <span className="col-start-1 row-start-1 h-2.5 w-0.5 bg-current" />
           </span>
         </Button>
       </ArchiveTooltip>

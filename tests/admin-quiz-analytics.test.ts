@@ -1,3 +1,4 @@
+import { hasAnsweredQuiz } from "@/lib/quizzes/model";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -11,6 +12,20 @@ import {
 } from "@/lib/quizzes/admin-analytics";
 
 describe("admin quiz analytics", () => {
+  it("distinguishes submitted answers from joining or opening mosaic cells", () => {
+    const classic = { type: "classic" as const, attemptLimit: 3, attemptsRemaining: 3, outcome: null };
+    assert.equal(hasAnsweredQuiz(classic), false);
+    assert.equal(hasAnsweredQuiz({ ...classic, attemptsRemaining: 2 }), true);
+    assert.equal(hasAnsweredQuiz({ ...classic, outcome: "correct" }), true);
+    assert.equal(hasAnsweredQuiz({ ...classic, attemptsRemaining: 0, outcome: "exhausted" }), true);
+    const mosaic = { type: "mosaic" as const, attemptLimit: 10, attemptsRemaining: 10, wrongAnswers: 0, outcome: null };
+    assert.equal(hasAnsweredQuiz(mosaic), false);
+    assert.equal(hasAnsweredQuiz({ ...mosaic, attemptsRemaining: 5 }), false);
+    assert.equal(hasAnsweredQuiz({ ...mosaic, attemptsRemaining: 0, outcome: "exhausted" }), false);
+    assert.equal(hasAnsweredQuiz({ ...mosaic, wrongAnswers: 1 }), true);
+    assert.equal(hasAnsweredQuiz({ ...mosaic, outcome: "correct" }), true);
+  });
+
   it("calculates used attempts for every participant outcome", () => {
     assert.equal(calculateUsedQuizAttempts({ attemptLimit: 3, attemptsRemaining: 3, outcome: "correct" }), 1);
     assert.equal(calculateUsedQuizAttempts({ attemptLimit: 3, attemptsRemaining: 1, outcome: "correct" }), 3);

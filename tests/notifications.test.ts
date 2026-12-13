@@ -324,11 +324,13 @@ describe("notification catalog", () => {
     enabled.set("submission_created_telegram", "1")
     assert.deepEqual(parseExternalNotificationRouteForm(enabled), {
       auto_moderation_approved: [],
+      provider_daily_quota_exhausted: [],
       bug_report_created: [],
       submission_created: ["telegram"],
     })
     assert.deepEqual(parseExternalNotificationRouteForm(new FormData()), {
       auto_moderation_approved: [],
+      provider_daily_quota_exhausted: [],
       bug_report_created: [],
       submission_created: [],
     })

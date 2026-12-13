@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm"
+import { and, eq, inArray, or, sql } from "drizzle-orm"
 
 import {
   authorMediaExperiences,
@@ -10,6 +10,7 @@ import {
 } from "@/db/schema"
 import { getMediaTypeCodeFilterSql } from "@/db/queries/media-types"
 import { runInDomainEventTransaction } from "@/db/transaction"
+import { remapDemoMediaCodes } from "@/lib/user-state/demo-media-codes"
 import type { DemoProfile } from "@/lib/user-state/demo-profile"
 
 export async function importDemoProfile(input: {
@@ -34,15 +35,21 @@ export async function importDemoProfile(input: {
   }
 
   return runInDomainEventTransaction(async (tx, _appendEvent, appendEvents) => {
-    const items = await tx.select({ code: mediaItems.code, id: mediaItems.id })
+    const items = await tx.select({ code: mediaItems.code, legacyCode: mediaItems.legacyImportCode, id: mediaItems.id })
       .from(mediaItems)
       .innerJoin(mediaTypes, eq(mediaTypes.code, mediaItems.mediaType))
       .where(and(
-        inArray(mediaItems.code, codes),
+        or(inArray(mediaItems.code, codes), inArray(mediaItems.legacyImportCode, codes)),
         eq(mediaItems.publicationStatus, "published"),
         eq(mediaTypes.isPubliclyAvailable, true),
         getMediaTypeCodeFilterSql(mediaItems.mediaType, input.accessibleMediaTypeCodes),
       ))
+    const profile = remapDemoMediaCodes(input.profile, new Map(items.flatMap(item => item.legacyCode ? [[item.legacyCode, item.code]] : [])))
+    const ratingEntries = [
+      ...Object.entries(profile.ratings).map(([code, entry]) => ({ code, entry, partId: null as number | null })),
+      ...Object.entries(profile.partRatings).flatMap(([code, parts]) => Object.entries(parts).map(([id, entry]) => ({ code, entry, partId: Number(id) }))),
+    ]
+    const statusEntries = Object.entries(profile.statuses)
     const idByCode = new Map(items.map((item) => [item.code, item.id]))
 
     const itemIds = items.map((item) => item.id).sort((left, right) => left - right)

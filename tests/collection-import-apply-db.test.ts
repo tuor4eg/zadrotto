@@ -40,6 +40,7 @@ test("confirmation applies ratings once and submits new records with metadata in
   await client`update collection_import_settings set enabled=true where id=1`;
 
   const makePreview = async (rows: { externalId: string; mediaItemId?: number; title: string; value: number }[]) => {
+    await client`delete from collection_import_attempts where author_id=${author.id}`;
     const started = await queries.startCollectionImport(author.id, { profileId: "19439673" });
     assert.ok(started.kind === "ok");
     await client`update job_runs set status='succeeded', finished_at=now() where id=(select run_id from collection_imports where id=${started.id})`;
@@ -84,6 +85,7 @@ test("confirmation applies ratings once and submits new records with metadata in
   };
   assert.equal(await applyImportSlice(task, guard, new AbortController().signal, prepare), false);
   await jobs.finishJobRun({ id: guard.runId, lockToken: guard.lockToken, status: "failed", errorCode: "fixture-interrupted", errorMessage: "Fixture interruption" });
+  await client`delete from collection_import_attempts where author_id=${author.id}`;
   const retry = await queries.startCollectionImport(author.id, { retryId: id });
   assert.equal(retry.kind, "ok");
   assert.ok("id" in retry && retry.id === id);
@@ -96,11 +98,13 @@ test("confirmation applies ratings once and submits new records with metadata in
   assert.equal(await applyImportSlice(resumedTask, resumedGuard, new AbortController().signal, prepare), true);
   const [score] = await client`select score from ratings where media_item_id=${existing.id} and author_id=${author.id}`;
   assert.equal(score.score, 90);
-  const [created] = await client`select m.id,m.publication_status,m.cover_url,m.cover_thumb_url,m.cover_source_provider,m.cover_source_external_id,md.source_external_id,r.score from media_items m
+  const [created] = await client`select m.id,m.code,m.publication_status,m.cover_url,m.cover_thumb_url,m.cover_source_provider,m.cover_source_external_id,md.source_external_id,r.score from media_items m
     join media_item_metadata md on md.media_item_id=m.id
     join ratings r on r.media_item_id=m.id and r.author_id=${author.id}
     where m.created_by_author_id=${author.id} and md.source_external_id=${tmdbId}`;
   assert.ok(created);
+  assert.match(created.code, /^film-[a-z0-9-]+-[a-f0-9]{8}$/);
+  assert.ok(!created.code.startsWith("import-"));
   assert.equal(created.publication_status, "submitted");
   assert.equal(created.score, 80);
   assert.equal(created.cover_url, "authors/fixture/poster.jpg");
@@ -153,8 +157,9 @@ test("confirmation applies ratings once and submits new records with metadata in
     lock_expires_at=now()+interval '5 minutes' where id=(select run_id from collection_imports where id=${trustedId}) returning id,lock_token`;
   const [trustedTask] = await db.select().from(collectionImports).where(eq(collectionImports.id, trustedId));
   await applyImportSlice(trustedTask, { runId: trustedRun.id, lockToken: trustedRun.lock_token }, new AbortController().signal, prepare);
-  const [trusted] = await client`select id,publication_status from media_items where code=${`import-${trustedId}-1`}`;
+  const [trusted] = await client`select m.id,m.code,m.publication_status from media_items m join media_item_metadata md on md.media_item_id=m.id where m.created_by_author_id=${author.id} and md.source_external_id=${String(Number(tmdbId) + 1)}`;
   assert.ok(trusted);
+  assert.match(trusted.code, /^film-[a-z0-9-]+-[a-f0-9]{8}$/);
   assert.equal(trusted.publication_status, "published");
   assert.equal((await client`select id from domain_events where type='media.submitted' and aggregate_id=${String(trusted.id)}`).length, 0);
   assert.equal((await client`select id from domain_events where type='media.published' and aggregate_id=${String(trusted.id)}`).length, 1);
@@ -167,7 +172,7 @@ test("confirmation applies ratings once and submits new records with metadata in
     lock_expires_at=now()+interval '5 minutes' where id=(select run_id from collection_imports where id=${problemId}) returning id,lock_token`;
   const [problemTask] = await db.select().from(collectionImports).where(eq(collectionImports.id, problemId));
   await applyImportSlice(problemTask, { runId: problemRun.id, lockToken: problemRun.lock_token }, new AbortController().signal, prepare);
-  const [problemItem] = await client<{ id: number }[]>`select id from media_items where code=${`import-${problemId}-1`}`;
+  const [problemItem] = await client<{ id: number }[]>`select m.id from media_items m join media_item_metadata md on md.media_item_id=m.id where m.created_by_author_id=${author.id} and md.source_external_id=${String(Number(tmdbId) + 2)}`;
   const [problemEvent] = await client<{ id: string }[]>`select id from domain_events where type='media.submitted' and aggregate_id=${String(problemItem.id)}`;
   await db.transaction(async tx => {
     const event = await getDomainEvent(tx, problemEvent.id);

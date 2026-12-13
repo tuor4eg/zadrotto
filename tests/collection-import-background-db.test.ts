@@ -68,11 +68,15 @@ test("background lifecycle persists checkpoints, yields the queue, fences worker
       workUnitAsyncStorage.run(storage, () => handler(request)));
   }
 
+  await client`update collection_import_settings set enabled=false where id=1`;
   const root = "/api/collection-imports";
   const request = { method: "POST", headers: { origin: process.env.SITE_URL, "content-type": "application/json" },
     body: JSON.stringify({ url: "https://www.kinopoisk.ru/user/19439673/" }) };
   const settingRequest = { ...request, method: "PATCH", body: JSON.stringify({ enabled: true }) };
-  const start = () => queries.startCollectionImport(owner, { profileId: "19439673" });
+  const start = async () => {
+    await client`delete from collection_import_attempts where author_id=${owner}`;
+    return queries.startCollectionImport(owner, { profileId: "19439673" });
+  };
   assert.equal((await invoke(root, api.POST, "", request)).status, 401);
   assert.equal((await invoke(root, api.POST, ownerToken, { ...request, headers: { ...request.headers, origin: "https://other.test" } })).status, 403);
   assert.equal((await invoke(root, api.POST, ownerToken, request)).status, 503);
@@ -266,6 +270,8 @@ test("background lifecycle persists checkpoints, yields the queue, fences worker
   }
   assert.equal((await queries.getCollectionImport(owner, broken.id))?.errorCode, "incomplete_collection");
   assert.equal((await queries.getCollectionImportResults(owner, broken.id, 0)).kind, "not_ready");
+  await client`delete from collection_import_attempts where author_id=${owner}`;
+  await queries.updateCollectionImportSettings(admin.id, { enabled: true, maxConcurrentImports: 1 });
   const retry = await queries.startCollectionImport(owner, { retryId: broken.id });
   assert.ok(retry.kind === "ok");
   assert.notEqual(retry.id, broken.id);
@@ -314,4 +320,12 @@ test("background lifecycle persists checkpoints, yields the queue, fences worker
     signal: new AbortController().signal, source: "event", jobId: null, attempt: staleRun.attempts,
   }, dependencies), { code: "lease-lost" });
   assert.equal((await queries.getCollectionImport(owner, stale.id))?.downloaded, 0);
+  for (const url of ["https://www.kinopoisk.ru/user/19439673/", "https://www.kinopoisk.ru/user/import-limits-test/"]) {
+    const response = await invoke(root, api.POST, ownerToken, { ...request, body: JSON.stringify({ url }) });
+    assert.equal(response.status, 429);
+    assert.ok(Number(response.headers.get("retry-after")) > 0);
+    const body = await response.json();
+    assert.equal(body.error, "rate_limited");
+    assert.ok(Date.parse(body.retryAt) > Date.now());
+  }
 });

@@ -72,6 +72,17 @@ export type MetadataJobStore = {
   }) => Promise<unknown>
 }
 
+export type MetadataMatchedSource = {
+  mediaItemId: number
+  matchKey: string
+  provider: string
+  externalId: string
+}
+
+export function metadataMatchKey(item: MetadataJobItem) {
+  return JSON.stringify([item.id, item.mediaType, item.title, item.originalTitle, item.releaseYear, item.platformCode])
+}
+
 type ItemOutcome =
   | { kind: "quota-stop"; error: "provider-daily-limit" | "rate-limit-unavailable" }
   | { kind: "retryable"; error: string }
@@ -169,12 +180,17 @@ async function fetchAndStoreMetadata(input: {
 }
 
 async function matchAndStoreMetadata(input: {
+  matchedSource?: MetadataMatchedSource
+  onMatch?: (source: MetadataMatchedSource) => Promise<void>
   context: MetadataJobContext
   item: MetadataJobItem
   store: MetadataJobStore
 }): Promise<ItemOutcome> {
   if (!isMediaTypeCode(input.item.mediaType)) return { kind: "skip", issue: "unsupported-source" }
 
+  if (input.matchedSource?.matchKey === metadataMatchKey(input.item)) {
+    return fetchAndStoreMetadata({ ...input, externalId: input.matchedSource.externalId, provider: input.matchedSource.provider })
+  }
   input.context.signal?.throwIfAborted()
   const search = await input.context.searchTitles({
     mediaType: input.item.mediaType,
@@ -193,6 +209,8 @@ async function matchAndStoreMetadata(input: {
   const match = explainMetadataMatch(search.candidates, toMatchInput(input.item))
   if (!match.candidate) return { kind: "skip", issue: match.issue }
 
+  await input.onMatch?.({ mediaItemId: input.item.id, matchKey: metadataMatchKey(input.item), provider: match.candidate.provider, externalId: match.candidate.externalId })
+  input.context.signal?.throwIfAborted()
   return fetchAndStoreMetadata({
     context: input.context,
     externalId: match.candidate.externalId,
@@ -238,12 +256,16 @@ async function applyItemOutcome(input: {
 }
 
 export async function runMetadataBackfill(input: {
+  initialResult?: MetadataJobResult
+  matchedSources?: readonly MetadataMatchedSource[]
+  onMatch?: (source: MetadataMatchedSource) => Promise<void>
+  onCompleted?: (item: MetadataJobItem, result: MetadataJobResult) => Promise<void>
   signal?: AbortSignal
   context: MetadataJobContext
   items: readonly MetadataJobItem[]
   store: MetadataJobStore
 }): Promise<MetadataJobResult> {
-  const result = emptyJobResult()
+  const result = input.initialResult ? structuredClone(input.initialResult) : emptyJobResult()
   const context = {
     ...input.context,
     signal: input.signal && input.context.signal
@@ -263,6 +285,8 @@ export async function runMetadataBackfill(input: {
           store: input.store,
         })
       : await matchAndStoreMetadata({
+          matchedSource: input.matchedSources?.find(source => source.mediaItemId === item.id),
+          onMatch: input.onMatch,
           context,
           item,
           store: input.store,
@@ -278,6 +302,7 @@ export async function runMetadataBackfill(input: {
     }) === "stop") {
       break
     }
+    if (outcome.kind !== "retryable") await input.onCompleted?.(item, result)
   }
 
   return result

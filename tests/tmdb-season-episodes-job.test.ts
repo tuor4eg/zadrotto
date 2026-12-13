@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { createTmdbSeasonEpisodesHandler } from "../src/lib/providers/tmdb-season-episodes-job";
 import { parseSeasonEpisodesPayload, TMDB_SEASON_REFRESH_MS, TmdbSeasonEpisodesError, type SeasonIdentity, type SeasonEpisodesCheckpoint } from "../src/lib/providers/tmdb-season-episodes";
 import { snapshotHash } from "../src/lib/providers/snapshot-values";
+import { getProviderUsageField } from "../src/lib/covers/provider-request-usage";
 import { JobError } from "../src/lib/jobs/types";
 import type { SeasonEpisodesTarget } from "../src/db/queries/tmdb-season-episodes";
 import type { JSONValue } from "../src/lib/providers/types";
@@ -11,12 +12,13 @@ import type { JSONValue } from "../src/lib/providers/types";
 type Dependencies = NonNullable<Parameters<typeof createTmdbSeasonEpisodesHandler>[0]>;
 type Snapshot = Awaited<ReturnType<NonNullable<Dependencies["getSnapshot"]>>>;
 type Applied = Parameters<NonNullable<Dependencies["apply"]>>[0];
-const target: SeasonEpisodesTarget = { mediaItemId: 7, partId: 11, seriesId: "1399", seasonId: "3624", seasonNumber: 1, completed: false, attempts: 2, loadedAt: null };
+const target: SeasonEpisodesTarget = { mediaItemId: 7, mediaTitle: "Fixture series", partId: 11, seriesId: "1399", seasonId: "3624", seasonNumber: 1, completed: false, attempts: 2, loadedAt: null };
 const raw: JSONValue = { id: 3624, season_number: 1, episodes: [{ id: 99, episode_number: 1, name: "Pilot", runtime: 45, show_id: 1399, season_number: 1 }] };
 const cached = (payload: JSONValue = raw, time = Date.now(), hash = snapshotHash(payload)): Snapshot => ({ id: 8, payload, payloadHash: hash, fetchedAt: new Date(time) }) as Snapshot;
 function fixture(options: { snapshots?: Snapshot[]; response?: JSONValue; target?: Partial<SeasonEpisodesTarget> | null; enabled?: boolean; token?: string; acquireError?: Error; httpError?: Error; beforeError?: Error } = {}) {
   const progress: Array<{ checkpoint: SeasonEpisodesCheckpoint; guard: unknown }> = [], applied: Applied[] = [];
   const saved: Array<Parameters<NonNullable<Dependencies["saveSnapshot"]>>> = [];
+  const usageFields: string[] = [];
   const requests: Array<{ identity: SeasonIdentity; options: Parameters<NonNullable<Dependencies["http"]>["season"]>[1] }> = [];
   let snapshotReads = 0, claims = 0, configurations = 0, reservations = 0, locks = 0;
   const deps: Dependencies = {
@@ -36,6 +38,7 @@ function fixture(options: { snapshots?: Snapshot[]; response?: JSONValue; target
       },
       async season(identity, requestOptions) {
         requests.push({ identity, options: requestOptions });
+        usageFields.push(getProviderUsageField("tmdb", "https://api.themoviedb.org/3/tv/1399/season/1"));
         if (options.acquireError) throw options.acquireError;
         await requestOptions.beforeRequest();
         if (options.httpError) throw options.httpError;
@@ -44,7 +47,7 @@ function fixture(options: { snapshots?: Snapshot[]; response?: JSONValue; target
     },
   };
   const handler = createTmdbSeasonEpisodesHandler(deps);
-  return { progress, applied, saved, requests, handler,
+  return { progress, applied, saved, requests, usageFields, handler,
     get claims() { return claims; }, get configurations() { return configurations; }, get reservations() { return reservations; }, get locks() { return locks; },
     execute(payload: Record<string, unknown> = {}) {
       return handler.execute({ payload: parseSeasonEpisodesPayload(payload), runId: 40, lockToken: "lease", source: "schedule", attempt: 1, jobId: 9, signal: new AbortController().signal });
@@ -66,6 +69,8 @@ test("HTTP-only collection validates and saves RAW before an atomic apply with a
   const f = fixture();
   await f.execute({ limit: 1 });
   assert.equal(f.requests.length, 1); assert.equal(f.reservations, 1);
+  assert.deepEqual(JSON.parse(f.usageFields[0])[3], { mediaItemId: 7, title: "Fixture series", seasonNumber: 1 });
+  assert.equal(JSON.parse(getProviderUsageField("tmdb")).length, 3);
   assert.deepEqual([f.requests[0].options.accessToken, f.requests[0].options.maxMib], ["token", 1]);
   assert.ok(f.requests[0].options.timeoutMs > 0 && f.requests[0].options.timeoutMs <= 2000);
   assert.deepEqual(f.saved[0][1], { runId: 40, lockToken: "lease" });

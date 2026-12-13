@@ -105,3 +105,25 @@ it("preserves newer input when a known older search response arrives", () => {
   assert.equal(search.render("kar").draft, "kare");
   assert.equal(search.calls.at(-1), "kare");
 });
+
+it("preserves the next word when a trimmed search response arrives", () => {
+  const search = createSearch();
+  search.render("").setDraft("кладбище ");
+  search.render("");
+  search.flush();
+  search.render("").setDraft("кладбище домашних");
+  search.render("");
+  search.render("кладбище");
+  assert.equal(search.render("кладбище").draft, "кладбище домашних");
+});
+
+it("keeps a trailing space after the server confirms the search", () => {
+  const search = createSearch();
+  search.render("").setDraft("кладбище ");
+  search.render("");
+  search.flush();
+  search.render("кладбище");
+  assert.equal(search.render("кладбище").draft, "кладбище ");
+  search.flush();
+  assert.deepEqual(search.calls, ["кладбище "]);
+});

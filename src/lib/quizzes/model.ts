@@ -83,6 +83,19 @@ export function calculateQuizPoints(input: {
   return input.awardedPoints ?? (input.outcome === "correct" ? input.attemptsRemaining : 0);
 }
 
+export function hasAnsweredQuiz(input: {
+  type?: QuizType;
+  outcome: QuizParticipantOutcome | null;
+  attemptLimit: number;
+  attemptsRemaining: number;
+  wrongAnswers?: number;
+}) {
+  if (input.outcome === "correct") return true;
+  return input.type === "mosaic"
+    ? (input.wrongAnswers ?? 0) > 0
+    : input.attemptsRemaining < input.attemptLimit;
+}
+
 export function calculateAuthorQuizStatistics(rows: readonly {
   outcome: QuizParticipantOutcome;
   attemptsRemaining: number;

@@ -1,4 +1,7 @@
+import type { ProviderDailyQuotaExhaustion } from "@/lib/covers/provider-quota-alert-model";
+
 export const DOMAIN_EVENT_TYPES = [
+  "provider.daily-quota-exhausted",
   "author.accounts.merged",
   "rating.created",
   "tier-list.created",
@@ -40,6 +43,7 @@ export const DOMAIN_EVENT_TYPES = [
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 
 export type DomainEventPayloads = {
+  "provider.daily-quota-exhausted": ProviderDailyQuotaExhaustion;
   "author.accounts.merged": { authorId: number; sourceAuthorId: number; mergeId: string };
   "tier-list.created": { authorId: number; tierListId: number };
   "rating.created": { authorId: number; mediaItemId: number; partId?: number };

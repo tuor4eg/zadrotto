@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAuthor } from "@/lib/auth/author-auth";
 import { getAccessibleMediaTypeCodes } from "@/db/queries/media-types";
 import { getMediaItemIdentityByCode } from "@/db/queries/media-items";
-import { mutateMediaItemTag } from "@/db/queries/tags";
+import { getVisibleMediaItemTags, mutateMediaItemTag } from "@/db/queries/tags";
 
 export async function changeMediaItemTagAction(input: {
   mediaItemCode: string; tagId?: number; title?: string; remove?: boolean;
@@ -27,5 +27,5 @@ export async function changeMediaItemTagAction(input: {
   revalidatePath(`/media/${item.code}`);
   revalidatePath("/archive");
   revalidatePath("/achievements");
-  return { error: null };
+  return { error: null, tags: await getVisibleMediaItemTags(item.id, author.id) };
 }

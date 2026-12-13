@@ -146,3 +146,16 @@ test("grouped additions show one action and start on the latest cover", () => {
     assert.match(html, /Более ранняя запись/);
   }
 });
+
+test("wanted actions link to the event author's list, including grouped actions and own events", () => {
+  const item = { key: "wanted-1", kind: "wanted", cursor: { at: "2026-12-06T12:00:00.000000Z", kind: 6, id: 1 }, href: "/media/example", title: "Запись", imageUrl: null, actorName: "Автор", actorId: 42, score: null, partLabel: null, reviewTitle: null } satisfies FeedItem;
+  for (const grouped of [false, true]) {
+    const event = grouped ? { ...item, groupedMedia: [item, { ...item, key: "wanted-2" }] } : item;
+    const other = renderToStaticMarkup(createElement(FeedEventDescription, { item: event, currentAuthorId: 7 }));
+    assert.match(other, /href="\/archive\?wantedBy=42"[^>]*>желаемое<\/a>/);
+    const own = renderToStaticMarkup(createElement(FeedEventDescription, { item: event, currentAuthorId: 42 }));
+    assert.match(own, /href="\/archive\?mine=wanted"[^>]*>желаемое<\/a>/);
+  }
+  const anonymous = renderToStaticMarkup(createElement(FeedEventDescription, { item: { ...item, actorId: null } }));
+  assert.doesNotMatch(anonymous, /\/wanted|mine=wanted/);
+});

@@ -4,7 +4,7 @@ import Image from "next/image";
 import { ImageWithFallback } from "@/components/ui/image-with-fallback";
 import Link from "next/link";
 import { BookOpen, Trophy } from "lucide-react";
-import type { FeedItem } from "@/lib/feed/model";
+import { encodeFeedCursor, type FeedItem } from "@/lib/feed/model";
 import type { ReactElement } from "react";
 import { FeedMediaGroupCarousel } from "./media-group-carousel";
 import { FeedEventDescription } from "./event-description";
@@ -22,9 +22,9 @@ export function FeedEventCard({ item, tile, currentAuthorId, ratingAuthor = null
     return (
       <div className="flex w-[var(--feed-card-width,8rem)] max-w-full min-w-0 flex-col gap-1.5 sm:w-[var(--feed-card-width,9rem)]">
         <p className="wrap-anywhere pl-[11px] text-sm leading-5 text-stone-700">
-          <FeedEventDescription item={item} />
+          <FeedEventDescription item={item} currentAuthorId={currentAuthorId} />
         </p>
-        <FeedMediaGroupCarousel swipeEnabled={!horizontalScroll} key={item.groupedMedia.map(member => member.key).join(",")}
+        <FeedMediaGroupCarousel total={item.groupTotal ?? item.groupedMedia.length} anchor={encodeFeedCursor(item.cursor)} initialBefore={encodeFeedCursor(item.groupedMedia.at(-1)!.cursor)} swipeEnabled={!horizontalScroll} key={item.groupedMedia.map(member => member.key).join(",")}
           slides={item.groupedMedia.map(member => (
             <FeedEventCard key={member.key} item={member}
               tile={member.mediaItemId ? tilesById?.get(member.mediaItemId) : undefined}
@@ -38,7 +38,7 @@ export function FeedEventCard({ item, tile, currentAuthorId, ratingAuthor = null
     return (
       <div className="flex w-[var(--feed-card-width,8rem)] max-w-full min-w-0 flex-col gap-1.5 sm:w-[var(--feed-card-width,9rem)]">
         <p className="wrap-anywhere pl-[11px] text-sm leading-5 text-stone-700">
-          <FeedEventDescription item={item} />
+          <FeedEventDescription item={item} currentAuthorId={currentAuthorId} />
         </p>
         <div className="flex w-full min-w-0 flex-col gap-1.5 self-start!">
           <Link href={item.href} className="group flex min-w-0 flex-col gap-1.5 text-center text-stone-950">
@@ -61,7 +61,7 @@ export function FeedEventCard({ item, tile, currentAuthorId, ratingAuthor = null
     return (
       <div className="flex w-[var(--feed-card-width,8rem)] max-w-full min-w-0 flex-col gap-1.5 sm:w-[var(--feed-card-width,9rem)]">
         {!hideAction && <p className="wrap-anywhere pl-[11px] text-sm leading-5 text-stone-700">
-          <FeedEventDescription item={item} />
+          <FeedEventDescription item={item} currentAuthorId={currentAuthorId} />
         </p>}
         <div className="flex min-w-0 flex-col gap-1.5">
           {tile ? <EditorialEntryGroupTile
@@ -92,7 +92,7 @@ export function FeedEventCard({ item, tile, currentAuthorId, ratingAuthor = null
               : <span className="grid h-full place-items-center text-stone-500"><BookOpen className="size-7" aria-hidden="true" /></span>}
           </Link>
           <div className="flex min-w-0 flex-1 flex-col">
-            <p className="break-words text-sm leading-5 text-stone-700"><FeedEventDescription item={item} /></p>
+            <p className="break-words text-sm leading-5 text-stone-700"><FeedEventDescription item={item} currentAuthorId={currentAuthorId} /></p>
             <Link href={item.href} className="mt-1 inline-block break-words text-lg leading-6 text-stone-950 underline-offset-4 hover:underline">{item.title}</Link>
             {item.partLabel ? <p className="mt-1 text-xs text-stone-600">{item.partLabel}</p> : null}
             {metadata ? <p className="mt-auto pt-2 text-xs leading-5 text-stone-500">{metadata}</p> : null}

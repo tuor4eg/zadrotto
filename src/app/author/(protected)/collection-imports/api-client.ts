@@ -9,6 +9,9 @@ export const ERRORS: Record<string, string> = {
   "import-already-confirmed": "Эта коллекция уже отправлена на импорт.",
   "nothing-selected": "Выберите хотя бы одну запись.",
   "invalid-url": "Укажите ссылку на публичный профиль Кинопоиска.",
+  rate_limited: "Достигнут лимит запусков импорта.",
+  queue_full: "Очередь импорта заполнена. Попробуйте позже.",
+  reservation_expired: "Время подготовки запуска истекло. Попробуйте снова.",
   active_import: "У вас уже есть активный импорт.",
   disabled: "Запуск импорта сейчас отключён.",
   private_profile: "Профиль Кинопоиска закрыт.",
@@ -24,8 +27,11 @@ export const ERRORS: Record<string, string> = {
 export async function importRequest<T>(path = "", init?: RequestInit): Promise<T> {
   const response = await fetch(ROOT + path, { cache: "no-store", ...init });
   if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: string } | null;
-    throw new Error(ERRORS[body?.error ?? ""] ?? "Не удалось выполнить запрос. Попробуйте ещё раз.");
+    const body = await response.json().catch(() => null) as { error?: string; retryAt?: string } | null;
+    const message = ERRORS[body?.error ?? ""] ?? "Не удалось выполнить запрос. Попробуйте ещё раз.";
+    const retryAt = body?.retryAt ? new Date(body.retryAt) : null;
+    throw new Error(retryAt && Number.isFinite(retryAt.getTime())
+      ? `${message} Следующий запуск доступен ${retryAt.toLocaleString("ru-RU")}.` : message);
   }
   return response.json() as Promise<T>;
 }

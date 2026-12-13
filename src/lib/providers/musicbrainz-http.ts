@@ -3,13 +3,15 @@ import { randomUUID } from "node:crypto";
 import { version } from "../../../package.json";
 import { getRedisClient } from "@/lib/services/redis";
 import { getSiteOrigin } from "@/lib/site-url";
-import { fetchProviderRequest, ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
+import { fetchProviderRequest, ProviderRequestDeferredError, providerPriorityKey, PROVIDER_PRIORITY_LUA } from "@/lib/covers/provider-request-budget";
 import { JobError } from "@/lib/jobs/types";
 import { boundedJson } from "./book-fetch";
 import { MUSICBRAINZ_RELEASE_INC, validateMusicBrainzId } from "./musicbrainz-adapter";
 import { MusicBrainzTracklistError } from "./musicbrainz-tracklist";
 import type { JSONValue } from "./types";
-const ACQUIRE = `local c=redis.call('PTTL',KEYS[3]); if c>0 then return {0,c} end
+const ACQUIRE = `${PROVIDER_PRIORITY_LUA}
+if hasInteractiveRequests(KEYS[4]) then return {4,1000} end
+local c=redis.call('PTTL',KEYS[3]); if c>0 then return {0,c} end
 local a=redis.call('PTTL',KEYS[1]); if a>0 then return {3,math.min(a,1000)} end
 local w=redis.call('PTTL',KEYS[2]); if w>0 then return {1,w} end
 redis.call('SET',KEYS[1],ARGV[1],'PX',ARGV[2]); return {2,0}`;
@@ -50,28 +52,31 @@ export function createMusicBrainzHttp(deps: { redis?: () => Promise<Redis | null
       url.search = new URLSearchParams({ inc: MUSICBRAINZ_RELEASE_INC, fmt: "json" }).toString();
       const userAgent = `Gikoteka/${version} (${getSiteOrigin().href})`;
       const intervalMs = resolveMusicBrainzHttpIntervalSeconds(await deps.intervalSeconds?.()) * 1000;
-      const r = await redis(), owner = randomUUID(), keys = [`${prefix}:active`, `${prefix}:interval`, `${prefix}:cooldown`];
+      const r = await redis(), owner = randomUUID(), keys = [`${prefix}:active`, `${prefix}:interval`, `${prefix}:cooldown`, providerPriorityKey("musicbrainz")];
       while (true) {
         options.signal.throwIfAborted();
         let result: unknown;
         try { result = await r.eval(ACQUIRE, { keys, arguments: [owner, String(options.timeoutMs + 10000)] }); } catch { throw deferred(); }
         if (!Array.isArray(result) || result.length !== 2) throw deferred();
+        if (Number(result[0]) === 4) throw new JobError("provider-interactive-priority", "Фон уступает провайдера пользовательским запросам.", { deferSeconds: 1 });
         if (Number(result[0]) === 2) break;
         if (Number(result[0]) === 0) throw deferred(Math.max(1, Math.ceil(Number(result[1]) / 1000)));
         // Never occupy a worker while another process owns the gate or its quiet interval.
         throw deferred(Math.max(1, Math.ceil(Number(result[1]) / 1000)));
       }
       const signal = AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs)]);
+      let sent = false;
       try {
         const init = { redirect: "error", signal, headers: { accept: "application/json", "User-Agent": userAgent } } as const;
         const beforeRequest = async () => {
           await options.beforeRequest?.();
           signal.throwIfAborted();
+          sent = true;
         };
         let response: Response;
         if (deps.providerRequest) {
           response = await deps.providerRequest("musicbrainz", url, init, {
-            mode: "background", beforeRequest, returnRateLimitedResponse: true, fetch: deps.fetch,
+            mode: "background", requestTimeoutMs: options.timeoutMs, beforeRequest, returnRateLimitedResponse: true, fetch: deps.fetch,
           });
         } else {
           await beforeRequest();
@@ -98,7 +103,7 @@ export function createMusicBrainzHttp(deps: { redis?: () => Promise<Redis | null
         throw new MusicBrainzTracklistError(signal.aborted ? "http-timeout" : "http-network", true);
       } finally {
         // Keep the configured quiet interval after completion across all workers.
-        await r.eval(RELEASE, { keys: keys.slice(0,2), arguments: [owner, String(intervalMs)] }).catch(() => undefined);
+        await r.eval(sent ? RELEASE : UNLOCK, { keys: keys.slice(0,2), arguments: [owner, String(intervalMs)] }).catch(() => undefined);
       }
     },
   };

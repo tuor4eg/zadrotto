@@ -138,6 +138,7 @@ export type MediaTitleMetadata = {
 };
 
 export type ProviderSearchOptions = {
+  signal?: AbortSignal;
   providerRequestMode?: import("./provider-request-budget").ProviderRequestMode;
   providerRateLimits?: readonly import("@/db/queries/cover-settings").CoverProviderRateLimitValue[];
   /** Connection checks must reach the provider rather than use a cached response. */
@@ -157,7 +158,6 @@ export type TitleMetadataOptions = ProviderSearchOptions & {
   providerResponseMaxMib?: number;
   snapshotJobGuard?: {runId:number;lockToken:string};
   snapshotReuseAfter?: Date;
-  signal?: AbortSignal;
   enrichTitleFields?: boolean;
 };
 

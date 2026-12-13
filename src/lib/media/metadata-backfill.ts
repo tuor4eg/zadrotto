@@ -1,12 +1,16 @@
 import { backfillAniListCreators } from "./anilist-creators-backfill";
 import "server-only"
 
-import { getMediaItemsMissingMetadata } from "@/db/queries/media-item-metadata"
+import { getMediaItemsMissingMetadata, getMetadataBackfillItemsByIds } from "@/db/queries/media-item-metadata"
 import { createMetadataJobStore } from "@/lib/media/metadata-job-store"
 import { createMetadataProviderJobContext } from "@/lib/media/metadata-provider-fetch"
-import { runMetadataBackfill, type MetadataJobResult } from "@/lib/media/metadata-jobs"
+import { type MetadataJobResult } from "@/lib/media/metadata-jobs"
+
+import { createMetadataBackfillCheckpoint, runResumableMetadataBackfill, type MetadataBackfillCheckpoint } from "./metadata-backfill-progress"
+import { saveMetadataBackfillCheckpoint } from "@/db/queries/metadata-backfill-progress"
 
 export type MetadataBackfillPayload = {
+  backfillCheckpoint?: MetadataBackfillCheckpoint
   force?: boolean
   mediaType?: string
   creatorsOnly?: boolean
@@ -18,6 +22,7 @@ export type MetadataBackfillPayload = {
 }
 
 export async function backfillMediaMetadata(input: {
+  backfillCheckpoint?: MetadataBackfillCheckpoint
   signal?: AbortSignal
   attempt?: number
   force?: boolean
@@ -33,7 +38,10 @@ export async function backfillMediaMetadata(input: {
 } = {}): Promise<MetadataJobResult> {
   input.signal?.throwIfAborted()
   if (input.creatorsOnly) return backfillAniListCreators(input);
-  const items = await getMediaItemsMissingMetadata({
+  const guard = input.runId && input.lockToken ? { runId: input.runId, lockToken: input.lockToken } : undefined;
+  const items = input.backfillCheckpoint
+    ? await getMetadataBackfillItemsByIds(input.backfillCheckpoint.itemIds.filter(id => !input.backfillCheckpoint!.completedIds.includes(id)), input)
+    : await getMediaItemsMissingMetadata({
     limit: input.mediaItemId ? 1 : input.limit ?? 25,
     mediaItemId: input.mediaItemId,
     partsOnly: input.partsOnly,
@@ -41,13 +49,12 @@ export async function backfillMediaMetadata(input: {
     mediaType: input.mediaType,
   })
   const includeAnimeCreators = !input.partsOnly && (!input.mediaType || input.mediaType === "anime") && !input.mediaItemId;
-  if (items.length === 0) {
-    if (includeAnimeCreators) return backfillAniListCreators({...input, creatorsOnly:true});
-    return { failed: 0, retryableFailed: 0, skipped: 0, updated: 0, updatedItems: [] }
-  }
 
   const context = await createMetadataProviderJobContext(input.quotaReserve ?? 100, input.runId && input.lockToken ? {runId:input.runId,lockToken:input.lockToken} : undefined, input.signal)
-  const result = await runMetadataBackfill({
+  const checkpoint = input.backfillCheckpoint ?? createMetadataBackfillCheckpoint(items);
+  const result = await runResumableMetadataBackfill({
+    checkpoint,
+    save: async value => { if (guard) await saveMetadataBackfillCheckpoint(guard, value); },
     context,
     signal: input.signal,
     items,

@@ -537,6 +537,19 @@ type MissingMetadataSelection = {
   mediaType?: string
 };
 
+/** A frozen batch resumes by bounded PK lookups, independent of changing missing-facts predicates. */
+export async function getMetadataBackfillItemsByIds(ids: readonly number[], options: MissingMetadataSelection) {
+  if (!ids.length) return [];
+  const rows = await db.select(metadataJobItemSelect).from(mediaItems)
+    .leftJoin(mediaItemMetadata, eq(mediaItemMetadata.mediaItemId, mediaItems.id))
+    .leftJoin(mediaCarriers, eq(mediaCarriers.id, mediaItems.mediaCarrierId))
+    .where(and(inArray(mediaItems.id, [...ids]), eq(mediaItems.metadataSearchDisabled, false),
+      options.partsOnly && options.mediaItemId ? undefined : eq(mediaItems.publicationStatus, PUBLISHED_PUBLICATION_STATUS),
+      options.mediaType ? eq(mediaItems.mediaType, options.mediaType) : undefined,
+      options.mediaItemId ? eq(mediaItems.id, options.mediaItemId) : undefined));
+  return rows.map(mapMetadataJobItem);
+}
+
 export function getMediaItemsMissingMetadataQuery(input: MissingMetadataSelection = {}) {
   const knownMissing = and(hasMetadataSourceSql, missingMetadataFactsSql)
   const unmatched = sql`not ${hasMetadataSourceSql}`

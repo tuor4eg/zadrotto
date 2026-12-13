@@ -17,7 +17,7 @@ export function matchDemoAuthorRatingFilter(
     case "wanted":
       return !rated && status === "wanted"
     case "unmarked":
-      return !rated && status == null
+      return !rated
     default:
       return true
   }

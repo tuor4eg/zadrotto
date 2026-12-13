@@ -3,6 +3,7 @@ export const NOTIFICATION_RECIPIENT_TYPES = ["admin", "author"] as const
 export type NotificationRecipientType = (typeof NOTIFICATION_RECIPIENT_TYPES)[number]
 
 export const NOTIFICATION_TYPES = [
+  "provider.daily-quota-exhausted",
   "media.submitted",
   "media.approved",
   "automoderation.approved",
@@ -26,6 +27,7 @@ export const NOTIFICATION_TYPES = [
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 
 export const NOTIFICATION_ENTITY_TYPES = [
+  "provider",
   "media-item",
   "franchise",
   "media-franchise",
@@ -41,6 +43,7 @@ export const NOTIFICATION_ENTITY_TYPES = [
 export type NotificationEntityType = (typeof NOTIFICATION_ENTITY_TYPES)[number]
 
 const NOTIFICATION_TITLES: Record<NotificationType, string> = {
+  "provider.daily-quota-exhausted": "Исчерпана суточная квота провайдера",
   "media.submitted": "Новая заявка на запись",
   "media.approved": "Заявка на запись одобрена",
   "automoderation.approved": "Запись одобрена автоматически",
@@ -62,6 +65,7 @@ const NOTIFICATION_TITLES: Record<NotificationType, string> = {
 }
 
 const NOTIFICATION_ENTITY_TYPE_BY_TYPE: Record<NotificationType, NotificationEntityType> = {
+  "provider.daily-quota-exhausted": "provider",
   "media.submitted": "media-item",
   "media.approved": "media-item",
   "automoderation.approved": "media-item",
@@ -102,6 +106,7 @@ export function getNotificationRecipientType(type: NotificationType): Notificati
 
 export function isAdminSubmissionNotificationType(type: NotificationType) {
   return getNotificationRecipientType(type) === "admin"
+    && type !== "provider.daily-quota-exhausted"
     && type !== "bug-report.created"
     && type !== "author.registration.submitted"
 }
@@ -138,6 +143,8 @@ export function getNotificationHref(input: {
   type: NotificationType
 }) {
   switch (input.type) {
+    case "provider.daily-quota-exhausted":
+      return "/admin/tools/providers/limits"
     case "author.level-achieved":
     case "author.trusted-granted":
       return "/author/profile"

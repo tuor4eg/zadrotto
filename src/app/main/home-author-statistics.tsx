@@ -202,13 +202,15 @@ function RatingsByReleaseYearBars({
             style={gridStyle}
           >
             {timelineItems.map(({ year }, index) => (
-              <span key={year} className="overflow-hidden font-mono text-[9px] font-semibold leading-none tabular-nums text-stone-600">
-                {getReleaseYearAxisLabel(
+              <span key={year} className="relative h-3 font-mono text-[9px] font-semibold leading-3 tabular-nums text-stone-600">
+                <span className={`absolute top-0 whitespace-nowrap ${index === 0 ? "left-0" : index === timelineItems.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2"}`}>
+                  {getReleaseYearAxisLabel(
                   year,
                   index,
                   timelineItems.length,
                   lastTimelineYear,
-                )}
+                  )}
+                </span>
               </span>
             ))}
           </div>
@@ -300,7 +302,7 @@ export function HomeAuthorStatistics({
                 className="w-44"
                 onChange={setSelectedMediaType}
                 options={mediaTypeOptions}
-                triggerClassName="h-auto items-baseline self-baseline py-0 leading-none w-full min-w-0"
+                triggerClassName="h-auto items-baseline self-baseline pt-0 pb-1.5 leading-none w-full min-w-0"
                 value={selectedMediaType}
               />
             </div>
@@ -308,10 +310,12 @@ export function HomeAuthorStatistics({
           <RatingsByReleaseYearBars items={releaseYearItems} />
         </div>
         <div className="min-w-0 border-t border-stone-400/25 pt-5 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-          <h3 className="mb-3 flex min-h-9 items-baseline gap-2 media-carrier-font-pc-steam text-2xl leading-none text-stone-900">
-            <ChartNoAxesColumn className="size-5 self-center text-red-950/65" aria-hidden="true" />
-            <span>Распределение оценок</span>
-          </h3>
+          <div className="mb-3 flex min-h-9 items-baseline">
+            <h3 className="flex min-w-0 items-center gap-2 media-carrier-font-pc-steam text-2xl leading-none text-stone-900">
+              <ChartNoAxesColumn className="size-5 shrink-0 text-red-950/65" aria-hidden="true" />
+              <span>Распределение оценок</span>
+            </h3>
+          </div>
           <ScoreDistributionBars items={scoreItems} />
         </div>
       </div>

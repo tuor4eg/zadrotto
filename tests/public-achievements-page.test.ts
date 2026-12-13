@@ -29,7 +29,7 @@ describe("public achievements page", () => {
   it("restricts profile achievements to viewers with journal access", () => {
     const profilePage = readFileSync("src/app/users/[id]/page.tsx", "utf8")
     assert.match(profilePage, /profile\.canViewJournal \? getRecentAwardedAchievements\(profile\.id\) : Promise\.resolve\(\[\]\)/)
-    assert.match(profilePage, /\{profile\.canViewJournal \? <RecentAchievementShowcase[^\n]+: null\}/)
+    assert.match(profilePage, /\{profile\.canViewJournal \? <div[^\n]+lg:grid-cols-2[\s\S]*<RecentAchievementShowcase[\s\S]*<RecentWantedShowcase[\s\S]*<\/div> : null\}/)
     const accessCheck = publicProfilePage.indexOf("if (!profile || !profile.canViewJournal) notFound()")
     assert.ok(accessCheck >= 0)
     assert.ok(accessCheck < publicProfilePage.indexOf("getAchievementShowcase(profile.id)"))

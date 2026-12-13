@@ -17,9 +17,11 @@ export function parseAniListCreatorPayload(value: unknown): AniListCreatorPayloa
   const p = value as AniListCreatorPayload;
   const validId = (id: unknown) => Number.isSafeInteger(id) && Number(id) > 0;
   const validName = (name: unknown) => typeof name === "string" && name.trim().length > 0;
+  // AniList can leave an unrelated staff credit role empty; preserve it as unknown.
+  // Only an exact Director credit is projected into the archive below.
   if (p.complete !== true || !validId(p.mediaId) || (p.idMal !== null && !validId(p.idMal))
     || !Array.isArray(p.staff) || !Array.isArray(p.studios)
-    || p.staff.some(r => !r || !validId(r.id) || !validName(r.name) || !validName(r.role))
+    || p.staff.some(r => !r || !validId(r.id) || !validName(r.name) || typeof r.role !== "string")
     || p.studios.some(r => !r || !validId(r.id) || !validName(r.name) || typeof r.isAnimationStudio !== "boolean")) throw new Error("INVALID_ANILIST_ROSTER");
   // Conflicting observations cannot be used as evidence for automatic identity resolution.
   for (const rows of [p.staff, p.studios]) {

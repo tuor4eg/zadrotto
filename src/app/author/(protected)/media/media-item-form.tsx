@@ -850,6 +850,7 @@ export function MediaItemForm({
             <span className="relative block min-w-0 flex-1">
               <Input
                 id="author-media-title"
+                data-search-input=""
                 name={hasWorkTitleField ? undefined : "title"}
                 type="text"
                 required={!hasWorkTitleField}

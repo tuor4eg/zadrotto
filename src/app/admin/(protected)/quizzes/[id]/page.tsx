@@ -209,7 +209,7 @@ export default async function AdminQuizResultsPage({
                   </div>
 
                   <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-                    <div><dt className="text-xs text-stone-500">Очки</dt><dd className="mt-0.5 tabular-nums text-stone-800">{participant.points}</dd></div>
+                    <div><dt className="text-xs text-stone-500">Очки</dt><dd className="mt-0.5 tabular-nums text-stone-800">{participant.points ?? "—"}</dd></div>
                     <div>
                       <dt className="text-xs text-stone-500">{quiz.type === "mosaic" ? "Открытия / ошибки" : "Попытки"}</dt>
                       <dd className="mt-0.5 tabular-nums text-stone-800">
@@ -284,7 +284,7 @@ export default async function AdminQuizResultsPage({
                           {participant.type === "mosaic" && participant.status === "exhausted" ? "Очки закончились" : PARTICIPANT_STATUS_LABELS[participant.status]}
                         </Badge>
                       </TD>
-                      <TD className="tabular-nums">{participant.points}</TD>
+                      <TD className="tabular-nums">{participant.points ?? "—"}</TD>
                       <TD className="tabular-nums">
                         {quiz.type === "mosaic" ? `${participant.openedCells} / ${participant.usedAttempts}` : `${participant.usedAttempts} из ${participant.attemptLimit}`}
                       </TD>

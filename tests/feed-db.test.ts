@@ -141,7 +141,7 @@ test("live feed visibility, updates, exact cursors, pagination and scale", { ski
       }
     });
 
-    await t.test("daily additions keep the first cursor and include only visible records", async () => {
+    await t.test("daily additions use their latest visible member for ordering, cursors and pagination", async () => {
       await client!`insert into media_items(id,code,title,media_type,created_by_author_id,created_at,publication_status) values
         (10901,'group-first','Первая','game',10002,'2026-04-01T21:00:00Z','published'),
         (10902,'group-last','Последняя','game',10002,'2026-04-02T20:59:59Z','published'),
@@ -154,34 +154,68 @@ test("live feed visibility, updates, exact cursors, pagination and scale", { ski
         const first = await getFeedPage(options);
         assert.equal(first.items[0].key, "media-10903");
         const second = await getFeedPage({ ...options, position: { direction: "older", cursor: parseFeedCursor(first.older!)! } });
-        assert.equal(second.items[0].key, "media-10906");
+        assert.equal(second.items[0].key, "media-10902");
+        assert.equal(second.items[0].cursor.at, "2026-04-02T20:59:59.000000Z");
+        assert.deepEqual(second.items[0].groupedMedia?.map(item => item.cursor.id), [10902, 10901]);
+        assert.deepEqual((await getFeedMediaTiles(second.items)).map(tile => tile.mediaItemId).sort(), [10901, 10902]);
         const third = await getFeedPage({ ...options, position: { direction: "older", cursor: parseFeedCursor(second.older!)! } });
-        assert.equal(third.items[0].cursor.id, 10901);
-        assert.deepEqual(third.items[0].groupedMedia?.map(item => item.cursor.id), [10902, 10901]);
-        assert.deepEqual((await getFeedMediaTiles(third.items)).map(tile => tile.mediaItemId).sort(), [10901, 10902]);
+        assert.equal(third.items[0].key, "media-10906");
         const newer = await getFeedPage({ ...options, position: { direction: "newer", cursor: parseFeedCursor(third.newer!)! } });
-        assert.equal(newer.items[0].cursor.id, 10906);
+        assert.equal(newer.items[0].cursor.id, 10902);
+        assert.deepEqual(newer.items[0].groupedMedia?.map(item => item.cursor.id), [10902, 10901]);
+        await client!`insert into media_items(id,code,title,media_type,created_by_author_id,created_at,publication_status) values
+          (10908,'group-interleaved','Между добавлениями','game',10003,'2026-04-02T20:59:59.500000Z','published')`;
+        let shifted = await getFeedPage({ ...options, pageSize: 10 });
+        assert.deepEqual(shifted.items.slice(0, 3).map(item => item.key), ["media-10903", "media-10908", "media-10902"]);
+        await client!`insert into media_items(id,code,title,media_type,created_by_author_id,created_at,publication_status) values
+          (10907,'group-newest','Новое попадание','game',10002,'2026-04-02T20:59:59.900000Z','published')`;
+        shifted = await getFeedPage({ ...options, pageSize: 10 });
+        assert.deepEqual(shifted.items.slice(0, 3).map(item => item.key), ["media-10903", "media-10907", "media-10908"]);
+        assert.deepEqual(shifted.items[1].groupedMedia?.map(item => item.cursor.id), [10907, 10902, 10901]);
+        // Equal timestamps use the newest ID consistently for the cursor and membership.
+        await client!`update media_items set created_at='2026-04-02T20:59:59Z' where id=10907`;
+        shifted = await getFeedPage({ ...options, pageSize: 10 });
+        assert.equal(shifted.items[2].key, "media-10907");
+        assert.deepEqual(shifted.items[2].groupedMedia?.map(item => item.cursor.id), [10907, 10902, 10901]);
+
       } finally {
-        await client!`delete from media_items where id between 10901 and 10906`;
+        await client!`delete from media_items where id between 10901 and 10908`;
       }
     });
 
     await t.test("wanted groups have their own cursor and include the latest visible status", async () => {
+      const [originalRating] = await client!`select updated_at from ratings where id=10003`;
+      await client!`update ratings set updated_at='2026-04-02T12:00:00Z' where id=10003`;
       await client!`insert into author_media_statuses(id,author_id,media_item_id,status,updated_at) values
         (10901,10001,10002,'wanted','2026-04-01T21:00:00Z'),
         (10902,10001,10001,'wanted','2026-04-02T20:59:59Z')`;
       try {
         const options = { ...input, mineOnly: true, groupMedia: true, pageSize: 1 };
         const page = await getFeedPage(options);
-        assert.equal(page.items[0].key, "wanted-10901");
+        assert.equal(page.items[0].key, "wanted-10902");
         assert.deepEqual(page.items[0].groupedMedia?.map(item => item.key), ["wanted-10902", "wanted-10901"]);
         const older = await getFeedPage({ ...options, position: { direction: "older", cursor: parseFeedCursor(page.older!)! } });
-        assert.ok(!older.items.some(item => item.key === "wanted-10902"));
+        assert.equal(older.items[0].key, "rating-10003");
+        assert.ok(!older.items.some(item => item.key === "wanted-10901" || item.key === "wanted-10902"));
+        const back = await getFeedPage({ ...options, position: { direction: "newer", cursor: parseFeedCursor(older.newer!)! } });
+        assert.equal(back.items[0].key, "wanted-10902");
+        assert.deepEqual(back.items[0].groupedMedia?.map(item => item.key), ["wanted-10902", "wanted-10901"]);
+        await client!`update ratings set updated_at='2026-04-02T20:59:59.250000Z' where id=10003`;
+        assert.equal((await getFeedPage(options)).items[0].key, "rating-10003");
+        await client!`update author_media_statuses set updated_at='2026-04-02T20:59:59.500000Z' where id=10901`;
+        const moved = await getFeedPage(options);
+        assert.equal(moved.items[0].key, "wanted-10901");
+        assert.deepEqual(moved.items[0].groupedMedia?.map(item => item.key), ["wanted-10901", "wanted-10902"]);
+        const groupPage = { anchor: moved.items[0].cursor, before: moved.items[0].cursor };
+        assert.equal((await getFeedPage({ ...input, groupMedia: true, groupPage })).items[0].groupedMedia?.length, 2);
+        assert.equal((await getFeedPage({ mediaTypeCodes: ["game"], groupMedia: true, groupPage })).items.length, 0);
+        assert.equal((await getFeedPage({ ...input, authorId: 10003, groupMedia: true, groupPage })).items.length, 0);
         const compiled = new PgDialect().sqlToQuery(buildFeedQuery(options));
         const [row] = await client!.unsafe("explain(analyze,buffers,format json) " + compiled.sql, compiled.params as never[]);
         assert.ok(row["QUERY PLAN"]);
       } finally {
         await client!`delete from author_media_statuses where id in (10901,10902)`;
+        await client!`update ratings set updated_at=${originalRating.updated_at} where id=10003`;
       }
     });
 
@@ -276,6 +310,35 @@ test("live feed visibility, updates, exact cursors, pagination and scale", { ski
       t.diagnostic(JSON.stringify({ label: "friends-only", milliseconds: row["QUERY PLAN"][0]["Execution Time"] }));
     });
 
+    await t.test("large daily group hydrates bounded batches and keeps exact total", async () => {
+      await client!.unsafe(`insert into media_items(id,code,title,media_type,created_by_author_id,created_at)
+        select 80000+g,'feed-batch-'||g,'Запись '||g,'game',10002,
+          '2031-01-01T10:00:00Z'::timestamptz + g * interval '1 microsecond'
+        from generate_series(1,2000) g`);
+      try {
+        const options = { ...input, publicOnly: true, groupMedia: true, pageSize: 1 };
+        const page = await getFeedPage(options);
+        const anchor = page.items[0];
+        assert.equal(anchor.groupTotal, 2000);
+        assert.equal(anchor.groupedMedia?.length, 10);
+        assert.equal((await getFeedMediaTiles(page.items, input.authorId)).length, 10);
+        const next = await getFeedPage({ ...options, groupPage: { anchor: anchor.cursor, before: anchor.groupedMedia!.at(-1)!.cursor } });
+        assert.deepEqual(next.items[0].groupedMedia?.slice(1).map(item => item.cursor.id),
+          Array.from({ length: 9 }, (_, i) => 81990 - i));
+        const lastCursor = { ...anchor.cursor, id: 80003, at: "2031-01-01T10:00:00.000003Z" };
+        const last = await getFeedPage({ ...options, groupPage: { anchor: anchor.cursor, before: lastCursor } });
+        assert.deepEqual(last.items[0].groupedMedia?.slice(1).map(item => item.cursor.id), [80002, 80001]);
+        const end = await getFeedPage({ ...options, groupPage: { anchor: anchor.cursor, before: last.items[0].groupedMedia!.at(-1)!.cursor } });
+        assert.equal(end.items[0].groupedMedia, undefined);
+        const compiled = new PgDialect().sqlToQuery(buildFeedQuery(options));
+        const [row] = await client!.unsafe("explain(analyze,buffers,format json) " + compiled.sql, compiled.params as never[]);
+        t.diagnostic(JSON.stringify({ label: "2000-member-group", milliseconds: row["QUERY PLAN"][0]["Execution Time"], plan: row["QUERY PLAN"][0].Plan }));
+      } finally {
+        await client!`delete from media_items where id between 80001 and 82000`;
+        await client!`analyze media_items`;
+      }
+    });
+
     await t.test("daily groups use the published author and timestamp index", async () => {
       for (const friendsOnly of [false, true]) {
         const compiled = new PgDialect().sqlToQuery(buildFeedQuery({ ...input, groupMedia: true, friendsOnly }));
@@ -287,8 +350,8 @@ test("live feed visibility, updates, exact cursors, pagination and scale", { ski
           for (const child of (node.Plans ?? []) as Record<string, unknown>[]) walk(child);
         };
         walk(plan.Plan);
-        assert.ok(scans.some(node => node.Alias === "earlier" && String(node["Index Cond"]).includes("created_at")));
-        assert.ok(scans.some(node => node.Alias !== "earlier" && String(node["Index Cond"]).includes("anchor.created_at")));
+        assert.ok(scans.some(node => node.Alias === "later" && String(node["Index Cond"]).includes("created_at")));
+        assert.ok(scans.some(node => node.Alias !== "later" && String(node["Index Cond"]).includes("anchor.created_at")));
         t.diagnostic(JSON.stringify({ label: "grouped-feed", friendsOnly, milliseconds: plan["Execution Time"], scans: scans.map(node => ({ alias: node.Alias, loops: node["Actual Loops"] })) }));
       }
     });

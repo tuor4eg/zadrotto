@@ -47,8 +47,14 @@ export async function executeImportSlice(
   const session = await dbClient.reserve();
   try {
     signal.throwIfAborted();
-    const [lock] = await session<{ acquired: boolean }[]>`select pg_try_advisory_lock(hashtextextended(${LOCK}, 0)) as acquired`;
-    if (!lock.acquired) throw new JobError("import-waiting", "Импорт ожидает свободного worker.", { deferSeconds: 5 });
+    const settings = await getCollectionImportSettings();
+    let acquiredSlot: string | undefined;
+    for (let slot = 0; slot < settings.maxConcurrentImports; slot++) {
+      const key = slot === 0 ? LOCK : `${LOCK}.${slot}`;
+      const [lock] = await session<{ acquired: boolean }[]>`select pg_try_advisory_lock(hashtextextended(${key}, 0)) as acquired`;
+      if (lock.acquired) { acquiredSlot = key; break; }
+    }
+    if (!acquiredSlot) throw new JobError("import-waiting", "Импорт ожидает свободного worker.", { deferSeconds: 5 });
 
     try {
       const completed = await processSlice(payload, { runId, lockToken }, signal, dependencies);
@@ -57,7 +63,7 @@ export async function executeImportSlice(
       if (!(error instanceof ProviderRequestDeferredError)) throw error;
       throw new JobError(error.code, "Импорт ожидает доступности TMDB.", { deferSeconds: error.retryAfterSeconds });
     } finally {
-      await session`select pg_advisory_unlock(hashtextextended(${LOCK}, 0))`;
+      await session`select pg_advisory_unlock(hashtextextended(${acquiredSlot}, 0))`;
     }
   } finally {
     session.release();

@@ -71,6 +71,16 @@ export function getJobProgress(type: string, payloadValue: unknown): JobProgress
         const value = count(checkpoint[key]); return value === null ? [] : [{ label, value }];
       }) };
   }
+  if (type === "media.metadata-backfill" && !payload.creatorsOnly) {
+    const progress = record(payload.backfillCheckpoint);
+    if (Array.isArray(progress.itemIds) && Array.isArray(progress.completedIds)) {
+      const result = record(progress.result);
+      return { done: progress.completedIds.length, total: progress.itemIds.length,
+        percent: progress.itemIds.length ? Math.floor(progress.completedIds.length / progress.itemIds.length * 100) : 100,
+        stage: "Заполнение метаданных",
+        stats: [{ label: "Обновлено", value: count(result.updated) ?? 0 }, { label: "Пропущено", value: count(result.skipped) ?? 0 }] };
+    }
+  }
   const values = { ...payload, ...checkpoint, ...counters };
   const stats: JobProgress["stats"] = [];
   for (const [key, label] of STATS) {

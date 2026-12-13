@@ -538,7 +538,7 @@ export default async function MainPage() {
         <ArchiveFeed items={archiveFeed} tiles={archiveFeedTiles} currentAuthor={author ? { id: author.id, name: author.name, code: author.code } : null} />
 
         <Suspense fallback={<RandomFranchiseSectionFallback />}>
-          <RandomFranchiseSection promise={randomFranchisePromise} />
+          <RandomFranchiseSection promise={randomFranchisePromise} mediaTypes={mediaTypes} />
         </Suspense>
       </div>
     </main>

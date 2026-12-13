@@ -70,6 +70,7 @@ export function publicProviderWaitReason(code: string | null) {
     case "provider-rate-limit":
     case "provider-daily-limit":
     case "rate-limit-unavailable":
+    case "provider-interactive-priority":
     case "provider-background-paused":
       return code;
     default:

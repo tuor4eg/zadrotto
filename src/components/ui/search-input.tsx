@@ -48,6 +48,7 @@ export function SearchInput({
       <input
         {...props}
         ref={inputRef}
+        data-search-input=""
         type={type}
         value={value}
         defaultValue={defaultValue}

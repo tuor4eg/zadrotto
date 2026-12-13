@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm"
+import { and, eq, inArray, or } from "drizzle-orm"
 
 import { db } from "@/db"
 import { mediaItems } from "@/db/schema"
@@ -10,15 +10,21 @@ export async function getDemoHomeStatisticsMediaItems(mediaItemCodes: readonly u
 
   if (uniqueCodes.length === 0) return []
 
-  return db
+  const rows = await db
     .select({
       code: mediaItems.code,
+      legacyCode: mediaItems.legacyImportCode,
       mediaType: mediaItems.mediaType,
       releaseYear: mediaItems.releaseYear,
     })
     .from(mediaItems)
     .where(and(
-      inArray(mediaItems.code, uniqueCodes),
+      or(inArray(mediaItems.code, uniqueCodes), inArray(mediaItems.legacyImportCode, uniqueCodes)),
       eq(mediaItems.publicationStatus, PUBLISHED_PUBLICATION_STATUS),
     ))
+  const byCode = new Map(rows.flatMap(row => [[row.code, row], ...(row.legacyCode ? [[row.legacyCode, row] as const] : [])] as const))
+  return uniqueCodes.flatMap(code => {
+    const row = byCode.get(code)
+    return row ? [{ code, canonicalCode: row.code, mediaType: row.mediaType, releaseYear: row.releaseYear }] : []
+  })
 }

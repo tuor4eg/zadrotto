@@ -1,3 +1,5 @@
+import { COVER_PROVIDER_LABELS } from "@/lib/covers/provider-settings";
+import { parseProviderQuotaAlert } from "@/lib/covers/provider-quota-alert-model";
 import { and, eq } from "drizzle-orm"
 
 import {
@@ -79,7 +81,14 @@ export async function resolveNotificationDraft(tx: DbTransaction, event: Persist
   let entityId: string | null = null
   let authorId = 0
 
-  if (event.type === "platform-request.created") {
+  if (event.type === "provider.daily-quota-exhausted") {
+    const alert = parseProviderQuotaAlert(JSON.stringify(event.payload));
+    if (!alert) return null;
+    const mode = alert.mode === "interactive" ? "Ручные запросы" : "Фоновые запросы";
+    const day = new Date(alert.windowStart).toISOString().slice(0, 10);
+    body = `${COVER_PROVIDER_LABELS[alert.providerCode]}: ${mode.toLowerCase()} — ${alert.used} из ${alert.limit} за ${day} (UTC).`;
+    entityId = alert.providerCode;
+  } else if (event.type === "platform-request.created") {
     const { requestId } = event.payload as { requestId: number }
     const [request] = await tx.select({ name: platformRequests.externalPlatformName })
       .from(platformRequests).where(eq(platformRequests.id, requestId)).limit(1)

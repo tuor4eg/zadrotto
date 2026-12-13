@@ -67,12 +67,16 @@ function visibleTagExpressions(mediaItemId: SQLWrapper, authorId?: number) {
     inner join authors editorial_author on editorial_author.id = editorial_assignment.author_id
     where editorial_assignment.media_item_id = ${mediaItemId} and editorial_assignment.tag_id = "tags"."id"
       and editorial_author.is_system)`;
-  return { isPublic, isMine, isEditorial };
+  // The composite PK makes each author's assignment unique, including editorial authors.
+  const usersCount = sql<number>`(select count(*)::int from media_item_tags counted_assignment
+    where counted_assignment.media_item_id = ${mediaItemId} and counted_assignment.tag_id = "tags"."id")`;
+  return { isPublic, isMine, isEditorial, usersCount };
 }
 
 export async function getVisibleMediaItemTags(mediaItemId: number, authorId?: number): Promise<VisibleMediaItemTag[]> {
-  const { isPublic, isMine, isEditorial } = visibleTagExpressions(sql`${mediaItemId}`, authorId);
-  return db.select({ id: tags.id, code: tags.code, title: tags.title, isPublic, isMine, isEditorial })
+  const expressions = visibleTagExpressions(sql`${mediaItemId}`, authorId);
+  const { isPublic, isMine } = expressions;
+  return db.select({ id: tags.id, code: tags.code, title: tags.title, ...expressions })
     .from(tags).where(sql`exists (select 1 from media_item_tags assigned
       where assigned.media_item_id = ${mediaItemId} and assigned.tag_id = ${tags.id})
       and (${isPublic} or ${isMine})`).orderBy(asc(tags.title), asc(tags.id));

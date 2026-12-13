@@ -14,7 +14,7 @@ export function QuizDetailSidebar({ quizId, statistics, participants }: {
   const metrics = [
     { Icon: Users, label: "Участников", value: statistics.totalCount.toLocaleString("ru-RU") },
     { Icon: Trophy, label: "Средний балл", value: statistics.averagePoints === null ? "—" : statistics.averagePoints.toLocaleString("ru-RU", { maximumFractionDigits: 1 }) },
-    { Icon: Target, label: "Правильных ответов", value: statistics.totalCount ? `${Math.round(statistics.correctCount / statistics.totalCount * 100)}%` : "—" },
+    { Icon: Target, label: "Правильных ответов", value: statistics.answeredCount ? `${Math.round(statistics.correctCount / statistics.answeredCount * 100)}%` : "—" },
   ];
 
   return (
@@ -56,8 +56,8 @@ export function QuizDetailSidebar({ quizId, statistics, participants }: {
                           <span className="truncate text-sm">{item.authorName}</span>
                         </Link>
                       </td>
-                      <td className="py-2 text-center font-semibold tabular-nums">{item.points}</td>
-                      <td className="py-2 text-right text-[10px] tabular-nums text-stone-600">{formatQuizDuration(item.outcome === "correct" ? item.secondsSinceQuizStart : null)}</td>
+                      <td className="py-2 text-center font-semibold tabular-nums">{item.points ?? "—"}</td>
+                      <td className="py-2 text-right text-[10px] tabular-nums text-stone-600">{formatQuizDuration(item.outcome === "correct" ? item.secondsSinceJoined : null)}</td>
                     </tr>
                   ))}
                 </tbody>

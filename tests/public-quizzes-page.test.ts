@@ -160,10 +160,10 @@ test("quiz leaderboard ranks authors by all correct answer points and elapsed ti
 
   assert.match(query, /getQuizLeaderboard[\s\S]*isNotNull\(quizParticipants\.completedAt\)/);
   assert.match(query, /totalPoints: sql<number>`[\s\S]*sum\([\s\S]*quizParticipants\.awardedPoints/);
-  assert.match(query, /totalTimeSeconds: sql<number>`sum\(extract\(epoch from \(\$\{quizParticipants\.completedAt\} - \$\{quizzes\.startsAt\}\)\)\) filter \(where \$\{quizParticipants\.outcome\} = 'correct'\)::float`/);
+  assert.match(query, /totalTimeSeconds: sql<number>`sum\(extract\(epoch from \(\$\{quizParticipants\.completedAt\} - \$\{quizParticipants\.joinedAt\}\)\)\) filter \(where \$\{quizParticipants\.outcome\} = 'correct'\)::float`/);
   assert.match(query, /groupBy\(authors\.id, authors\.name, authors\.avatarObjectKey\)/);
   assert.match(query, /having\(sql`[\s\S]*quizParticipants\.awardedPoints[\s\S]*> 0`\)/);
-  assert.match(query, /orderBy\([\s\S]*desc\(sql`[\s\S]*quizParticipants\.awardedPoints[\s\S]*asc\(sql`sum\(extract\(epoch from \(\$\{quizParticipants\.completedAt\} - \$\{quizzes\.startsAt\}\)\)\) filter \(where \$\{quizParticipants\.outcome\} = 'correct'\)`\),[\s\S]*asc\(authors\.name\),[\s\S]*asc\(authors\.id\)/);
+  assert.match(query, /orderBy\([\s\S]*desc\(sql`[\s\S]*quizParticipants\.awardedPoints[\s\S]*asc\(sql`sum\(extract\(epoch from \(\$\{quizParticipants\.completedAt\} - \$\{quizParticipants\.joinedAt\}\)\)\) filter \(where \$\{quizParticipants\.outcome\} = 'correct'\)`\),[\s\S]*asc\(authors\.name\),[\s\S]*asc\(authors\.id\)/);
   assert.doesNotMatch(query, /isWinner|winnerCount|winnerName/);
   assert.match(query, /limit\(limit\)/);
   assert.match(leaderboard, /Таблица лидеров/);

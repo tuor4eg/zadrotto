@@ -472,10 +472,9 @@ function ArchiveMediaItemDetails({
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
 
       <article className="archive-paper archive-panel archive-panel-overflow-visible relative z-10 flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className={`relative z-10 grid flex-1 grid-cols-[minmax(0,1fr)] pt-8 ${partsSlot ? "lg:content-start" : "lg:grid-rows-[minmax(0,1fr)]"} ${
+        <div className={`relative z-10 grid flex-1 content-start grid-cols-[minmax(0,1fr)] ${cornerActions ? "pt-0 lg:pt-8" : "pt-8"} ${partsSlot ? "lg:content-start" : "lg:content-normal lg:grid-rows-[minmax(0,1fr)]"} ${
           posterPartsSlot ? "lg:grid-cols-[calc(444px_+_2rem)_minmax(0,1fr)]" : "lg:grid-cols-[max-content_minmax(0,1fr)]"
         }`}>
-          {cornerActions ? <div className="absolute left-6 top-3 z-40 sm:left-10 lg:left-8">{cornerActions}</div> : null}
           {mediaCarrierFrame?.detailBackgroundPath ? (
             <div
               aria-hidden="true"
@@ -493,7 +492,8 @@ function ArchiveMediaItemDetails({
           ) : null}
 
           <div className="contents lg:order-1 lg:block lg:min-w-0 lg:col-start-1 lg:row-start-1 lg:self-baseline">
-            <div className="relative order-1 min-w-0 px-6 pt-3 sm:px-10 lg:px-8 lg:pt-0">
+            <div className="relative order-1 min-w-0 px-6 pt-3 sm:px-10 lg:static lg:px-8 lg:pt-0">
+              {cornerActions ? <div className="relative z-40 mb-1 [&_form]:flex lg:absolute lg:left-8 lg:top-3 lg:mb-0">{cornerActions}</div> : null}
               <div
                 className={`${MEDIA_IDENTITY_FONT_CLASS_NAME} flex min-w-0 items-center gap-3 text-sm leading-7 text-stone-950`}
               >

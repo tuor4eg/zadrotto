@@ -1,3 +1,6 @@
+import { getRecentAuthorWantedItems } from "@/db/queries/author-wanted";
+import { RecentWantedShowcase } from "@/components/author/recent-wanted-showcase";
+import { getAuthorWantedHref } from "@/lib/authors/wanted";
 import { getMergedAuthorTarget } from "@/db/queries/authors";
 import { permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -53,7 +56,7 @@ export default async function PublicUserPage({ params, searchParams }: PageProps
     profile.canViewJournal ? getRecentAwardedAchievements(profile.id) : Promise.resolve([]),
     getPublicAuthorLevel(profile.id),
     (async () => {
-      if (!profile.canViewJournal) return { mediaTypes: [], statistics: null };
+      if (!profile.canViewJournal) return { mediaTypes: [], statistics: null, wanted: [] };
       const [accessibleCodes, options] = await Promise.all([
         isAdmin
           ? getAllMediaTypeOptions().then((items) => items.map((item) => item.code))
@@ -62,8 +65,12 @@ export default async function PublicUserPage({ params, searchParams }: PageProps
       ]);
       const accessibleCodeSet = new Set(accessibleCodes);
       const mediaTypes = options.filter((item) => item.isEnabled && accessibleCodeSet.has(item.code));
-      const statistics = await getPublicAuthorStatistics(profile.id, mediaTypes.map((item) => item.code));
-      return { mediaTypes, statistics };
+      const codes = mediaTypes.map((item) => item.code);
+      const [statistics, wanted] = await Promise.all([
+        getPublicAuthorStatistics(profile.id, codes),
+        getRecentAuthorWantedItems(profile.id, codes),
+      ]);
+      return { mediaTypes, statistics, wanted };
     })(),
     profile.canViewJournal ? getAuthorQuizStatistics(profile.id) : Promise.resolve(null),
     profile.relationState === "self" ? getAuthorLevelProgress(profile.id) : Promise.resolve(null),
@@ -73,6 +80,7 @@ export default async function PublicUserPage({ params, searchParams }: PageProps
   const statisticsMediaItemIds = statistics ? [...new Set([
     ...statistics.latestRatings.map((item) => item.mediaItemId),
     ...statistics.latestReviews.map((item) => item.mediaItemId),
+    ...journal.wanted.map((item) => item.mediaItemId),
   ])] : [];
   const statisticsMediaItems = await getMediaItemTilesByIds(statisticsMediaItemIds, profile.id);
   const statisticsMediaItemsById = new Map(statisticsMediaItems.map((item) => [item.id, item]));
@@ -84,6 +92,11 @@ export default async function PublicUserPage({ params, searchParams }: PageProps
     const item = statisticsMediaItemsById.get(review.mediaItemId);
     return item ? [{ currentAuthorScore: review.authorScore, href: `/reviews/${review.id}`, item: { ...item, title: review.partLabel ? `${item.title} — ${review.partLabel}` : item.title }, key: `review-${review.id}`, ratingDisplay: "author-only" as const }] : [];
   }) ?? [];
+
+  const latestWantedTiles = journal.wanted.flatMap(wanted => {
+    const item = statisticsMediaItemsById.get(wanted.mediaItemId);
+    return item ? [{ href: `/media/${item.code}`, item, key: `wanted-${wanted.id}` }] : [];
+  });
 
   return <main className="archive-page public-profile-content min-h-screen px-3 py-4 text-stone-950 sm:px-5 lg:px-7">
     <div className="mx-auto w-full max-w-[1480px] space-y-3">
@@ -124,7 +137,10 @@ export default async function PublicUserPage({ params, searchParams }: PageProps
           <HomeAuthorStatistics mediaTypes={mediaTypes} ratingSummary={statistics.ratingSummary} title="Интересы по годам" />
       </section> : <p className="archive-paper-surface archive-panel p-5 text-stone-600 sm:p-7">Архив пользователя доступен только его друзьям.</p>}
 
-      {profile.canViewJournal ? <RecentAchievementShowcase allHref={`${basePath}/achievements`} items={achievementItems} /> : null}
+      {profile.canViewJournal ? <div className="grid items-stretch gap-3 lg:grid-cols-2">
+        <RecentAchievementShowcase allHref={`${basePath}/achievements`} items={achievementItems} />
+        <RecentWantedShowcase allHref={getAuthorWantedHref(profile.id, profile.relationState === "self")} items={latestWantedTiles} />
+      </div> : null}
     </div>
   </main>;
 }

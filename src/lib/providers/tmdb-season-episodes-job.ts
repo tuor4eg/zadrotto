@@ -1,3 +1,4 @@
+import { withProviderRequestUsageTarget } from "@/lib/covers/provider-request-usage";
 import "server-only";
 import { getCoverProviderCredentialsForSearch, getCoverProviderSettings, getCoverSettings } from "@/db/queries/cover-settings";
 import { applyTmdbSeasonEpisodes, claimTmdbSeasonEpisodes, saveSeasonEpisodesProgress } from "@/db/queries/tmdb-season-episodes";
@@ -68,8 +69,8 @@ export function createTmdbSeasonEpisodesHandler(dependencies: Partial<typeof run
           if (shared) { await apply({ id: shared.id, payloadHash: shared.payloadHash }); return; }
           try {
             const requestStartedAt = await deps.requestStartedAt();
-            const raw = await deps.http.season(target, { accessToken: config.accessToken!, timeoutMs: Math.max(1, Math.min(timeoutMs, deadlineAt - Date.now())), maxMib: config.maxMib, signal: lockSignal,
-              beforeRequest: async () => { activeSignal.throwIfAborted(); await config.beforeRequest(); state.attempts++; await save(); fetched = true; } });
+            const raw = await withProviderRequestUsageTarget({ mediaItemId: target.mediaItemId, title: target.mediaTitle, seasonNumber: target.seasonNumber }, () => deps.http.season(target, { accessToken: config.accessToken!, timeoutMs: Math.max(1, Math.min(timeoutMs, deadlineAt - Date.now())), maxMib: config.maxMib, signal: lockSignal,
+              beforeRequest: async () => { activeSignal.throwIfAborted(); await config.beforeRequest(); state.attempts++; await save(); fetched = true; } }));
             normalizeTmdbSeasonEpisodes(raw, target);
             lockSignal.throwIfAborted();
             const snapshot = await deps.saveSnapshot({ ...descriptor, payload: raw, payloadHash: snapshotHash(raw), contentType: "application/json", requestStartedAt, fetchedAt: new Date() }, guard);

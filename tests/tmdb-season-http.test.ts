@@ -30,7 +30,7 @@ function fixture(config: { fetch?: typeof fetch; unavailable?: boolean; failAcqu
     async eval(script: string, input: { keys: string[]; arguments: string[] }) {
       calls.push({ script, ...input });
       const [key, interval, cooldown] = input.keys, [owner, duration] = input.arguments;
-      if (script.startsWith("local c=")) {
+      if (script.includes("local c=redis.call")) {
         if (config.failAcquire) throw new Error("redis offline");
         if ("reply" in config) return config.reply;
         if (ttl(cooldown)) return ttl(cooldown);

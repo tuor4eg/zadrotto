@@ -1,4 +1,4 @@
-import { fetchProviderRequest, ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
+import { fetchProviderRequest, ProviderRequestDeferredError, providerPriorityKey, PROVIDER_PRIORITY_LUA } from "@/lib/covers/provider-request-budget";
 import { randomUUID } from "node:crypto";
 import { getRedisClient } from "@/lib/services/redis";
 import { JobError } from "@/lib/jobs/types";
@@ -8,7 +8,9 @@ import type { JSONValue } from "./types";
 
 type Redis = NonNullable<Awaited<ReturnType<typeof getRedisClient>>>;
 const UNLOCK = "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0";
-const ACQUIRE = `local c=redis.call('PTTL',KEYS[3]); if c>0 then return c end
+const ACQUIRE = `${PROVIDER_PRIORITY_LUA}
+if hasInteractiveRequests(KEYS[4]) then return 'interactive-priority' end
+local c=redis.call('PTTL',KEYS[3]); if c>0 then return c end
 local a=redis.call('PTTL',KEYS[1]); if a>0 then return math.min(a,2000) end
 local w=redis.call('PTTL',KEYS[2]); if w>0 then return w end
 redis.call('SET',KEYS[1],ARGV[1],'PX',ARGV[2]); return 0`;
@@ -43,19 +45,22 @@ export function createTmdbSeasonHttp(deps: { redis?: () => Promise<Redis | null>
     },
     async season(identity: SeasonIdentity, options: { accessToken: string; timeoutMs: number; maxMib: number; signal: AbortSignal; beforeRequest: () => Promise<void> }): Promise<JSONValue> {
       describeTmdbSeasonSource(identity);
-      const client = await redis(), owner = randomUUID(), keys = [`${prefix}:active`, `${prefix}:interval`, `${prefix}:cooldown`];
+      const client = await redis(), owner = randomUUID(), keys = [`${prefix}:active`, `${prefix}:interval`, `${prefix}:cooldown`, providerPriorityKey("tmdb")];
       options.signal.throwIfAborted();
       let wait;
       try { wait = await client.eval(ACQUIRE, { keys, arguments: [owner, String(options.timeoutMs + 10000)] }); } catch { throw deferred(); }
+      if (wait === "interactive-priority") throw new ProviderRequestDeferredError("provider-interactive-priority", 1);
       if (typeof wait !== "number" || !Number.isSafeInteger(wait) || wait < 0) throw deferred();
       if (wait > 0) throw deferred(Math.max(1, Math.ceil(wait / 1000)));
       const signal = AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs)]);
+      let sent = false;
       try {
+        const beforeRequest = async () => { await options.beforeRequest(); signal.throwIfAborted(); sent = true; };
         const url = `https://api.themoviedb.org/3/tv/${identity.seriesId}/season/${identity.seasonNumber}?language=ru-RU`;
         const init = { redirect: "error" as const, signal, headers: { Authorization: `Bearer ${options.accessToken}`, accept: "application/json" } };
         const response = deps.fetch
-          ? await (async () => { await options.beforeRequest(); signal.throwIfAborted(); return deps.fetch!(url, init); })()
-          : await fetchProviderRequest("tmdb", url, init, { mode: "background", beforeRequest: options.beforeRequest });
+          ? await (async () => { await beforeRequest(); return deps.fetch!(url, init); })()
+          : await fetchProviderRequest("tmdb", url, init, { mode: "background", requestTimeoutMs: options.timeoutMs, beforeRequest });
         if (!response.ok) {
           const retryAfter = tmdbSeasonRetryAfter(response.headers.get("retry-after"));
           await response.body?.cancel();
@@ -72,7 +77,7 @@ export function createTmdbSeasonHttp(deps: { redis?: () => Promise<Redis | null>
         if (error instanceof SyntaxError) throw new TmdbSeasonEpisodesError("invalid-season-response");
         if (error instanceof Error && error.message.startsWith("Слишком большой")) throw new TmdbSeasonEpisodesError("http-response-too-large");
         throw new TmdbSeasonEpisodesError(signal.aborted ? "http-timeout" : "http-network", true);
-      } finally { await client.eval(RELEASE, { keys: keys.slice(0, 2), arguments: [owner] }).catch(() => undefined); }
+      } finally { await client.eval(sent ? RELEASE : UNLOCK, { keys: keys.slice(0, 2), arguments: [owner] }).catch(() => undefined); }
     },
   };
 }

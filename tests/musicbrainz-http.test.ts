@@ -15,7 +15,7 @@ function fixture(options: { acquire?: number[]; fetch?: typeof fetch; unavailabl
   const redis = {
     async eval(script: string, input: { keys: string[]; arguments: string[] }) {
       calls.push({ script, ...input });
-      if (script.startsWith("local c=")) return options.acquire ?? [2,0];
+      if (script.includes("local c=redis.call")) return options.acquire ?? [2,0];
       if (script.includes("return redis.call('DEL'")) { if (owner === input.arguments[0]) owner = null; return 1; }
       return 1;
     },
@@ -102,7 +102,8 @@ test("beforeRequest abort or failure never reaches network and releases global o
   const error = new Error("job guard changed");
   await assert.rejects(f.http.release(id, { ...opts(), beforeRequest: async () => { throw error; } }), { code: "http-network" });
   assert.equal(fetched, false);
-  assert.ok(f.calls.some(c => c.script.includes("SET',KEYS[2]")));
+  assert.ok(f.calls.some(c => c.script.includes("return redis.call('DEL'")));
+  assert.ok(!f.calls.some(c => c.script.includes("SET',KEYS[2]")));
 });
 test("release lock deduplicates concurrent workers and releases owner on failure", async () => {
   const f = fixture();
@@ -135,12 +136,14 @@ test("background admission defers MusicBrainz without recording an HTTP attempt"
   const f = fixture({ providerRequest: async (provider, _url, _init, options) => {
     assert.equal(provider, "musicbrainz");
     assert.equal(options.mode, "background");
+    assert.equal(options.requestTimeoutMs, 60000);
     assert.equal(options.returnRateLimitedResponse, true);
     throw new ProviderRequestDeferredError("provider-background-paused", 300);
   } });
-  await assert.rejects(f.http.release(id, { ...opts(), beforeRequest: async () => { attempts++; } }), {
+  await assert.rejects(f.http.release(id, { ...opts(), timeoutMs: 60000, beforeRequest: async () => { attempts++; } }), {
     code: "provider-background-paused", deferSeconds: 300,
   });
   assert.equal(attempts, 0);
-  assert.ok(f.calls.some(c => c.script.includes("SET',KEYS[2]")));
+  assert.ok(f.calls.some(c => c.script.includes("return redis.call('DEL'")));
+  assert.ok(!f.calls.some(c => c.script.includes("SET',KEYS[2]")));
 });

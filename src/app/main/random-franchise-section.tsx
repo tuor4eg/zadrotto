@@ -4,6 +4,7 @@ import { Layers3 } from "lucide-react"
 
 import { RateableMediaItemTile, TileRatingScope } from "@/components/archive/tile-rating-scope"
 import type { getRandomPublishedFranchisePreview } from "@/db/queries/franchises"
+import { getMediaTypeLabel, type MediaTypeOption } from "@/lib/media/types"
 import { HOME_CARD_SIZE, homeCardVisibility } from "./home-card-layout"
 
 type RandomFranchisePreview = Awaited<ReturnType<typeof getRandomPublishedFranchisePreview>>
@@ -38,8 +39,10 @@ export function RandomFranchiseSectionFallback() {
 
 export async function RandomFranchiseSection({
   promise,
+  mediaTypes,
 }: {
   promise: Promise<RandomFranchisePreview>
+  mediaTypes: readonly MediaTypeOption[]
 }) {
   const preview = await promise
 
@@ -88,13 +91,16 @@ export async function RandomFranchiseSection({
         {tiles.slice(0, homeCardVisibility.length).map((descriptor, index) => (
           <div
             key={descriptor.key}
-            className={`w-(--feed-card-width) shrink-0 ${homeCardVisibility[index]}`}
+            className={`flex w-(--feed-card-width) shrink-0 flex-col gap-1.5 ${homeCardVisibility[index]}`}
           >
             <RateableMediaItemTile
               currentAuthorScore={descriptor.currentAuthorScore}
               href={descriptor.href}
               item={descriptor.item}
             />
+            <p className="min-h-5 truncate pl-[11px] text-xs leading-5 text-stone-500">
+              {[getMediaTypeLabel(descriptor.item.mediaType, mediaTypes), descriptor.item.releaseYear].filter(value => value !== null && value !== undefined && value !== "").join(" · ")}
+            </p>
           </div>
         ))}
       </RandomFranchiseStrip>

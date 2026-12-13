@@ -1,3 +1,4 @@
+import { getProviderRequestMode, withProviderRequestPriority, providerPriorityKey, PROVIDER_PRIORITY_LUA, ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { getRedisClient } from "@/lib/services/redis";
@@ -17,7 +18,9 @@ export class BggRequestError extends Error {
 }
 
 const RELEASE_LOCK = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0`;
-const REQUEST_SLOT = `local ttl = redis.call('PTTL', KEYS[1]); if ttl > 0 then return ttl end redis.call('SET', KEYS[1], '1', 'PX', 5000); return 0`;
+const REQUEST_SLOT = `${PROVIDER_PRIORITY_LUA}
+if ARGV[1] == 'background' and hasInteractiveRequests(KEYS[2]) then return -1 end
+local ttl = redis.call('PTTL', KEYS[1]); if ttl > 0 then return ttl end redis.call('SET', KEYS[1], '1', 'PX', 5000); return 0`;
 const COOLDOWN = `local ttl = redis.call('PTTL', KEYS[1]); if ttl < tonumber(ARGV[1]) then redis.call('SET', KEYS[1], '1', 'PX', ARGV[1]) end return 0`;
 
 async function withSignal<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -45,6 +48,10 @@ export function createBggRuntime(dependencies: BggRuntimeDependencies = {}) {
     return value;
   }
   return {
+    async withRequest<T>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+      const store = await client(signal);
+      return withProviderRequestPriority("bgg", getProviderRequestMode(), signal, work, async () => store);
+    },
     async cached<T>(token: string, key: string, ttl: number | ((value: T) => number), signal: AbortSignal, load: () => Promise<T>): Promise<T> {
       const scope = createHash("sha256").update(token).digest("hex");
       const cacheKey = `bgg:v2:${scope}:${key}`;
@@ -80,7 +87,8 @@ export function createBggRuntime(dependencies: BggRuntimeDependencies = {}) {
       const store = await client(signal);
       while (true) {
         signal.throwIfAborted();
-        const wait = Number(await withSignal(store.eval(REQUEST_SLOT, { keys: ["bgg:xml:request-slot"], arguments: [] }), signal));
+        const wait = Number(await withSignal(store.eval(REQUEST_SLOT, { keys: ["bgg:xml:request-slot", providerPriorityKey("bgg")], arguments: [getProviderRequestMode()] }), signal));
+        if (wait === -1) throw new ProviderRequestDeferredError("provider-interactive-priority", 1);
         if (wait === 0) return;
         await delay(Math.min(wait, 5_000), undefined, { signal });
       }

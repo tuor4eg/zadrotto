@@ -110,9 +110,9 @@ function NavMenu({ label, items, mobile = false, onNavigate }: { label: string; 
 function MediaSuggestionButton({ className }: { className: string }) {
   const router = useRouter();
   const pathname = usePathname();
-  return <ArchiveTooltip label="Добавить произведение" side="bottom" portal className={`shrink-0 ${className}`}><button
+  return <ArchiveTooltip label="Добавить в архив" side="bottom" portal className={`shrink-0 ${className}`}><button
     type="button"
-    aria-label="Добавить произведение"
+    aria-label="Добавить в архив"
     onClick={() => {
       if (pathname === "/archive") window.dispatchEvent(new CustomEvent(ARCHIVE_AUTHOR_MEDIA_SUGGEST_EVENT));
       else router.push("/archive?add=1");
@@ -292,7 +292,7 @@ export function PublicSiteHeader({
                     name="q"
                     type="search"
                     autoComplete="off"
-                    className="archive-control-surface h-9 w-full appearance-none rounded-lg border-0 pl-8 pr-3 text-base placeholder-shown:pr-1 lg:text-xs text-stone-950 shadow-none outline-none placeholder:text-stone-500 focus:ring-2 focus:ring-stone-400/40"
+                    className="archive-control-surface h-9 w-full appearance-none rounded-lg border-0 pl-7 pr-3 lg:pl-8 text-base placeholder-shown:pr-1 lg:text-xs text-stone-950 shadow-none outline-none placeholder:text-stone-500 focus:ring-2 focus:ring-stone-400/40"
                     placeholder="Поиск по архиву"
                   />
                 </div>

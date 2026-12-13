@@ -15,7 +15,7 @@ import { getSeriesCreatorDisplay } from "@/db/queries/tmdb-series-display";
 import { resolveMediaItemDisplayTitles } from "@/lib/media/display-titles";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound, permanentRedirect, redirect } from "next/navigation";
 
 import { TitlePartsSection } from "@/components/archive/title-parts-section";
 import { getGameCompanyDisplay } from "@/db/queries/game-companies";
@@ -80,7 +80,7 @@ export async function generateMetadata({ params }: MediaItemPageProps): Promise<
   const { displayTitle } = resolveMediaItemDisplayTitles(item);
   const description = resolvePublicMediaDescription(item) ?? formatMediaItemSummary(item);
   return buildPublicPageMetadata(
-    `/media/${encodeURIComponent(code)}`,
+    `/media/${encodeURIComponent(item.code)}`,
     displayTitle,
     description,
     item.coverUrl,
@@ -101,6 +101,8 @@ export default async function MediaItemPage({ params, searchParams }: MediaItemP
   if (!item) {
     notFound();
   }
+
+  if (item.code !== code) permanentRedirect(`/media/${encodeURIComponent(item.code)}`);
 
   const mayManageFranchises = canManageFranchises(currentAuthor);
   const [visibleTags, friendRatings, friendsWanting] = await Promise.all([

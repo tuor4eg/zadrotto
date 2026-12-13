@@ -986,6 +986,7 @@ export const jobRuns = pgTable(
   },
   (table) => [
     uniqueIndex("job_runs_collection_import_active_author_idx").on(sql`(${table.payload}->>'authorId')`).where(sql`${table.type} = 'collection-import.kinopoisk' and ${table.status} in ('queued','running')`),
+    index("job_runs_collection_import_queued_idx").on(table.id).where(sql`${table.type} = 'collection-import.kinopoisk' and ${table.status} = 'queued'`),
     index("job_runs_current_idx").on(sql`${table.status} desc`, table.createdAt, table.id).where(sql`${table.status} in ('queued','running')`),
     index("job_runs_journal_active_idx").on(sql`(case when ${table.status} in ('queued','running') then 0 else 1 end)`, sql`${table.createdAt} desc`, sql`${table.id} desc`),
     index("job_runs_platform_catalogue_idx").on(table.id).where(sql`${table.type}='media.platform-logos-sync' and ${table.payload}->'checkpoint'->>'stage'='complete'`),
@@ -1567,6 +1568,7 @@ export const mediaItems = pgTable(
   {
     id: serial("id").primaryKey(),
     code: text("code").notNull().unique(),
+    legacyImportCode: text("legacy_import_code").unique(),
     title: text("title").notNull(),
     originalTitle: text("original_title"),
     description: text("description"),
@@ -2836,11 +2838,30 @@ export { classificationMigrationRuns } from "./classification-migration-schema";
 export { wikidataSchema, wikidataExternalIds } from "./wikidata-schema";
 
 export const collectionImportSettings = pgTable("collection_import_settings", {
+  minIntervalMinutes: integer("min_interval_minutes").notNull().default(30),
+  maxStartsPerDay: integer("max_starts_per_day").notNull().default(5),
+  maxConcurrentImports: integer("max_concurrent_imports").notNull().default(2),
+  maxQueuedImports: integer("max_queued_imports").notNull().default(20),
   kinopoiskRequestTimeoutSeconds: integer("kinopoisk_request_timeout_seconds").notNull().default(10),
   id: integer("id").primaryKey(),
   enabled: boolean("enabled").notNull().default(false),
 }, (table) => [check("collection_import_settings_singleton_check", sql`${table.id} = 1`),
-  check("collection_import_settings_timeout_check", sql`${table.kinopoiskRequestTimeoutSeconds} between 5 and 120`)]);
+  check("collection_import_settings_timeout_check", sql`${table.kinopoiskRequestTimeoutSeconds} between 5 and 120`),
+  check("collection_import_settings_interval_check", sql`${table.minIntervalMinutes} between 1 and 10080`),
+  check("collection_import_settings_daily_check", sql`${table.maxStartsPerDay} between 1 and 1000`),
+  check("collection_import_settings_concurrent_check", sql`${table.maxConcurrentImports} between 1 and 20`),
+  check("collection_import_settings_queued_check", sql`${table.maxQueuedImports} between 1 and 1000`)]);
+
+export const collectionImportAttempts = pgTable("collection_import_attempts", {
+  id: uuid("id").primaryKey(),
+  authorId: integer("author_id").notNull().references(() => authors.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  pendingUntil: timestamp("pending_until", { withTimezone: true }),
+}, (table) => [
+  index("collection_import_attempts_author_created_idx").on(table.authorId, table.createdAt.desc()),
+  index("collection_import_attempts_created_idx").on(table.createdAt),
+  index("collection_import_attempts_pending_idx").on(table.pendingUntil).where(sql`${table.pendingUntil} is not null`),
+]);
 
 export const collectionImports = pgTable("collection_imports", {
   id: uuid("id").primaryKey(),

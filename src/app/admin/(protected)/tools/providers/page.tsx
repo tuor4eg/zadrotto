@@ -1,3 +1,4 @@
+import { getProviderDailyQuotaStates } from "@/lib/covers/provider-quota-usage";
 import {
   getCoverProviderCredentialStatuses,
   getCoverProviderSettings,
@@ -8,11 +9,12 @@ import { coverProviderRequiresCredentials } from "@/lib/covers/credential-defini
 import { ProvidersForm } from "./providers-form";
 
 export default async function AdminSettingsProvidersPage() {
-  const [providerSettings, credentialStatuses, mediaTypes, imageSettings] = await Promise.all([
+  const [providerSettings, credentialStatuses, mediaTypes, imageSettings, dailyQuotas] = await Promise.all([
     getCoverProviderSettings(),
     getCoverProviderCredentialStatuses(),
     getMediaTypeOptions(),
     getCoverProviderImageSettings(),
+    getProviderDailyQuotaStates(),
   ]);
   const credentialStatusesByProviderCode = new Map(
     credentialStatuses.map((status) => [status.providerCode, status]),
@@ -32,6 +34,7 @@ export default async function AdminSettingsProvidersPage() {
         mediaTypes={mediaTypes}
         providerSettings={availableProviderSettings}
         imageSettings={imageSettings}
+        dailyQuotas={dailyQuotas}
       />
     </section>
   );

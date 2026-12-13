@@ -64,7 +64,7 @@ export async function executeClaimedJobRun(input: {
       : controller.signal.aborted
         ? new JobError("timeout", "Превышено время выполнения задачи.")
         : error instanceof ProviderRequestDeferredError
-        ? new JobError(error.code, "Ожидание доступной квоты провайдера.", { deferSeconds: error.retryAfterSeconds })
+        ? new JobError(error.code, providerDeferralMessage(error.code), { deferSeconds: error.retryAfterSeconds })
         : new JobError("execution-failed", "Не удалось выполнить задачу.");
     // Another owner or the administrator now controls this run. Do not finish,
     // retry or defer it on behalf of the stale worker.
@@ -89,5 +89,15 @@ export async function executeClaimedJobRun(input: {
   } finally {
     clearTimeout(timer);
     if (ownershipTimer) clearInterval(ownershipTimer);
+  }
+}
+
+function providerDeferralMessage(code: ProviderRequestDeferredError["code"]) {
+  switch (code) {
+    case "provider-daily-limit": return "Суточная квота провайдера исчерпана. Ожидание следующих суток UTC.";
+    case "provider-interactive-priority": return "Фон уступает провайдера пользовательским запросам.";
+    case "provider-rate-limit": return "Ожидание снятия ограничения частоты запросов провайдера (включая Retry-After).";
+    case "provider-background-paused": return "Фоновые запросы к провайдеру приостановлены в настройках лимитов.";
+    case "rate-limit-unavailable": return "Проверка лимитов провайдера недоступна. Ожидание восстановления Redis.";
   }
 }

@@ -6,6 +6,7 @@ import { getNextJobRunAt, validateJobCronExpression } from "../src/lib/jobs/cron
 import { calculateJobRetryDelaySeconds } from "../src/lib/jobs/model";
 import { createJobHandlerRegistry } from "../src/lib/jobs/registry";
 import { executeClaimedJobRun } from "../src/lib/jobs/worker";
+import { ProviderRequestDeferredError } from "../src/lib/covers/provider-request-budget";
 import { JobError } from "../src/lib/jobs/types";
 
 const handler = { defaultMaxAttempts: 1, defaultRetryBaseSeconds: 1, defaultRetryMaxSeconds: 1, defaultTimeoutSeconds: 1, execute: async () => {}, label: "Тест", parsePayload: (value: unknown) => value, type: "test.job" };
@@ -303,4 +304,29 @@ test("bulk Creator images expose persistent type and role filters without IDs in
   assert.match(current, /typeNames\.get\(run\.payload\.creatorTypeId\)/);
   assert.match(current, /roleNames\.get\(run\.payload\.roleId\)/);
   assert.match(current, /run\.filters/);
+});
+
+test("provider deferrals distinguish quota, throttling, paused background and Redis failure", async () => {
+  for (const [code, expected] of [
+    ["provider-daily-limit", /Суточная квота/],
+    ["provider-rate-limit", /частоты запросов/],
+    ["provider-background-paused", /приостановлены/],
+    ["provider-interactive-priority", /уступает.*пользовательским/],
+    ["rate-limit-unavailable", /Redis/],
+  ] as const) {
+    const deferred: Array<Record<string, unknown>> = [];
+    await executeClaimedJobRun({
+      getHandler: () => ({ ...handler, execute: async () => { throw new ProviderRequestDeferredError(code, 17); } }),
+      operations: {
+        isCurrent: async () => true,
+        finish: async () => { assert.fail("unexpected finish"); },
+        requeue: async () => { assert.fail("unexpected retry"); },
+        defer: async input => { deferred.push(input); return null as never; },
+      },
+      run: { queue: "background", priority: 0, attempts: 1, id: 13, jobId: null, lockToken: "token", maxAttempts: 3, payload: {}, source: "event", timeoutSeconds: 1, type: "test.job" } as never,
+    });
+    assert.equal(deferred[0]?.errorCode, code);
+    assert.equal(deferred[0]?.delaySeconds, 17);
+    assert.match(String(deferred[0]?.errorMessage), expected);
+  }
 });

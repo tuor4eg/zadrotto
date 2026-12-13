@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { MY_WANTED_HREF } from "@/lib/authors/wanted";
 import { logoutAuthor } from "@/app/author/actions";
 import { Avatar } from "@/components/ui/avatar";
 import { NotificationBadge } from "@/components/ui/notification-badge";
@@ -48,6 +49,7 @@ export function AuthorAvatarMenu({ author }: { author: NonNullable<PublicSiteHea
         <nav id={menuId} aria-label="Меню профиля" className="absolute right-0 top-full z-[80] mt-2 grid min-w-48 gap-1 rounded-lg border border-stone-700 bg-stone-900 p-2 shadow-xl">
           {[
             { href: `/users/${author.id}`, label: "Мой профиль" },
+            { href: MY_WANTED_HREF, label: "Желаемое" },
             { href: "/author/profile", label: "Настройки" },
             { href: "/author/media", label: "Предложения" },
             { href: "/author/friends", label: "Друзья" },

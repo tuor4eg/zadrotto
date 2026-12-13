@@ -85,7 +85,7 @@ describe("main page random franchise preview", () => {
     assert.match(pageSource, /const randomFranchisePromise = getRandomPublishedFranchisePreview\(/)
     assert.match(
       pageSource,
-      /<Suspense[\s\S]*<RandomFranchiseSection promise=\{randomFranchisePromise\} \/>/,
+      /<Suspense[\s\S]*<RandomFranchiseSection promise=\{randomFranchisePromise\} mediaTypes=\{mediaTypes\} \/>/,
     )
     assert.match(pageSource, /<ArchiveFeed items=\{archiveFeed\}[^\n]*\/>[\s\S]*<RandomFranchiseSection/)
     assert.doesNotMatch(pageSource, /await\s+getRandomPublishedFranchisePreview\(/)

@@ -19,6 +19,7 @@ const WAIT_REASONS = {
   "provider-rate-limit": "Достигнут лимит частоты запросов к TMDB.",
   "provider-daily-limit": "Исчерпана дневная квота TMDB.",
   "rate-limit-unavailable": "Проверка квоты TMDB временно недоступна.",
+  "provider-interactive-priority": "Ожидание завершения пользовательских запросов к провайдеру.",
   "provider-background-paused": "Фоновые запросы к TMDB приостановлены.",
 };
 

@@ -1,3 +1,5 @@
+import { recoverProviderQuotaAlerts } from "@/lib/covers/provider-quota-alerts";
+import { parseMetadataBackfillCheckpoint } from "@/lib/media/metadata-backfill-progress";
 import { tmdbSeasonEpisodesHandler } from "@/lib/providers/tmdb-season-episodes-job";
 import { musicBrainzDiscographyCleanupHandler } from "@/lib/providers/musicbrainz-discography-cleanup-job";
 import { musicBrainzTracklistHandler } from "@/lib/providers/musicbrainz-tracklist-job";
@@ -241,14 +243,19 @@ function parseMetadataJobPayloadBase(value: unknown, extraKeys: readonly string[
 }
 
 function parseMetadataBackfillPayload(value: unknown): MetadataBackfillPayload {
-  const { limit, mediaItemId, quotaReserve, source } = parseMetadataJobPayloadBase(value, ["partsOnly", "force", "mediaType", "creatorsOnly", "afterId"]);
+  const { limit, mediaItemId, quotaReserve, source } = parseMetadataJobPayloadBase(value, ["partsOnly", "force", "mediaType", "creatorsOnly", "afterId", "backfillCheckpoint"]);
   if (source.partsOnly !== undefined && typeof source.partsOnly !== "boolean") throw new JobError("invalid-payload", "partsOnly должен быть логическим значением.", { retryable: false });
   if (source.force !== undefined && typeof source.force !== "boolean") throw new JobError("invalid-payload", "force должен быть логическим значением.", { retryable: false });
   if (source.mediaType !== undefined && (typeof source.mediaType !== "string" || !isMediaTypeCode(source.mediaType))) throw new JobError("invalid-payload", "Некорректный тип записи.", { retryable: false });
   if (source.creatorsOnly !== undefined && typeof source.creatorsOnly !== "boolean") throw new JobError("invalid-payload", "creatorsOnly должен быть логическим значением.", {retryable:false});
   if (source.creatorsOnly && (source.partsOnly || (source.mediaType && source.mediaType !== "anime"))) throw new JobError("invalid-payload", "Состав AniList доступен только для аниме.", {retryable:false});
   const afterId = parseOptionalSafeInt(source.afterId, "Некорректный курсор.", 0, Number.MAX_SAFE_INTEGER);
-  return { limit, mediaItemId, quotaReserve, creatorsOnly: source.creatorsOnly as boolean | undefined, afterId, partsOnly: source.partsOnly as boolean | undefined,
+  const backfillCheckpoint = parseMetadataBackfillCheckpoint(source.backfillCheckpoint);
+  if (backfillCheckpoint && (backfillCheckpoint.itemIds.length > (mediaItemId ? 1 : limit ?? 25)
+    || (mediaItemId && backfillCheckpoint.itemIds.some(id => id !== mediaItemId)))) {
+    throw new JobError("invalid-payload", "Checkpoint не соответствует выбранной пачке.", { retryable: false });
+  }
+  return { limit, mediaItemId, quotaReserve, backfillCheckpoint, creatorsOnly: source.creatorsOnly as boolean | undefined, afterId, partsOnly: source.partsOnly as boolean | undefined,
     force: source.force as boolean | undefined, mediaType: source.mediaType as string | undefined };
 }
 
@@ -435,6 +442,17 @@ const domainEventDispatchHandler: JobHandlerDefinition<DomainEventDispatchPayloa
     }
     const result = await recoverPendingDomainEvents(payload.limit, context);
     if (result.failed) throw new JobError("event-recovery-incomplete", `Ошибок обработки событий: ${result.failed}. Подробнее: /admin/activity. Повтор управляется outbox.`, { retryable: false });
+  },
+};
+
+const providerQuotaAlertsHandler: JobHandlerDefinition<Record<string, never>> = {
+  type: "provider.quota-alerts",
+  label: "Уведомления об исчерпании квот провайдеров",
+  defaultMaxAttempts: 3,
+  defaultTimeoutSeconds: 60,
+  parsePayload: parseEmptyPayload,
+  async execute({ signal, runId, lockToken }) {
+    await recoverProviderQuotaAlerts({ signal, guard: jobGuard(runId, lockToken) });
   },
 };
 
@@ -653,6 +671,7 @@ export const jobHandlerRegistry = createJobHandlerRegistry([
   ratingStatsReconciliationHandler,
   domainEventDispatchHandler,
   notificationTransportDeliveryHandler,
+  providerQuotaAlertsHandler,
   automoderationHandler,
   achievementBackfillHandler,
   reputationInitializeHandler,

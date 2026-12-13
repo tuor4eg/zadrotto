@@ -122,10 +122,14 @@ function getCardSlides(item: AchievementShowcaseItem, canBrowse: boolean): Achie
 }
 
 function AchievementCardPanel({
+  compact,
+  hideDescription,
   isAwarded,
   item,
   slide,
 }: {
+  compact: boolean
+  hideDescription: boolean
   isAwarded: boolean
   item: AchievementShowcaseItem
   slide: AchievementCardSlide
@@ -135,9 +139,9 @@ function AchievementCardPanel({
   const showProgress = item.progressAvailable !== false && slide.showProgress && hasVisibleProgress(nextThreshold)
 
   return (
-    <div className="flex h-full w-full shrink-0 basis-full flex-col items-center px-2 pb-4 pt-4 sm:px-3">
+    <div className={`flex h-full w-full shrink-0 basis-full flex-col items-center ${compact ? "absolute inset-0 px-2 py-3" : "px-2 pb-4 pt-4 sm:px-3"}`}>
       <div
-        className={`grid aspect-square w-full max-w-36 shrink-0 place-items-center ${
+        className={`grid w-full max-w-36 place-items-center ${compact ? "min-h-0 flex-1" : "aspect-square shrink-0"} ${
           isAwarded ? "text-amber-800" : "text-stone-400"
         }`}
       >
@@ -164,15 +168,15 @@ function AchievementCardPanel({
       </div>
       <ClampedAchievementText
         as="h3"
-        className="mt-3 line-clamp-2 text-center text-sm font-bold leading-4 text-stone-950"
+        className={`${compact ? "mt-2 shrink-0" : "mt-3"} line-clamp-2 text-center text-sm font-bold leading-4 text-stone-950`}
         text={level ? `${slide.name} (${level})` : slide.name}
       />
-      <ClampedAchievementText
+      {!hideDescription ? <ClampedAchievementText
         as="p"
         className="mt-1 line-clamp-3 text-center text-xs leading-4"
         text={slide.description}
-      />
-      <div className="mt-auto grid w-full gap-1 pt-3">
+      /> : null}
+      <div className={`mt-auto grid w-full shrink-0 gap-1 ${compact ? "pt-2" : "pt-3"}`}>
         {slide.awardedAt ? (
           <div className="flex items-center justify-center gap-1.5">
             <BadgeCheck className="size-4 shrink-0 text-teal-700" aria-hidden="true" />
@@ -219,12 +223,16 @@ export function selectRecentAwardedAchievements(items: AchievementShowcaseItem[]
 }
 
 export function AchievementCard({
+  compact = false,
   browseAwardedLevels = false,
   fillWidth = false,
+  hideDescription = false,
   item,
 }: {
+  compact?: boolean
   browseAwardedLevels?: boolean
   fillWidth?: boolean
+  hideDescription?: boolean
   item: AchievementShowcaseItem
 }) {
   const canBrowse = browseAwardedLevels && item.awardedLevels.length > 1
@@ -244,7 +252,7 @@ export function AchievementCard({
 
   return (
     <article
-      className={`group relative h-full overflow-hidden rounded-md border ${
+      className={`group relative ${compact ? "aspect-[2/3]" : "h-full"} overflow-hidden rounded-md border ${
         isAwarded
           ? "border-amber-700/35 bg-amber-50/55"
           : "border-stone-300/80 bg-stone-100/45 text-stone-500"
@@ -267,6 +275,8 @@ export function AchievementCard({
       onPointerCancel={canBrowse ? clearPointer : undefined}
     >
       <AchievementCardPanel
+        compact={compact}
+        hideDescription={hideDescription}
         key={`${item.code}-${slides[Math.min(viewIndex, currentIndex)]!.level ?? "locked"}`}
         isAwarded={isAwarded}
         item={item}

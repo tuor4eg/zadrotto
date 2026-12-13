@@ -89,6 +89,7 @@ function withProviderRequestTimeout<T>(
         options.requestTimeoutMs ?? DEFAULT_PROVIDER_REQUEST_TIMEOUT_MS,
       ),
       operation,
+      options.signal,
     ),
   );
 }

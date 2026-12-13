@@ -97,3 +97,38 @@ test("a later-page 429 resumes only the missing page without returning or chargi
   assert.deepEqual(payload?.staff.map(row => row.id), [1, 2, 3]);
   assert.equal(payload?.responses.length, 3);
 });
+
+test("Wicked City 1107 preserves unknown staff roles and imports its director from all six pages", async () => {
+  const { readFileSync } = await import("node:fs");
+  const pages = JSON.parse(readFileSync("tests/fixtures/anilist/wicked-city-creators.json", "utf8"));
+  const calls: number[] = [];
+  const payload = await fetchAniListCreatorPayload({ externalId: "1107" }, options, {
+    request: async (_url, init) => {
+      const page = JSON.parse(String(init.body)).variables.page as number;
+      calls.push(page);
+      return Response.json(pages[page - 1]);
+    },
+  });
+  assert.ok(payload);
+  assert.deepEqual(calls, [1, 2, 3, 4, 5, 6]);
+  assert.equal(payload.staff.length, 141);
+  assert.equal(payload.responses.length, 6);
+  assert.equal(payload.staff.filter(person => person.role === "").length, 3);
+  const refs = extractAniListCreatorReferences(payload);
+  assert.deepEqual(refs.filter(ref => ref.roleCode === "director").map(ref => [ref.externalId, ref.name]), [["person:100812", "Yoshiaki Kawajiri"]]);
+  assert.equal(refs.filter(ref => ref.roleCode === "production_company").length, 1);
+  assert.equal(refs.filter(ref => ref.roleCode === "producer").length, 3);
+  assert.ok(!refs.some(ref => ["person:385327", "person:385328", "person:385329"].includes(ref.externalId)));
+});
+
+test("unknown roles never relax validation of staff identity or non-string roles", async () => {
+  for (const edge of [
+    { role: "", node: { id: 1, name: { full: "" } } },
+    { role: "", node: { id: 0, name: { full: "Named" } } },
+    { role: null, node: { id: 1, name: { full: "Named" } } },
+    { role: 123, node: { id: 1, name: { full: "Named" } } },
+  ]) {
+    const broken = response(1, [edge as ReturnType<typeof staff>]);
+    await assert.rejects(fetchAniListCreatorPayload({ externalId: "100" }, options, { request: async () => Response.json(broken) }), /INVALID_ANILIST_ROSTER/);
+  }
+});

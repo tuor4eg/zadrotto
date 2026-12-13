@@ -3,7 +3,7 @@ import "server-only";
 import { getCurrentAuthor } from "@/lib/auth/author-auth";
 import { getSiteOrigin } from "@/lib/site-url";
 import { COLLECTION_PAGE_SIZE } from "./background-model";
-import { startCollectionImport } from "@/db/queries/collection-imports";
+import { startCollectionImport, reserveCollectionImport } from "@/db/queries/collection-imports";
 
 export const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -64,7 +64,13 @@ export async function jsonObject(request: Request, maxBytes = 2048): Promise<Rec
   }
 }
 
-export function startResponse(result: Awaited<ReturnType<typeof startCollectionImport>>) {
+export function startResponse(result: Awaited<ReturnType<typeof startCollectionImport>> | Awaited<ReturnType<typeof reserveCollectionImport>>) {
   if (result.kind === "ok") return json({ id: result.id }, 202);
-  return json({ error: result.kind }, result.kind === "not_found" ? 404 : result.kind === "disabled" ? 503 : 409);
+  if (result.kind === "rate_limited") {
+    return Response.json({ error: result.kind, retryAt: result.retryAt }, { status: 429, headers: {
+      "Cache-Control": "private, no-store",
+      "Retry-After": String(Math.max(1, Math.ceil((Date.parse(result.retryAt) - Date.now()) / 1000))),
+    } });
+  }
+  return json({ error: result.kind }, result.kind === "not_found" ? 404 : ["disabled", "queue_full"].includes(result.kind) ? 503 : 409);
 }

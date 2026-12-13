@@ -23,6 +23,7 @@ function isManualBugReportCreated(event: Parameters<DomainEventConsumer["handle"
 export const notificationDomainEventConsumer: DomainEventConsumer = {
   key: "notifications.create",
   eventTypes: [
+    "provider.daily-quota-exhausted",
     "media.submitted",
     "media.approved",
     "automoderation.approved",

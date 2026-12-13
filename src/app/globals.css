@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+@layer base {
+  button:not(:disabled):not([aria-disabled="true"]),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
 @font-face {
   font-family: "Archive Typewriter";
   font-style: normal;
@@ -314,6 +321,13 @@ body:has(.public-site-footer-layer) {
   gap: 0.75rem;
 }
 
+@media (width < 640px) {
+  .archive-page:has(.public-site-header) {
+    padding-left: calc(0.5rem + env(safe-area-inset-left));
+    padding-right: calc(0.5rem + env(safe-area-inset-right));
+  }
+}
+
 .archive-catalog-page {
   display: flex;
   flex: 1 1 auto;
@@ -343,6 +357,14 @@ body:has(.public-site-footer-layer) {
 @media (min-width: 1024px) {
   .archive-catalog-page {
     --archive-catalog-page-padding-x: 1.75rem;
+  }
+}
+
+/* iOS Safari zooms focused fields whose font size is below 16px. */
+@media (width < 1024px) and (pointer: coarse) {
+  input[type="search"],
+  input[data-search-input] {
+    font-size: 16px;
   }
 }
 
@@ -599,7 +621,7 @@ body:has(.public-site-footer-layer) {
 }
 
 .public-profile-content,
-.public-profile-content * {
+.public-profile-content :not(.public-site-header, .public-site-header *) {
   font-family: "Inter", Arial, Helvetica, sans-serif !important;
 }
 

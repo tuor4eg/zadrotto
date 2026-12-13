@@ -164,6 +164,7 @@ export async function POST(request: Request) {
       candidateLimit: coverSettings.candidateLimit,
       tmdbResultScanLimit: coverSettings.tmdbResultScanLimit,
       requestTimeoutMs: coverSettings.providerRequestTimeoutMs,
+      signal: request.signal,
       providerCredentials,
       beforeProviderSearch: providerRateLimiter.canSearchProvider,
     },

@@ -51,6 +51,7 @@ function memoryRedis() {
     },
     async eval(script: string, args: { keys: string[]; arguments: string[] }) {
       evaluations.push({ script, arguments: args.arguments });
+      if (script.includes("ZADD")) return 1;
       if (script.includes("DEL") && values.get(args.keys[0]) === args.arguments[0]) values.delete(args.keys[0]);
       return 0;
     },

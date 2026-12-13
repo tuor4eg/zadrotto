@@ -14,7 +14,7 @@ import { resolveCoverUrl } from "@/lib/services/minio";
 import { getEnabledMediaTypeCodes } from "@/db/queries/media-types";
 import { clampPage, getOffset, getTotalPages } from "@/lib/common/pagination";
 import { ADMIN_QUIZ_PARTICIPANT_PAGE_SIZE, calculateUsedQuizAttempts, getAdminQuizParticipantStatus } from "@/lib/quizzes/admin-analytics";
-import { calculateQuizPoints, calculateAuthorQuizStatistics, getQuizState, isQuizMediaTypeAllowed, type ActiveQuiz, type QuizParticipantOutcome, type QuizParticipantState } from "@/lib/quizzes/model";
+import { calculateQuizPoints, calculateAuthorQuizStatistics, hasAnsweredQuiz, getQuizState, isQuizMediaTypeAllowed, type ActiveQuiz, type QuizParticipantOutcome, type QuizParticipantState } from "@/lib/quizzes/model";
 
 import { transitionMosaic, type MosaicState } from "@/lib/quizzes/mosaic";
 import { QUIZ_MECHANICS, type QuizType } from "@/lib/quizzes/mechanics";
@@ -146,9 +146,16 @@ export async function getAdminQuizContext(quizId: number) {
 }
 
 export async function getAdminQuizAggregates(quizId: number) {
+  const hasAnswered = sql<boolean>`(${quizParticipants.outcome} = 'correct' or case
+    when ${quizzes.type} = 'mosaic' then coalesce((${quizParticipants.mechanicState}->>'wrongAnswers')::int, 0) > 0
+    else ${quizParticipants.attemptsRemaining} < ${quizzes.attemptLimit}
+  end)`;
   const [row] = await db
     .select({
-      averagePoints: sql<number | null>`avg(coalesce(${quizParticipants.awardedPoints}, 0))::float`,
+      averagePoints: sql<number | null>`(avg(coalesce(${quizParticipants.awardedPoints},
+        case when ${quizParticipants.outcome} = 'correct' then ${quizParticipants.attemptsRemaining} else 0 end))
+        filter (where ${hasAnswered}))::float`,
+      answeredCount: sql<number>`count(*) filter (where ${hasAnswered})::int`,
       averageCorrectAnswerSeconds: sql<number | null>`(
         avg(extract(epoch from (${quizParticipants.completedAt} - ${quizzes.startsAt})))
         filter (where ${quizParticipants.outcome} = 'correct')
@@ -164,6 +171,7 @@ export async function getAdminQuizAggregates(quizId: number) {
 
   return row ?? {
     averagePoints: null,
+    answeredCount: 0,
     averageCorrectAnswerSeconds: null,
     correctCount: 0,
     exhaustedCount: 0,
@@ -220,7 +228,8 @@ export async function getAdminQuizParticipantPage(input: {
 
       return {
         ...participantState,
-        points: calculateQuizPoints(participantState),
+        points: hasAnsweredQuiz({ ...participantState, wrongAnswers: row.mechanicState?.wrongAnswers })
+          ? calculateQuizPoints(participantState) : null,
         status: getAdminQuizParticipantStatus(participantState),
         usedAttempts: row.type === "mosaic" ? row.mechanicState?.wrongAnswers ?? 0 : calculateUsedQuizAttempts(participantState),
         openedCells: row.type === "mosaic" ? (row.mechanicState?.openedMask ?? 0).toString(2).replaceAll("0", "").length : 0,
@@ -376,7 +385,7 @@ export async function getQuizLeaderboard(limit = 5, offset = 0) {
       authorId: authors.id,
       authorName: authors.name,
       totalPoints: sql<number>`sum(coalesce(${quizParticipants.awardedPoints}, 0))::int`,
-      totalTimeSeconds: sql<number>`sum(extract(epoch from (${quizParticipants.completedAt} - ${quizzes.startsAt}))) filter (where ${quizParticipants.outcome} = 'correct')::float`,
+      totalTimeSeconds: sql<number>`sum(extract(epoch from (${quizParticipants.completedAt} - ${quizParticipants.joinedAt}))) filter (where ${quizParticipants.outcome} = 'correct')::float`,
     })
     .from(quizParticipants)
     .innerJoin(authors, eq(authors.id, quizParticipants.authorId))
@@ -386,7 +395,7 @@ export async function getQuizLeaderboard(limit = 5, offset = 0) {
     .having(sql`sum(coalesce(${quizParticipants.awardedPoints}, 0)) > 0`)
     .orderBy(
       desc(sql`sum(coalesce(${quizParticipants.awardedPoints}, 0))`),
-      asc(sql`sum(extract(epoch from (${quizParticipants.completedAt} - ${quizzes.startsAt}))) filter (where ${quizParticipants.outcome} = 'correct')`),
+      asc(sql`sum(extract(epoch from (${quizParticipants.completedAt} - ${quizParticipants.joinedAt}))) filter (where ${quizParticipants.outcome} = 'correct')`),
       asc(authors.name),
       asc(authors.id),
     )

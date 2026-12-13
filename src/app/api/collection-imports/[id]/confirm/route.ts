@@ -10,6 +10,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!input) return json({ error: "invalid_choices" }, 400);
     const result = await confirmCollectionImport(authorId, id, input);
     if (result.kind === "ok") return json({ id: result.id }, 202);
-    return json({ error: result.kind }, result.kind === "not_found" ? 404 : result.kind === "invalid_choices" ? 400 : result.kind === "disabled" ? 503 : 409);
+    return json({ error: result.kind }, result.kind === "not_found" ? 404 : result.kind === "invalid_choices" ? 400 : ["disabled", "queue_full"].includes(result.kind) ? 503 : 409);
   });
 }

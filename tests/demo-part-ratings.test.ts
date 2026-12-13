@@ -26,6 +26,15 @@ describe("demo part ratings", () => {
     assert.equal(parsed.statuses.series, undefined)
   })
 
+  it("without my rating includes wanted records but excludes records rated through parts", () => {
+    const profile = createEmptyDemoProfile();
+    profile.statuses.wanted = { status: "wanted", updatedAt: "2026-10-12T00:00:00.000Z" };
+    profile.partRatings.rated = { "1": entry(80) };
+    assert.equal(matchDemoAuthorRatingFilter("wanted", "unmarked", profile), true);
+    assert.equal(matchDemoAuthorRatingFilter("empty", "unmarked", profile), true);
+    assert.equal(matchDemoAuthorRatingFilter("rated", "unmarked", profile), false);
+  });
+
   it("counts a record once and calculates fallback without storing an overall rating", () => {
     const profile = createEmptyDemoProfile()
     profile.partRatings.series = { "1": entry(80), "2": entry(70), "3": entry(70) }

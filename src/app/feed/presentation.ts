@@ -29,7 +29,7 @@ const pluralRules = new Intl.PluralRules("ru-RU");
 export function getFeedEventText(item: FeedItem) {
   const actorName = item.actorName;
   if ((item.kind === "media" || item.kind === "wanted") && item.groupedMedia) {
-    const count = item.groupedMedia.length;
+    const count = item.groupTotal ?? item.groupedMedia.length;
     const category = pluralRules.select(count);
     const label = category === "one" ? "запись" : category === "few" ? "записи" : "записей";
     const action = actorName ? " добавил" : (category === "one" ? "В архив добавлена" : "В архив добавлено");

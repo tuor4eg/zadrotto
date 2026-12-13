@@ -13,6 +13,7 @@ import {
   getDemoProfileSnapshot,
   subscribeDemoProfile,
   migrateStoredDemoProfile,
+  migrateLegacyDemoMediaCodes,
 } from "@/lib/user-state/demo-storage"
 
 export function useDemoProfile() {
@@ -22,6 +23,8 @@ export function useDemoProfile() {
     getDemoProfileSnapshot,
     () => EMPTY_DEMO_PROFILE_SNAPSHOT,
   )
+
+  useEffect(() => { void migrateLegacyDemoMediaCodes() }, [snapshot])
 
   return useMemo(() => {
     if (snapshot === EMPTY_DEMO_PROFILE_SNAPSHOT) return null

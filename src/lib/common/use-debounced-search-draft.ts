@@ -26,13 +26,13 @@ export function useDebouncedSearchDraft({
 
     previousSearchQuery.current = searchQuery;
 
-    if (searchQuery === draftRef.current) {
+    if (searchQuery.trim() === draftRef.current.trim()) {
       pendingQueries.current.clear();
       return;
     }
 
-    if (pendingQueries.current.delete(searchQuery)) {
-      pendingQueries.current.add(draftRef.current);
+    if (pendingQueries.current.delete(searchQuery.trim())) {
+      pendingQueries.current.add(draftRef.current.trim());
       dispatchSearch(draftRef.current);
       return;
     }
@@ -44,7 +44,7 @@ export function useDebouncedSearchDraft({
   }, [searchQuery]);
 
   useEffect(() => {
-    if (draft === searchQuery) {
+    if (draft.trim() === searchQuery.trim()) {
       return;
     }
 
@@ -52,7 +52,7 @@ export function useDebouncedSearchDraft({
       if (draftRef.current !== draft) {
         return;
       }
-      pendingQueries.current.add(draft);
+      pendingQueries.current.add(draft.trim());
       dispatchSearch(draft);
     }, delay);
 

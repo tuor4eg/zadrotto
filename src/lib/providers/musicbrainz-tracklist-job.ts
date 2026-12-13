@@ -110,7 +110,7 @@ export const musicBrainzTracklistHandler: JobHandlerDefinition<TracklistPayload>
         await stop("time-budget-exhausted"); return;
       }
       if (error instanceof JobError) {
-        if (error.deferSeconds !== null && ["provider-rate-limit", "provider-daily-limit", "rate-limit-unavailable", "provider-background-paused"].includes(error.code)) {
+        if (error.deferSeconds !== null && ["provider-rate-limit", "provider-daily-limit", "rate-limit-unavailable", "provider-background-paused", "provider-interactive-priority"].includes(error.code)) {
           await stop("waiting-for-provider");
           throw error;
         }

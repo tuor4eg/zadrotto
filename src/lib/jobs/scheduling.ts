@@ -16,6 +16,7 @@ const background: JobScheduling = { queue: "background", priority: 0 };
 export const JOB_SCHEDULING_POLICY: Readonly<Record<string, Policy>> = {
   "auth.email-outbox-delivery": critical,
   "notifications.transport-delivery": critical,
+  "provider.quota-alerts": critical,
   "domain-events.dispatch": critical,
   "moderation.auto-check": interactiveHigh,
   "media.musicbrainz-discography": interactiveHigh,

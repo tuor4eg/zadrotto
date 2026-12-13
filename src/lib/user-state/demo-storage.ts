@@ -1,3 +1,4 @@
+import { remapDemoMediaCodes } from "./demo-media-codes"
 import {
   createEmptyDemoProfile,
   DEMO_ONBOARDING_STORAGE_AUTHOR_KEY,
@@ -113,4 +114,41 @@ export function ensureDemoProfile(): DemoProfile {
 export function hasActiveDemoProfile() {
   const profile = readDemoProfile()
   return Boolean(profile && profile.import.importedAt == null)
+}
+
+let codeMigration: Promise<void> | null = null
+
+/** Resolve only known import keys, sharing one request across all demo subscribers. */
+export async function migrateLegacyDemoMediaCodes() {
+  if (codeMigration) return codeMigration
+  const profile = readDemoProfile()
+  if (!profile || profile.import.importedAt != null) return
+  const codes = [...new Set([...Object.keys(profile.ratings), ...Object.keys(profile.partRatings), ...Object.keys(profile.statuses)])]
+    .filter(code => /^import-[0-9a-f-]{36}-[1-9][0-9]*$/.test(code))
+  if (!codes.length) return
+  codeMigration = (async () => {
+    try {
+      const aliases = new Map<string, string>()
+      for (let offset = 0; offset < codes.length; offset += 2000) {
+        const batch = codes.slice(offset, offset + 2000)
+        const response = await fetch("/api/demo-home-statistics", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mediaItemCodes: batch }),
+        })
+        if (!response.ok) return
+        const body: unknown = await response.json()
+        const items = body && typeof body === "object" ? (body as { items?: unknown }).items : null
+        if (!Array.isArray(items)) return
+        for (const item of items) {
+          if (item && typeof item === "object" && batch.includes(item.code)
+            && typeof item.canonicalCode === "string" && /^[a-z0-9-]{1,200}$/.test(item.canonicalCode)
+            && item.code !== item.canonicalCode) aliases.set(item.code, item.canonicalCode)
+        }
+      }
+      const latest = readDemoProfile()
+      if (latest && latest.import.importedAt == null && aliases.size) writeDemoProfile(remapDemoMediaCodes(latest, aliases))
+    } catch {
+      // Preserve the original profile when offline or storage is unavailable.
+    }
+  })().finally(() => { codeMigration = null })
+  return codeMigration
 }

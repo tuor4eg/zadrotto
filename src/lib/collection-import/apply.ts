@@ -1,11 +1,12 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { authorAccessProfiles, authors, collectionImportEntries, collectionImports, domainEvents, mediaItemMetadata, mediaItems } from "@/db/schema";
 import { getPublicationStatusAfterAuthorSubmit } from "@/lib/authors/media-publication";
 import { enqueueDomainEventDispatch } from "@/lib/domain-events/queue";
+import { generateEntityCode } from "@/lib/common/generated-code";
 import { normalizeSearchText } from "@/lib/search/normalize";
 import { lockClassificationMutations } from "@/db/queries/classification-lock";
 import type { DbTransaction } from "@/db/transaction";
@@ -74,13 +75,14 @@ export async function applyImportSlice(task: typeof collectionImports.$inferSele
   for (const row of rows) {
     signal.throwIfAborted();
     const candidate = row.selectedCandidate!;
+    const code = generateEntityCode({ type: candidate.mediaType, name: candidate.title, uniqueId: randomUUID().slice(0, 8) });
     let publicationEventId: string | undefined;
     let prepared: Awaited<ReturnType<typeof prepare>> | null = null;
     let coverCommitted = false;
     let coverUsed = false;
     let createdMediaItemId: number | undefined;
     try {
-      const metadata = prepared = candidate.mediaItemId === undefined ? await prepare(candidate, guard, signal, { authorId: task.authorId, code: `import-${task.id}-${row.position}` }) : null;
+      const metadata = prepared = candidate.mediaItemId === undefined ? await prepare(candidate, guard, signal, { authorId: task.authorId, code }) : null;
       if (metadata) {
         const fields = metadata.fields;
         const expectedNames = [candidate.title, candidate.originalTitle].map((name) => normalizeSearchText(name ?? "")).filter(Boolean);
@@ -126,7 +128,7 @@ export async function applyImportSlice(task: typeof collectionImports.$inferSele
             const description = fields.description ?? null;
             const created = await createAuthorPrivateMediaItemWithLimitCheck({
               authorId: task.authorId, authorCreationRequestId: createHash("sha256").update(`collection-import:${task.id}:${candidate.mediaType}:${candidate.externalId}`).digest("hex"),
-              code: `import-${task.id}-${row.position}`, title, originalTitle, releaseYear, description,
+              code, title, originalTitle, releaseYear, description,
               mediaType: candidate.mediaType, franchiseIds: [], mediaCarrierId: null,
               aliases: [],
               coverUrl: metadata.cover?.coverUrl ?? null, coverThumbUrl: metadata.cover?.coverThumbUrl ?? null,

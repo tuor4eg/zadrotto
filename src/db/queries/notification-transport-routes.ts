@@ -31,6 +31,9 @@ export async function getNotificationTransportRouteState() {
   }
 
   return {
+    provider_daily_quota_exhausted: {
+      telegram: (transportCodesByRoute.get("provider_daily_quota_exhausted") ?? []).includes("telegram"),
+    },
     auto_moderation_approved: {
       telegram: (transportCodesByRoute.get("auto_moderation_approved") ?? []).includes("telegram"),
     },

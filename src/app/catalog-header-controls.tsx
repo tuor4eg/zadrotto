@@ -73,9 +73,9 @@ const CATALOG_SORT_LABELS: Record<CatalogSort, string> = {
 
 const AUTHOR_RATING_FILTER_LABELS: Record<AuthorRatingFilter, string> = {
   all: "Все",
-  rated: "Оценённые",
+  rated: "С моей оценкой",
   wanted: "Желаемое",
-  unmarked: "Без оценки и статуса",
+  unmarked: "Без моей оценки",
 };
 
 const AUTHOR_RATING_FILTER_ICONS: Record<AuthorRatingFilter, React.ReactNode> = {
@@ -271,6 +271,7 @@ export function CatalogHeaderControls({
       }
 
       if (nextFilters.mine !== undefined) {
+        nextSearchParams.delete("wantedBy");
         updateFilterParam(nextSearchParams, "mine", nextFilters.mine, "all");
       }
 
@@ -392,7 +393,7 @@ export function CatalogHeaderControls({
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          className="archive-control-surface archive-search-input h-9 min-w-0 w-full appearance-none rounded-md border border-stone-300/80 pl-9 pr-9 text-base placeholder-shown:pr-1 lg:text-xs text-stone-950 shadow-[inset_0_1px_1px_rgba(68,64,60,0.08)] outline-none placeholder:text-stone-500 focus:border-stone-700"
+          className="archive-control-surface archive-search-input h-9 min-w-0 w-full appearance-none rounded-md border border-stone-300/80 pl-7 pr-9 lg:pl-9 text-base placeholder-shown:pr-1 lg:text-xs text-stone-950 shadow-[inset_0_1px_1px_rgba(68,64,60,0.08)] outline-none placeholder:text-stone-500 focus:border-stone-700"
           placeholder="Поиск по архиву"
         />
         {search ? (
@@ -456,7 +457,7 @@ export function CatalogHeaderControls({
             >
               {currentAuthor ? (
                 <div className="grid">
-                  {Object.entries(AUTHOR_RATING_FILTER_LABELS).map(([value, label]) => {
+                  {Object.entries(AUTHOR_RATING_FILTER_LABELS).filter(([value]) => value !== "wanted").map(([value, label]) => {
                     const filter = value as AuthorRatingFilter;
                     const selected = authorRatingFilter === filter;
 

@@ -1,5 +1,9 @@
 "use client";
 
+import Link from "next/link";
+import type { ProviderDailyQuotaState } from "@/lib/covers/provider-quota-state";
+import { ProviderQuotaBadges } from "./provider-quota-badges";
+
 import {
   GripVertical,
   Image as ImageIcon,
@@ -56,11 +60,13 @@ export function ProvidersForm({
   mediaTypes,
   providerSettings,
   imageSettings,
+  dailyQuotas,
 }: {
   credentialStatuses: CoverProviderCredentialStatus[];
   mediaTypes: MediaTypeOption[];
   providerSettings: CoverProviderSettingsValue[];
   imageSettings: CoverProviderImageSetting[];
+  dailyQuotas: readonly ProviderDailyQuotaState[];
 }) {
   const [providerState, setProviderState] =
     useState<UpdateCoverProviderSettingsState>(initialProviderState);
@@ -88,9 +94,12 @@ export function ProvidersForm({
       : []),
   ] satisfies AdminToast[];
 
+  const quotaByProvider = new Map(dailyQuotas.map((quota) => [quota.providerCode, quota]));
+
   return (
     <div className="grid gap-5">
       <AdminToasts messages={toastMessages} />
+      <Link href="/admin/tools/providers/limits" className="w-fit text-sm text-stone-600 underline underline-offset-2 hover:text-stone-950 focus-visible:outline-2 focus-visible:outline-offset-2">Суточные квоты и расход</Link>
 
       <section className="grid gap-4 sm:rounded-md sm:border sm:border-stone-200 sm:bg-white sm:p-4">
         <div className="grid gap-4">
@@ -103,6 +112,7 @@ export function ProvidersForm({
                 {getMediaTypeName(group.mediaType, mediaTypes)}
               </legend>
               {group.providers.map((provider) => {
+                const quota = quotaByProvider.get(provider.providerCode);
                 const settingKey = getCoverProviderSettingKey(provider);
                 const requiresCredentials = coverProviderRequiresCredentials(provider.providerCode);
                 const credentialStatus = credentialStatusByProviderCode.get(provider.providerCode);
@@ -138,6 +148,7 @@ export function ProvidersForm({
                         ? "sm:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto_auto_auto_auto]"
                         : "sm:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto_auto_auto]",
                       draggedProviderKey === settingKey && "border-stone-300 bg-stone-100",
+                      (quota?.manual.exhausted || quota?.background.exhausted) && "border-red-200 bg-red-50/50 sm:border-red-200 sm:bg-red-50/50",
                     )}
                   >
                     <div className="flex items-center gap-3 sm:contents">
@@ -151,6 +162,7 @@ export function ProvidersForm({
                         <div className="truncate text-sm font-medium text-stone-900">
                           {COVER_PROVIDER_LABELS[provider.providerCode]}
                         </div>
+                        <ProviderQuotaBadges quota={quota} />
                         {requiresCredentials ? (
                           <div className="mt-1 truncate text-xs text-stone-500">
                             {hasCredentials ? "Авторизация настроена" : "Авторизация не настроена"}

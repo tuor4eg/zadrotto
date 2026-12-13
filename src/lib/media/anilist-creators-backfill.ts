@@ -1,4 +1,6 @@
 import "server-only";
+import { logSystemActivity } from "@/lib/activity-logs/system";
+import { buildAniListCreatorFailureActivity } from "./anilist-creators-backfill-error";
 import { ProviderRequestDeferredError } from "@/lib/covers/provider-request-budget";
 import { eq, sql } from "drizzle-orm";
 import { mediaItems, mediaItemMetadata, jobRuns } from "@/db/schema";
@@ -50,7 +52,9 @@ export async function backfillAniListCreators(input: MetadataBackfillPayload & {
       if (error instanceof Error && error.message === "provider-disabled") { result.skipped += items.length; return result; }
       if (error instanceof Error && isMetadataQuotaStopError(error.message)) result.stopError = error.message;
       else {
-        console.error("AniList creator backfill failed", { mediaItemId: item.id, runId: input.runId ?? null, error: error instanceof Error ? error.message : "unknown-error" });
+        const activity = buildAniListCreatorFailureActivity({ mediaItemId: item.id, title: item.title, runId: input.runId, error });
+        console.error("AniList creator backfill failed", { mediaItemId: item.id, runId: input.runId ?? null, error: activity.metadata.errorCode });
+        await logSystemActivity(activity);
         result.failed++; result.retryableFailed++;
       }
       // Keep the failed ID beyond the durable cursor so a normal retry cannot lose it.

@@ -12,7 +12,7 @@ const GENERAL = new Set([
   "media.creator-request-auto-approve",
   "media.creator-images-backfill", "media.metadata-backfill", "media.cover-thumbnails-backfill",
   "media.covers-reconcile", "media.creator-images-reconcile", "media.rating-stats-reconcile", "auth.email-outbox-delivery", "domain-events.dispatch",
-  "notifications.transport-delivery",
+  "notifications.transport-delivery", "provider.quota-alerts",
 ]);
 const DOMAIN = new Set([
   "provider.snapshots", "media.creator-fields-fill", "media.creator-image-refresh", "media.platform-logos-sync", "achievements.backfill",

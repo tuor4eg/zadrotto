@@ -60,6 +60,9 @@ describe("tag publication SQL", { skip: !enabled }, () => {
     queries = await import("../src/db/queries/tags");
     await client.unsafe(`
       create table tags(id serial primary key,code text not null unique,title text not null);
+      -- Hand-written fixtures use small IDs, including orphan assignment IDs.
+      -- Generated tags must not accidentally inherit those assignments.
+      alter sequence tags_id_seq restart with 1000000;
       create table genres(id integer primary key,slug text,name text,is_active boolean,replacement_franchise_id integer,replacement_tag_id integer);
       create index genres_replacement_tag_idx on genres(replacement_tag_id);
       create table achievements(id integer primary key,params jsonb);
@@ -202,6 +205,7 @@ describe("tag publication SQL", { skip: !enabled }, () => {
     assert.deepEqual(await queries.getVisibleMediaItemTags(40), []);
     assert.deepEqual((await queries.getVisibleMediaItemTags(40,1)).map((tag) => [tag.id,tag.isPublic]), [[40,false],[41,false]]);
   });
+
 
   it("saves selected tags with the draft author and rejects a deleted tag atomically", async () => {
     await client`insert into tags(id, code, title) values (9501, 'draft-test-tag', 'Тег черновика')`;
@@ -393,7 +397,8 @@ describe("tag publication SQL", { skip: !enabled }, () => {
     const [batchRow] = await client.unsafe('explain(analyze,buffers,format json) '+batchQuery.sql,batchQuery.params as never);
     const batchPlan = batchRow['QUERY PLAN'][0];
     t.diagnostic(JSON.stringify({ batchTagsMs: batchPlan['Execution Time'], records: batch.size, plan: batchPlan.Plan }));
-    for (const access of assignments.filter((node) => String(node.Alias).startsWith('assignment'))) {
+    assert.ok(assignments.some((node) => node.Alias === 'counted_assignment'));
+    for (const access of assignments.filter((node) => String(node.Alias).startsWith('assignment') || node.Alias === 'counted_assignment')) {
       const predicates = nodes(access).map((node) => [node['Index Cond'],node['Recheck Cond'],node.Filter].filter(Boolean).join(' ')).join(' ');
       assert.match(predicates, /media_item_id = 13999/, 'card membership stays bounded to this record');
       assert.match(predicates, /tag_id =/, 'card membership uses tag/media composite index');
@@ -558,7 +563,8 @@ describe("tag publication SQL", { skip: !enabled }, () => {
   it("related tag shelves use public membership, exclude the current record and preserve independent sections", async (t) => {
     await client.unsafe(`alter table media_items add column code text, add column title text,
       add column original_title text,add column media_type text default 'game',add column media_carrier_id integer,
-      add column release_year integer,add column cover_url text,add column cover_thumb_url text;
+      add column release_year integer,add column cover_url text,add column cover_thumb_url text,
+      add column cover_image_type text;
       create table media_carriers(id integer primary key,code text,name text);
       create table media_item_rating_stats(media_item_id integer primary key,score_sum integer,ratings_count integer);
       create table ratings(media_item_id integer,author_id integer,part_id integer,score integer);
@@ -659,4 +665,27 @@ describe("tag publication SQL", { skip: !enabled }, () => {
     assert.deepEqual(await group(), { id: first.tagId, title: newIdentity?.title, count: 1, editorial: true });
     await assert.rejects(change(9701, { operation: "attach", tagId: 2147483647 }), /invalid-tag/);
   });
+  it("counts unique users including editorial authors, keeps editorial pins, and removes only one's own assignment", async () => {
+    await client`insert into media_items values(45,'published')`;
+    await client`insert into tags(id,code,title) values(45,'counted-editorial','Counted editorial')`;
+    await client`insert into media_item_tags values(45,45,99),(45,45,100)`;
+    assert.equal((await queries.getVisibleMediaItemTags(45))[0].usersCount, 2);
+    await queries.mutateMediaItemTag({ mediaItemId: 45, authorId: 1, tagId: 45 });
+    await queries.mutateMediaItemTag({ mediaItemId: 45, authorId: 1, tagId: 45 });
+    await queries.mutateMediaItemTag({ mediaItemId: 45, authorId: 2, tagId: 45 });
+    const [assigned] = await queries.getVisibleMediaItemTags(45,1);
+    assert.equal(assigned.usersCount, 4);
+    assert.equal(assigned.isMine, true);
+    assert.equal(assigned.isEditorial, true);
+    assert.deepEqual((await queries.getVisibleMediaItemTagsForItems([45],1)).get(45), [assigned]);
+    await queries.mutateMediaItemTag({ mediaItemId: 45, authorId: 1, tagId: 45, remove: true });
+    const [removed] = await queries.getVisibleMediaItemTags(45,1);
+    assert.equal(removed.usersCount, 3);
+    assert.equal(removed.isMine, false);
+    assert.equal(removed.isPublic, true);
+    assert.equal(removed.isEditorial, true);
+    assert.equal((await client`select 1 from media_item_tags where media_item_id=45 and tag_id=45 and author_id=1`).length, 0);
+    assert.equal((await client`select 1 from media_item_tags where media_item_id=45 and tag_id=45`).length, 3);
+  });
+
 });

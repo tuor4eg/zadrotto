@@ -195,7 +195,7 @@ describe("provider request timeout admin wiring", () => {
     assert.match(titleRoute, /requestTimeoutMs: coverSettings\.providerRequestTimeoutMs/)
     assert.match(metadataRoute, /requestTimeoutMs: coverSettings\.providerRequestTimeoutMs/)
     assert.match(metadataJobs, /requestTimeoutMs: coverSettings\.providerRequestTimeoutMs/)
-    assert.match(form, /Таймаут запросов к внешним каталогам/)
+    assert.match(form, /label="Таймаут запроса, сек"/)
     assert.match(form, /name="providerRequestTimeoutSeconds"/)
     assert.match(migration, /"provider_request_timeout_ms" integer DEFAULT 15000 NOT NULL/)
     assert.match(migration, /BETWEEN 1000 AND 120000/)

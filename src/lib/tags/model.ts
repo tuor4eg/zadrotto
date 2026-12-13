@@ -6,6 +6,7 @@ export type VisibleMediaItemTag = {
   title: string;
   isPublic: boolean;
   isMine: boolean;
+  usersCount: number;
   isEditorial?: boolean;
 };
 

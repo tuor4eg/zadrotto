@@ -1,3 +1,4 @@
+import { ArchiveWantedAuthorContext } from "@/app/archive/archive-wanted-author-context";
 import { WorksBasedOn } from "@/components/archive/entry-source-links";
 import { getWorksBasedOn } from "@/db/queries/entry-sources";
 import { canManageFranchises } from "@/lib/franchises/access";
@@ -77,6 +78,7 @@ type HomeProps = {
     pageSize?: string;
     q?: string;
     ratedBy?: string;
+    wantedBy?: string;
     compare?: string;
     series?: string;
     tag?: string;
@@ -127,6 +129,8 @@ export default async function Home({ searchParams }: HomeProps) {
     }
   }
   const requestedRatedByAuthorId = parseRatedByAuthorId(params.ratedBy);
+  const requestedWantedByAuthorId = parseRatedByAuthorId(params.wantedBy);
+  if (params.wantedBy && (!requestedWantedByAuthorId || params.ratedBy)) notFound();
   const selectedCreator = params.creator ? await getCreatorBySlug(params.creator.trim()) : null;
   if (params.creator && !selectedCreator) notFound();
   const creatorScope = selectedCreator && params.creatorScope === "works" ? "works" : undefined;
@@ -140,7 +144,7 @@ export default async function Home({ searchParams }: HomeProps) {
   if(selectedCreator&&params.creatorRole&&!selectedCreatorRole)notFound();
   const selectedPlatform = params.platform ? await getActivePlatformBySlug(params.platform.trim()) : null;
   const selectedGenre = params.genre ? await getActiveGenreBySlug(params.genre.trim()) : null;
-  const [effectiveMediaTypes, activeQuiz, selectedSeries, requestedRatedProfile] = await Promise.all([
+  const [viewerMediaTypes, activeQuiz, selectedSeries, requestedRatedProfile, requestedWantedProfile] = await Promise.all([
     getEffectiveMediaTypeOptions(currentAuthor?.id),
     currentAuthor ? getActiveQuiz() : Promise.resolve(null),
     (!selectedGenre || selectedCreator) && requestedSeriesCode ? getFranchiseByCode(requestedSeriesCode) : Promise.resolve(null),
@@ -151,7 +155,16 @@ export default async function Home({ searchParams }: HomeProps) {
           Boolean(currentAdminUser),
         )
       : Promise.resolve(null),
+    requestedWantedByAuthorId
+      ? getPublicUserProfile(requestedWantedByAuthorId, currentAuthor?.id, Boolean(currentAdminUser))
+      : Promise.resolve(null),
   ]);
+  if (requestedWantedByAuthorId && !requestedWantedProfile?.canViewJournal) notFound();
+  const wantedProfile = requestedWantedProfile?.canViewJournal ? requestedWantedProfile : null;
+  const wantedByAuthorId = wantedProfile?.id;
+  const wantedMediaTypes = wantedProfile ? await getEffectiveMediaTypeOptions(wantedProfile.id) : null;
+  const wantedEnabledCodes = wantedMediaTypes ? new Set(wantedMediaTypes.filter(row => row.isEnabled).map(row => row.code)) : null;
+  const effectiveMediaTypes = wantedEnabledCodes ? viewerMediaTypes.filter(row => wantedEnabledCodes.has(row.code)) : viewerMediaTypes;
   const tagMatches = params.q && !selectedTag ? await searchTags(params.q) : [];
   const ratedProfile = requestedRatedProfile?.canViewJournal ? requestedRatedProfile : null;
   const ratedByAuthorId = ratedProfile?.id;
@@ -202,10 +215,13 @@ export default async function Home({ searchParams }: HomeProps) {
     CATALOG_PAGE_SIZE_OPTIONS,
     DEFAULT_CATALOG_PAGE_SIZE,
   );
-  const authorRatingFilter = currentAuthor
+  const authorRatingFilter = currentAuthor && !wantedByAuthorId
     ? parseAuthorRatingFilter(params.mine ?? null)
     : "all";
   const urlAuthorRatingFilter = parseAuthorRatingFilter(params.mine ?? null);
+  const displayedAuthorRatingFilter = currentAuthor ? authorRatingFilter : urlAuthorRatingFilter;
+  const headerAuthorRatingFilter = displayedAuthorRatingFilter === "wanted" ? "all" : displayedAuthorRatingFilter;
+  const wantedContextProfile = wantedProfile ?? (!ratedByAuthorId && authorRatingFilter === "wanted" ? currentAuthor : null);
   const parsedSort = selectedSeries && !selectedCreator && params.sort === undefined
     ? "release_year"
     : parseCatalogSort(params.sort ?? null);
@@ -239,6 +255,7 @@ export default async function Home({ searchParams }: HomeProps) {
         authorRatingFilter,
         currentAuthorId: currentAuthor?.id,
         ratedByAuthorId,
+        wantedByAuthorId,
         enabledMediaTypeCodes,
         mediaTypeFilter,
         page: parsePage(params.page),
@@ -262,6 +279,7 @@ export default async function Home({ searchParams }: HomeProps) {
         authorRatingFilter,
         currentAuthorId: currentAuthor?.id,
         ratedByAuthorId,
+        wantedByAuthorId,
         enabledMediaTypeCodes,
         searchQuery: catalogSearchQuery,
         seriesId: selectedSeries?.id,
@@ -324,12 +342,12 @@ export default async function Home({ searchParams }: HomeProps) {
   const paginationRedirect = getPaginationRedirect("/archive", params, catalog.page);
   if (paginationRedirect) redirect(paginationRedirect);
   const preservedCatalogParams = new URLSearchParams();
-  for (const key of ["tag", "mine", "pageSize", "dir", "sort", "type", "year", "yearMode", "ratedBy", "compare", "creator", "creatorRole", "creatorScope", "platform"] as const) {
+  for (const key of ["tag", "mine", "pageSize", "dir", "sort", "type", "year", "yearMode", "ratedBy", "wantedBy", "compare", "creator", "creatorRole", "creatorScope", "platform"] as const) {
     const value = params[key];
     if (value) preservedCatalogParams.set(key, value);
   }
   const creatorRoleParams=new URLSearchParams();
-  for(const key of ["tag", "mine","pageSize","q","series","seriesChildren","genre","platform","dir","sort","type","year","yearMode","ratedBy","compare"] as const) {
+  for(const key of ["tag", "mine","pageSize","q","series","seriesChildren","genre","platform","dir","sort","type","year","yearMode","ratedBy","wantedBy","compare"] as const) {
     const value=params[key];if(value)creatorRoleParams.set(key,value);
   }
   const creatorRoleHrefs=selectedCreator?Object.fromEntries(selectedCreator.roles.map(role=>[role.code,buildCreatorArchiveHref({
@@ -441,7 +459,7 @@ export default async function Home({ searchParams }: HomeProps) {
         controls={
           <CatalogHeaderControlsWithDemo
             key={selectedSeries?.code ?? "archive-search"}
-            authorRatingFilter={currentAuthor ? authorRatingFilter : urlAuthorRatingFilter}
+            authorRatingFilter={headerAuthorRatingFilter}
             currentAuthor={Boolean(currentAuthor)}
             mediaTypeFilter={mediaTypeFilter}
             minReleaseYear={releaseYearBounds.minReleaseYear}
@@ -466,7 +484,7 @@ export default async function Home({ searchParams }: HomeProps) {
             worksHref={creatorWorksHref} showWorks={creatorScope === "works"}
             clearHref={(() => {
             const next = new URLSearchParams();
-            for (const key of ["tag", "mine", "pageSize", "q", "series", "seriesChildren", "genre", "platform", "dir", "sort", "type", "year", "yearMode", "ratedBy", "compare"] as const) {
+            for (const key of ["tag", "mine", "pageSize", "q", "series", "seriesChildren", "genre", "platform", "dir", "sort", "type", "year", "yearMode", "ratedBy", "wantedBy", "compare"] as const) {
               const value = params[key];
               if (value) next.set(key, value);
             }
@@ -564,6 +582,13 @@ export default async function Home({ searchParams }: HomeProps) {
               }))}
             />
           )}
+          {wantedContextProfile ? <ArchiveWantedAuthorContext profile={wantedContextProfile} isSelf={wantedContextProfile.id === currentAuthor?.id} clearHref={(() => {
+            const next = new URLSearchParams(Object.entries(params).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+            next.delete("wantedBy"); next.delete("page");
+            if (params.mine === "wanted") next.delete("mine");
+            const query = next.toString();
+            return query ? `/archive?${query}` : "/archive";
+          })()} /> : null}
           {ratedProfile ? (
             <ArchiveRatedAuthorContext
               averageHref={getRatedContextHref("average")}
@@ -598,6 +623,7 @@ export default async function Home({ searchParams }: HomeProps) {
           publishedFranchises={authorMediaSuggestionData?.publishedFranchises ?? []}
           ratedAuthorComparison={ratingComparison}
           ratedByAuthorId={ratedByAuthorId ?? null}
+          wantedByAuthorId={wantedByAuthorId ?? null}
           searchQuery={!selectedCreator && selectedGenre ? "" : searchQuery}
           seriesCode={selectedSeries?.code ?? null}
           genreSlug={selectedGenre?.slug ?? null}

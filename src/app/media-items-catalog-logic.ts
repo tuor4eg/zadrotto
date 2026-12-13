@@ -112,8 +112,7 @@ export function filterCatalogItems<TItem extends CatalogFilterItem>(
         (authorRatingFilter === "rated" && item.currentAuthorScore !== null) ||
         (authorRatingFilter === "wanted" && item.currentAuthorStatus === "wanted") ||
         (authorRatingFilter === "unmarked" &&
-          item.currentAuthorScore === null &&
-          item.currentAuthorStatus == null)) &&
+          item.currentAuthorScore === null)) &&
       matchesYear(item, yearFilter, yearMode) &&
       matchesSearch(item, normalizedSearchQuery),
   );

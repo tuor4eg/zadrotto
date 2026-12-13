@@ -204,7 +204,7 @@ describe("filterCatalogItems", () => {
     );
     assert.deepEqual(
       filterCatalogItems(items, "", "all", "unmarked").map((item) => item.id),
-      [4, 5],
+      [2, 4, 5],
     );
     assert.deepEqual(
       filterCatalogItems(items, "solar", "film", "rated").map((item) => item.id),

@@ -411,6 +411,7 @@ function catalogFilterConditions(input: {
   authorRatingFilter: AuthorRatingFilter;
   currentAuthorId?: number;
   ratedByAuthorId?: number;
+  wantedByAuthorId?: number;
   enabledMediaTypeCodes: readonly string[];
   mediaTypeFilter: MediaTypeFilter;
   seriesId?: number;
@@ -458,7 +459,11 @@ function catalogFilterConditions(input: {
     conditions.push(currentAuthorRatingExistsCondition(input.ratedByAuthorId));
   }
 
-  if (!input.ratedByAuthorId && input.currentAuthorId && input.authorRatingFilter !== "all") {
+  if (input.wantedByAuthorId) {
+    conditions.push(currentAuthorStatusCondition(input.wantedByAuthorId, "wanted"));
+  }
+
+  if (!input.ratedByAuthorId && !input.wantedByAuthorId && input.currentAuthorId && input.authorRatingFilter !== "all") {
     const ratingExistsCondition = currentAuthorRatingExistsCondition(input.currentAuthorId);
 
     if (input.authorRatingFilter === "rated") {
@@ -466,13 +471,7 @@ function catalogFilterConditions(input: {
     } else if (input.authorRatingFilter === "wanted") {
       conditions.push(currentAuthorStatusCondition(input.currentAuthorId, input.authorRatingFilter));
     } else {
-      conditions.push(
-        not(ratingExistsCondition),
-        not(exists(db.select({ id: authorMediaStatuses.id }).from(authorMediaStatuses).where(and(
-          eq(authorMediaStatuses.mediaItemId, mediaItems.id),
-          eq(authorMediaStatuses.authorId, input.currentAuthorId),
-        )))),
-      );
+      conditions.push(not(ratingExistsCondition));
     }
   }
 
@@ -690,6 +689,7 @@ export async function getCatalogMediaItems(input: {
   authorRatingFilter: AuthorRatingFilter;
   currentAuthorId?: number;
   ratedByAuthorId?: number;
+  wantedByAuthorId?: number;
   enabledMediaTypeCodes: readonly string[];
   mediaTypeFilter: MediaTypeFilter;
   page: number;
@@ -737,6 +737,7 @@ export async function getCatalogMediaTypeCounts(input: {
   authorRatingFilter: AuthorRatingFilter;
   currentAuthorId?: number;
   ratedByAuthorId?: number;
+  wantedByAuthorId?: number;
   enabledMediaTypeCodes: readonly string[];
   searchQuery: string;
   seriesId?: number;
@@ -1910,6 +1911,7 @@ export async function getPublicMediaItemMetadataByCode(
       genres: publicMediaItemGenresJsonSql(),
       platforms: publicMediaItemPlatformsJsonSql(),
       hasUnifiedGenres: hasUnifiedGenresSql(),
+      code: mediaItems.code,
       title: mediaItems.title,
       aliases: mediaItemTitleAliasesSql(),
       originalTitle: mediaItems.originalTitle,
@@ -1928,7 +1930,7 @@ export async function getPublicMediaItemMetadataByCode(
     .leftJoin(mediaItemMetadata, eq(mediaItemMetadata.mediaItemId, mediaItems.id))
     .leftJoin(mediaItemEditorialSummaries, eq(mediaItemEditorialSummaries.mediaItemId, mediaItems.id))
     .where(and(
-      eq(mediaItems.code, code),
+      or(eq(mediaItems.code, code), eq(mediaItems.legacyImportCode, code)),
       publishedMediaItemCondition,
       eq(mediaTypes.isPubliclyAvailable, true),
       getMediaTypeCodeFilterSql(mediaItems.mediaType, accessibleMediaTypeCodes),
@@ -1960,7 +1962,7 @@ export async function getMediaItemIdentityForAuthorRating(
     .innerJoin(mediaTypes, eq(mediaTypes.code, mediaItems.mediaType))
     .where(
       and(
-        eq(mediaItems.code, code),
+        or(eq(mediaItems.code, code), eq(mediaItems.legacyImportCode, code)),
         eq(mediaTypes.isPubliclyAvailable, true),
         getMediaTypeCodeFilterSql(mediaItems.mediaType, accessibleMediaTypeCodes),
         or(publishedMediaItemCondition, eq(mediaItems.createdByAuthorId, authorId)),
@@ -2020,7 +2022,7 @@ export async function getMediaItemByCode(
     .leftJoin(mediaItemEditorialSummaries, eq(mediaItemEditorialSummaries.mediaItemId, mediaItems.id))
     .leftJoin(mediaItemRatingStats, eq(mediaItemRatingStats.mediaItemId, mediaItems.id))
     .where(and(
-      eq(mediaItems.code, code),
+      or(eq(mediaItems.code, code), eq(mediaItems.legacyImportCode, code)),
       publishedMediaItemCondition,
       eq(mediaTypes.isPubliclyAvailable, true),
       getMediaTypeCodeFilterSql(mediaItems.mediaType, accessibleMediaTypeCodes),

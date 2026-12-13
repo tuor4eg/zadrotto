@@ -55,6 +55,7 @@ type MediaItemsCatalogProps = {
   publishedFranchises: SearchableFranchiseOption[];
   ratedAuthorComparison: "average" | "mine";
   ratedByAuthorId: number | null;
+  wantedByAuthorId?: number | null;
   searchQuery: string;
   seriesCode: string | null;
   genreSlug?: string | null;
@@ -108,6 +109,7 @@ export function MediaItemsCatalog({
   publishedFranchises,
   ratedAuthorComparison,
   ratedByAuthorId,
+  wantedByAuthorId = null,
   searchQuery,
   seriesCode,
   genreSlug = null,
@@ -128,11 +130,11 @@ export function MediaItemsCatalog({
   const demoProfile = useDemoProfile();
   const isDemo = Boolean(!currentAuthor && demoProfile && demoProfile.import.importedAt == null);
   const visibleItems = useMemo(() => {
-    if (ratedByAuthorId || !isDemo || !demoProfile || authorRatingFilter === "all") return items;
+    if (ratedByAuthorId || wantedByAuthorId || !isDemo || !demoProfile || authorRatingFilter === "all") return items;
     return items.filter((item) =>
       matchDemoAuthorRatingFilter(item.code, authorRatingFilter, demoProfile),
     );
-  }, [authorRatingFilter, demoProfile, isDemo, items, ratedByAuthorId]);
+  }, [authorRatingFilter, demoProfile, isDemo, items, ratedByAuthorId, wantedByAuthorId]);
   const [selectedId, setSelectedId] = useState(visibleItems[0]?.id);
   const [ratingOpenRequest, setRatingOpenRequest] = useState<{ itemId: number; key: number } | null>(null);
   const [, startTransition] = useTransition();
@@ -157,6 +159,7 @@ export function MediaItemsCatalog({
   );
   const hasActiveFilters =
     Boolean(searchParams.get("tag")) ||
+    Boolean(wantedByAuthorId) ||
     authorRatingFilter !== "all" ||
     mediaTypeFilter !== "all" ||
     searchQuery !== "" ||
@@ -169,6 +172,7 @@ export function MediaItemsCatalog({
     tag: searchParams.get("tag") ?? undefined,
     mine: (currentAuthor || isDemo) && authorRatingFilter !== "all" ? authorRatingFilter : undefined,
     ratedBy: ratedByAuthorId ? String(ratedByAuthorId) : undefined,
+    wantedBy: wantedByAuthorId ? String(wantedByAuthorId) : undefined,
     compare: ratedByAuthorId && ratedAuthorComparison !== "mine" ? ratedAuthorComparison : undefined,
     pageSize: pageSize !== defaultPageSize ? String(pageSize) : undefined,
     q: searchQuery || undefined,
@@ -303,7 +307,7 @@ export function MediaItemsCatalog({
                   );
                 }}
               >
-                Добавить произведение
+                Добавить в архив
               </button>
             ) : null}
           </div>

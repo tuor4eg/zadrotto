@@ -30,6 +30,11 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
+        source: "/users/:id/wanted",
+        destination: "/archive?wantedBy=:id",
+        permanent: true,
+      },
+      {
         source: "/series/:code/children",
         destination: "/archive?series=:code",
         permanent: true,
