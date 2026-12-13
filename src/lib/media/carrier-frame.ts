@@ -100,6 +100,7 @@ type MediaCarrierFrameInput = {
 const MEDIA_CARRIER_FRAMES: Record<string, MediaCarrierFrame> = {
   "music/record": {
     assetPath: "/mediaCarriers/music/record.webp",
+    detailBackgroundPath: "/mediaCarriers/music/background.webp",
     aspectRatioClassName: "aspect-[100/77]",
     compactSizeClassName: "w-full max-w-[min(40vh,390px)]",
     compactViewportClassName: "aspect-[100/77] w-full max-w-[min(40vh,390px)]",

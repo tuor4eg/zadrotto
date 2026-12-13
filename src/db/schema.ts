@@ -2902,3 +2902,17 @@ export const collectionImportEntries = pgTable("collection_import_entries", {
   uniqueIndex("collection_import_entries_external_idx").on(table.importId, table.externalId),
   index("collection_import_entries_category_idx").on(table.importId, table.category, table.position),
 ]);
+
+export const seasonalSkinSettings = pgTable("seasonal_skin_settings", {
+  id: integer("id").primaryKey().default(1),
+  enabled: boolean("enabled").default(false).notNull(),
+  skinId: text("skin_id"),
+  startsAt: timestamp("starts_at", { withTimezone: true }),
+  endsAt: timestamp("ends_at", { withTimezone: true }),
+  updatedByAdminId: integer("updated_by_admin_id").references(() => adminUsers.id, { onDelete: "set null" }),
+  ...timestamps(),
+}, (table) => [
+  check("seasonal_skin_settings_singleton", sql`${table.id} = 1`),
+  check("seasonal_skin_settings_period", sql`${table.endsAt} > ${table.startsAt}`),
+  check("seasonal_skin_settings_selection", sql`not ${table.enabled} or ${table.skinId} is not null`),
+]);

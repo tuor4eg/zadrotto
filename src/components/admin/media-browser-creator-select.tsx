@@ -6,7 +6,8 @@ import { SearchInput } from "@/components/ui/search-input";
 
 type CreatorOption = { id: number; name: string; slug: string; originalName?: string | null };
 
-export function MediaBrowserCreatorSelect({ endpoint, id, value, onChange, variant }: {
+export function MediaBrowserCreatorSelect({ endpoint, id, value, onChange, variant, initialCreator }: {
+  initialCreator?: CreatorOption;
   endpoint: string;
   id: string;
   value: string;
@@ -15,7 +16,7 @@ export function MediaBrowserCreatorSelect({ endpoint, id, value, onChange, varia
 }) {
   const listId = useId();
   const [text, setText] = useState("");
-  const [selected, setSelected] = useState<CreatorOption | null>(null);
+  const [selected, setSelected] = useState<CreatorOption | null>(initialCreator ?? null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [result, setResult] = useState<{ query: string; items: CreatorOption[]; error?: boolean }>();

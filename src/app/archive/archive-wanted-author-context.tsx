@@ -7,7 +7,7 @@ export function ArchiveWantedAuthorContext({ profile, clearHref, isSelf = false 
   clearHref: string;
   isSelf?: boolean;
 }) {
-  return <section aria-label={isSelf ? "Моё желаемое" : `Желаемое пользователя ${profile.name}`} className="archive-paper archive-panel flex min-w-0 items-center gap-3 border-amber-300/70 bg-amber-100/75 px-4 py-2.5 text-sm shadow-md">
+  return <section aria-label={isSelf ? "Моё желаемое" : `Желаемое пользователя ${profile.name}`} className="archive-paper archive-panel flex min-w-0 items-center gap-3 border-amber-300/70 bg-amber-100/75 px-4 py-2.5 text-sm shadow-md" data-seasonal-surface="archive-wanted-author-context">
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <Link href={`/users/${profile.id}`} aria-label={`Открыть профиль ${profile.name}`} className="shrink-0 rounded-full">
         <Avatar className="size-9 text-xs" name={profile.name} objectKey={profile.avatarObjectKey} />

@@ -5,6 +5,7 @@ import { enqueueCreatorImageFill } from "./creator-image-jobs";
 import { deleteEntitySnapshotLinks } from "@/db/queries/provider-snapshots";
 import { and, asc, eq, inArray, isNotNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { db } from "@/db";
+import { creatorCreditsSql } from "./creator-membership";
 import { adminActivityLogs, creatorRelations, entryCreatorPseudonyms, creators, creatorTypes, creatorRoles, entryCreators, entryCreatorSources, entrySources, providerCreatorMappings, providerCreatorBindings, mediaItems } from "@/db/schema";
 import { normalizeSearchSql } from "@/db/search";
 import { normalizeSearchText } from "@/lib/search/normalize";
@@ -395,6 +396,8 @@ export async function deleteCreator(id: number, adminId?: number) {
         const [creator] = await tx.select({ id: creators.id }).from(creators).where(eq(creators.id, id)).for("update");
         if (!creator) return null;
 
+        const refs = await tx.execute(sql`select 1 from achievements where params->'creatorId' = to_jsonb(${id}::int) limit 1`);
+        if (refs.length) throw new Error("Создатель используется в ачивке.");
         const [source] = await tx.select({ id: entrySources.id }).from(entrySources).where(eq(entrySources.creatorId, id)).limit(1);
         if (source) throw new Error("Создатель указан источником в записях.");
 
@@ -442,6 +445,10 @@ async function deleteReference(table: typeof creatorTypes | typeof creatorRoles,
             return;
         if ((table === creatorTypes && current.code === "person") || (table === creatorRoles && current.code === "writer"))
             throw new Error("Базовый справочник используется импортом и не может быть удалён.");
+        if (table === creatorRoles) {
+            const refs = await tx.execute(sql`select 1 from achievements where params->'creatorRoleIds' @> jsonb_build_array(${id}::int) limit 1`);
+            if (refs.length) throw new Error("Роль используется в ачивке.");
+        }
         await tx.delete(table).where(eq(table.id, id));
         await logCreatorChange(tx, "creator-reference.deleted", id, current.name, adminId);
     });
@@ -479,21 +486,7 @@ export function creatorCondition(creatorId: number | SQLWrapper, entryId: SQLWra
         return sql`(exists (select 1 from entry_creators ec where ec.entry_id=${entryId} and ec.creator_id=${creatorId})
           or ${creatorWriterCondition(creatorId,entryId)})`;
     }
-    const roleId=roleCode?sql`(select id from creator_roles where code=${roleCode})`:undefined;
-    const direct=sql`select ec.entry_id from entry_creators ec where ec.creator_id=${creatorId}
-        ${roleId?sql`and ec.role_id=${roleId}`:sql``}`;
-    if(roleCode&&roleCode!=="writer")return sql`${entryId} in (${direct})`;
-    const writerRole=roleId??sql`(select id from creator_roles where code='writer')`;
-    return sql`${entryId} in (
-        ${direct}
-        union select p.entry_id from entry_creator_pseudonyms p where p.creator_id=${creatorId} and p.role_id=${writerRole}
-        union select ec.entry_id from creator_relations cr
-            join entry_creators ec on ec.creator_id=cr.source_creator_id and ec.role_id=${writerRole}
-            where cr.target_creator_id=${creatorId} and cr.relation_type='pseudonym_of'
-        union select p.entry_id from creator_relations cr
-            join entry_creator_pseudonyms p on p.creator_id=cr.source_creator_id and p.role_id=${writerRole}
-            where cr.target_creator_id=${creatorId} and cr.relation_type='pseudonym_of'
-    )`;
+    return sql`${entryId} in (${creatorCreditsSql(creatorId, roleCode)})`;
 }
 
 /** Stable Creator tabs: independent of search, roles and the current archive filters. */

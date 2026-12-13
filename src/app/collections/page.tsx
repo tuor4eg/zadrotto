@@ -22,7 +22,7 @@ export default async function CollectionsPage() {
       <div className="mx-auto flex w-full max-w-[1480px] flex-1 flex-col gap-3">
         <PublicSiteHeader {...headerState.headerProps} />
         <div className="flex min-h-0 w-full flex-1 flex-col">
-          <div className="archive-paper archive-panel flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="archive-paper archive-panel flex min-h-0 flex-1 flex-col overflow-hidden" data-seasonal-surface="collections">
             <header className="shrink-0 p-4 pb-3 sm:p-6 sm:pb-4">
               <ArchivePageHeading title="Подборки" description="Редакционные маршруты по архиву" />
             </header>

@@ -36,7 +36,7 @@ export default async function AchievementsPage() {
         <PublicSiteHeader {...headerState.headerProps} />
         <div className="contents media-carrier-font-pc-steam [&_*]:[font-family:inherit]">
         <section
-          className="archive-paper archive-panel overflow-hidden p-4 pb-3 sm:p-6 sm:pb-4"
+          className="archive-paper archive-panel overflow-hidden p-4 pb-3 sm:p-6 sm:pb-4" data-seasonal-surface="achievements"
           aria-labelledby="achievements-hero-title"
         >
           <Image

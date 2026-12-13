@@ -223,7 +223,7 @@ export function MediaItemsCatalog({
 
   if (archiveTotalCount === 0 && !hasActiveFilters) {
     return (
-      <div className="archive-textured-block p-6 text-sm text-stone-600">
+      <div data-seasonal-surface="catalog-empty" className="archive-textured-block p-6 text-sm text-stone-600">
         Пока в архиве нет записей.
       </div>
     );

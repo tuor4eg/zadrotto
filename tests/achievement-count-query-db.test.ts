@@ -115,6 +115,56 @@ test("achievement count queries: scale, equivalence and merge guard concurrency"
       assert.doesNotMatch(compiled.sql, /materialized/);
       assert.match(compiled.sql, /select 0::int as "groupIndex"/);
     });
+    await t.test("creator roles, aliases, adaptations and batch plans", async () => {
+      await client!.unsafe(`
+        create table creator_roles(id int primary key,code text unique);
+        insert into creator_roles values(1,'writer'),(2,'director');
+        create table media_types(code text primary key,is_publicly_available boolean);
+        insert into media_types select 'type-'||i,true from generate_series(0,4)i;
+        create table entry_creators(entry_id int,creator_id int,role_id int,primary key(entry_id,creator_id,role_id));
+        create index on entry_creators(creator_id,role_id,entry_id);
+        create table entry_creator_pseudonyms(entry_id int primary key,creator_id int,role_id int);
+        create index on entry_creator_pseudonyms(creator_id);
+        create table creator_relations(source_creator_id int,target_creator_id int,relation_type text);
+        create index on creator_relations(target_creator_id);
+        create table entry_sources(entry_id int,source_entry_id int,creator_id int);
+        create index on entry_sources(source_entry_id,entry_id) where source_entry_id is not null;
+        create index on entry_sources(creator_id,entry_id) where creator_id is not null;
+        insert into entry_creators select g,1+(g-1)/500,1 from generate_series(1,50000)g;
+        insert into entry_sources select 50000+g,g,null from generate_series(1,30000)g;
+        delete from entry_sources where source_entry_id <= 19;
+        insert into entry_creators values(1,201,1),(1,201,2),(2,201,2),(3,202,1),(19,201,1);
+        insert into creator_relations values(202,201,'pseudonym_of');
+        insert into entry_creator_pseudonyms values(4,201,1);
+        insert into entry_sources values(5,null,201),(5,1,null),(6,2,null),(7,19,null),(8,5,null),(9,4,null);
+        analyze entry_creators; analyze entry_sources; analyze creator_roles; analyze media_types;
+      `);
+      const instances = [{ creatorId: 201 }, { creatorId: 201, creatorRoleIds: [1] },
+        { creatorId: 201, creatorRoleIds: [2], includeAdaptations: true },
+        { creatorId: 201, creatorRoleIds: [1,2], includeAdaptations: true, mediaType: "type-0" }]
+        .map((params, achievementId) => ({ achievementId, params }));
+      const demo = await countRatingAuthoredForMediaCodes({ tx, instances,
+        mediaItemCodes: Array.from({ length: 19 }, (_, i) => "item-" + (i+1)) });
+      assert.deepEqual(demo.map(row => row.value), [4,3,5,1]);
+      for (const code of ["rating.authored.count","review.authored.count","media.authored.count"]) {
+        const rows = await getAchievementMechanic(code)!.evaluateBatch({ tx, authorIds:[1,2,3], instances });
+        const totals = instances.map((_,i) => rows.filter(row => row.achievementId === i).reduce((n,row) => n+row.value,0));
+        assert.deepEqual(totals, code === "rating.authored.count" ? [12,9,15,3] :
+          code === "review.authored.count" ? [4,3,5,1] : [4,3,5,1]);
+      }
+      for (const size of [1, 25, 100]) {
+        const capture = { execute: async (query: SQL) => {
+          const compiled = dialect.sqlToQuery(query);
+          const [row] = await client!.unsafe("explain(analyze,buffers,format json) " + compiled.sql, compiled.params as never);
+          const plan = row["QUERY PLAN"][0];
+          assert.equal(JSON.stringify(plan.Plan).match(/"Relation Name":"ratings"/g)?.length, 1);
+          t.diagnostic(JSON.stringify({ creators: size, planning: plan["Planning Time"], execution: plan["Execution Time"], jit: plan.JIT?.Timing.Total }));
+          return [];
+        } } as unknown as DbTransaction;
+        await getAchievementMechanic("rating.authored.count")!.evaluateBatch({ tx: capture, authorIds:[1],
+          instances: Array.from({ length:size }, (_,i) => ({ achievementId:i, params:{creatorId:i+1, includeAdaptations:true} })) });
+      }
+    });
     await t.test("real merge write guard still serializes removal and rejects writes after merge", async () => {
       const migration = await readFile("drizzle/0005_account_merge.sql", "utf8");
       const start = migration.indexOf("CREATE FUNCTION account_merge_author_write_guard()");

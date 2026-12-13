@@ -48,7 +48,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   return <main className="archive-page flex min-h-0 flex-1 flex-col px-3 pb-3 pt-3 text-stone-950 sm:px-5 sm:pb-5 lg:px-7 lg:pb-7">
     <div className="mx-auto flex w-full max-w-[1480px] flex-1 flex-col gap-3">
       <PublicSiteHeader {...header.headerProps} />
-      <section className="archive-paper archive-panel media-carrier-font-pc-steam px-4 pb-6 pt-4 sm:px-6 sm:pb-6 sm:pt-6 [&_*]:[font-family:inherit]" aria-labelledby="feed-title">
+      <section className="archive-paper archive-panel media-carrier-font-pc-steam px-4 pb-6 pt-4 sm:px-6 sm:pb-6 sm:pt-6 [&_*]:[font-family:inherit]" data-seasonal-surface="feed" aria-labelledby="feed-title">
         <header className="mb-6 grid grid-cols-1 items-baseline gap-x-3 gap-y-2 pb-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
           <div className="min-w-0">
             <ArchivePageHeading id="feed-title" title="Лента" />

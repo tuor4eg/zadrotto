@@ -95,9 +95,9 @@ describe("achievement consumer", () => {
     const quizCorrect = getAchievementMechanic("quiz.correct.count");
     const quizWin = getAchievementMechanic("quiz.win.count");
     const confirmedBugReports = getAchievementMechanic("bug-report.confirmed.count");
-    assert.deepEqual(rating?.params.map(({ code }) => code), ["mediaType", "seriesId", "tagId"]);
-    assert.deepEqual(review?.params.map(({ code }) => code), ["mediaType", "seriesId", "tagId"]);
-    assert.deepEqual(media?.params.map(({ code }) => code), ["mediaType", "seriesId", "tagId"]);
+    assert.deepEqual(rating?.params.map(({ code }) => code), ["mediaType", "seriesId", "creatorId", "tagId"]);
+    assert.deepEqual(review?.params.map(({ code }) => code), ["mediaType", "seriesId", "creatorId", "tagId"]);
+    assert.deepEqual(media?.params.map(({ code }) => code), ["mediaType", "seriesId", "creatorId", "tagId"]);
     assert.deepEqual(quizCorrect?.params.map(({ code }) => code), ["mediaType"]);
     assert.deepEqual(quizWin?.params, []);
     assert.deepEqual(confirmedBugReports?.params, []);
@@ -115,6 +115,13 @@ describe("achievement consumer", () => {
     });
     assert.deepEqual(media?.parseParams({ mediaType: "game" }), { mediaType: "game" });
     assert.throws(() => rating?.parseParams({ mediaType: "film", unsupported: true }));
+    for (const mechanic of [rating, review, media]) {
+      assert.deepEqual(mechanic?.parseParams({ creatorId: 5, creatorRoleIds: [3, 1, 3], includeAdaptations: true }),
+        { creatorId: 5, creatorRoleIds: [1, 3], includeAdaptations: true });
+      for (const params of [{ creatorId: 0 }, { creatorRoleIds: [1] }, { includeAdaptations: true },
+        { creatorId: 1, seriesId: 1 }, { creatorId: 1, tagId: 1 }, { creatorId: 1, creatorRoleIds: ["1"] },
+        { creatorId: 1, includeAdaptations: 1 }]) assert.throws(() => mechanic?.parseParams(params));
+    }
     assert.throws(() => review?.parseParams({ seriesId: 0 }));
     assert.throws(() => media?.parseParams({ seriesId: 0 }));
     assert.deepEqual(quizCorrect?.parseParams({}), {});
@@ -392,7 +399,7 @@ describe("achievement consumer", () => {
     assert.match(cardSource, /onPointerDown=\{canBrowse \? \(event\) => \{/)
     assert.match(cardSource, /if \(dx < 0\) setViewIndex\(\(index\) => Math\.min\(currentIndex, \(index \?\? currentIndex\) \+ 1\)\)/)
     assert.match(recentSource, /RECENT_ACHIEVEMENT_LIMIT = 5/)
-    assert.match(recentSource, /browseAwardedLevels fillWidth item=\{item\}/)
+    assert.match(recentSource, /browseAwardedLevels[^>]* fillWidth[^>]* item=\{item\}/)
     assert.match(recentSource, /grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5/)
     assert.match(showcaseSource, /browseAwardedLevels fillWidth item=\{item\}/)
     assert.match(showcaseSource, /grid-cols-\[repeat\(auto-fill,minmax\(10\.5rem,1fr\)\)\]/)

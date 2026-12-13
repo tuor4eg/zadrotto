@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Archive, Download, Library, Layers3, Bell, CircleHelp, ShieldCheck, Trophy, Users } from "lucide-react";
+import { Archive, Download, Library, Layers3, Bell, CircleHelp, Palette, ShieldCheck, Trophy, Users } from "lucide-react";
 
 import { cn } from "@/lib/common/utils";
 
@@ -12,6 +12,7 @@ const SETTINGS_NAV_ITEMS = [
     label: "Общие",
     icon: Archive,
   },
+  { href: "/admin/settings/seasonal-skins", label: "Сезонное оформление", icon: Palette },
   { href: "/admin/settings/consent", label: "Персональные данные", icon: ShieldCheck },
   {
     href: "/admin/settings/administrator",

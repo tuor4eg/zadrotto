@@ -722,6 +722,7 @@ export async function deleteUnlinkedCreator(tx: CreatorTransaction, creatorId: n
         sql`not exists (select 1 from provider_creator_bindings b where b.creator_id = ${creators.id})`,
         sql`not exists (select 1 from ${entryCreators} ec where ec.creator_id = ${creators.id})`,
         sql`not exists (select 1 from ${entrySources} es where es.creator_id = ${creators.id})`,
+        sql`not exists (select 1 from achievements where params->'creatorId'=to_jsonb(${creators.id}))`,
         sql`not exists (select 1 from creator_relations cr where cr.source_creator_id=${creators.id} or cr.target_creator_id=${creators.id})`,
         sql`not exists (select 1 from entry_creator_pseudonyms p where p.creator_id=${creators.id})`,
     )).returning({ id: creators.id, name: creators.name });

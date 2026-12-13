@@ -1,3 +1,4 @@
+import { SeasonalSkinManager } from "@/components/seasonal-skins/seasonal-skin-manager";
 import { AnalyticsConfigProvider } from "@/components/archive/analytics-config-provider";
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
@@ -43,6 +44,7 @@ export default function RootLayout({
                 <ExternalInterfaceLayer>
                   {children}
                   <PublicSiteFooterLayer />
+                  <SeasonalSkinManager />
                   <AnalyticsConsentLayer />
                   <Suspense fallback={null}>
                     <PersonalDataConsentGate />

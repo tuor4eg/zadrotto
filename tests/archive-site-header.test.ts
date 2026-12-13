@@ -136,7 +136,8 @@ describe("public site header", () => {
     assert.match(footerLayerSource, /public-site-footer-layer/);
     assert.match(footerLayerSource, /<ArchiveSiteFooter \/>/);
     assert.match(footerLayerSource, /max-w-\[1480px\]/);
-    assert.match(footerLayerSource, /"\/admin"[\s\S]*"\/author"/);
+    assert.match(footerLayerSource, /usesPublicSiteShell/);
+    assert.match(read("src/lib/archive/public-site-shell.ts"), /"\/admin"[\s\S]*"\/author"/);
     assert.doesNotMatch(mainPageSource, /<ArchiveSiteFooter \/>/);
     assert.match(
       read("src/components/archive/archive-site-footer.tsx"),

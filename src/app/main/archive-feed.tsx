@@ -12,7 +12,7 @@ export function ArchiveFeed({ items, tiles, currentAuthor }: {
   currentAuthor: { id: number; name: string; code: string } | null;
 }) {
   const tileById = new Map(tiles.map(tile => [tile.mediaItemId, tile]));
-  return <section className="archive-paper archive-panel overflow-hidden p-4 sm:p-5" aria-labelledby="main-archive-feed-title">
+  return <section className="archive-paper archive-panel overflow-hidden p-4 sm:p-5" data-seasonal-surface="feed" aria-labelledby="main-archive-feed-title">
     <div className="mb-5 flex items-center justify-between gap-3">
       <h2 id="main-archive-feed-title" className="media-carrier-font-pc-steam flex items-center gap-2 text-2xl leading-none text-stone-950">
         <Clock3 aria-hidden="true" className="size-5 shrink-0 text-red-950/70" />

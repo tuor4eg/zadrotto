@@ -11,7 +11,7 @@ import { normalizeSearchSql } from "../src/db/search";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { publicMediaItemGenresJsonSql } from "../src/db/queries/media-item-genres";
 import { RELATED_SERIES_ROW_LIMIT } from "../src/lib/media/related-franchises";
-import { publicTagMediaItemIdsSql, publicTagMembershipSql } from "../src/db/queries/tag-membership";
+import { catalogTagMediaItemIdsSql, publicTagMediaItemIdsSql, publicTagMembershipSql } from "../src/db/queries/tag-membership";
 
 // Explicit opt-in: owns a disposable container, never connects to an existing DATABASE_URL.
 // TAGS_DB_TEST=1 npx tsx --test tests/tags-db.test.ts
@@ -149,6 +149,29 @@ describe("tag publication SQL", { skip: !enabled }, () => {
     await client`update archive_settings set tag_publication_threshold=3 where id=1`;
     await client`delete from tags where id between 9001 and 9003`;
     await client`alter table media_items drop column media_type`;
+  });
+
+  it("catalog tag counts include only public and own assignments on published records", async () => {
+    const { getCatalogMediaTypeCounts } = await import("../src/db/queries/media-items");
+    await client`alter table media_items add column media_type text not null default 'game'`;
+    try {
+      await client`insert into media_item_tags values
+        (60,9004,1),(60,9004,2),(60,9004,3),(61,9004,1),(62,9004,1),(63,9004,2),(64,9004,99)`;
+      const counts = (currentAuthorId?: number) => getCatalogMediaTypeCounts({
+        tagId: 9004, currentAuthorId, enabledMediaTypeCodes: ["game"], authorRatingFilter: "all",
+        searchQuery: "", yearFilter: null, yearMode: "release",
+      });
+      assert.deepEqual(await counts(), [{ mediaType: "game", count: 2 }]);
+      assert.deepEqual(await counts(1), [{ mediaType: "game", count: 3 }]);
+      assert.deepEqual(await counts(4), [{ mediaType: "game", count: 2 }]);
+      const rows = await execute(sql`select id from media_items where publication_status='published'
+        and id in (${catalogTagMediaItemIdsSql(sql`9004`, 1)}) order by id`);
+      assert.deepEqual(rows.map(row => row.id), [60, 61, 64]);
+      assert.deepEqual(await publicIds(9004), [60, 64]);
+    } finally {
+      await client`delete from media_item_tags where tag_id=9004`;
+      await client`alter table media_items drop column media_type`;
+    }
   });
 
   it("publishes at the threshold, deduplicates repeated assignments, and reverses on removal", async () => {
@@ -357,8 +380,9 @@ describe("tag publication SQL", { skip: !enabled }, () => {
       return row['QUERY PLAN'][0];
     };
     for (const [tagId,expected] of [[900,4000],[901,10]]) {
-      const countQuery = sql`select count(*)::int as count from media_items where publication_status='published' and id in (${publicTagMediaItemIdsSql(sql`${tagId}`)})`;
-      const pageQuery = sql`select id from media_items where publication_status='published' and id in (${publicTagMediaItemIdsSql(sql`${tagId}`)}) order by id limit 24`;
+      const membership = catalogTagMediaItemIdsSql(sql`${tagId}`, 1);
+      const countQuery = sql`select count(*)::int as count from media_items where publication_status='published' and id in (${membership})`;
+      const pageQuery = sql`select id from media_items where publication_status='published' and id in (${membership}) order by id limit 24`;
       assert.equal((await execute(countQuery))[0].count, expected);
       const count = await explain(countQuery);
       const page = await explain(pageQuery);

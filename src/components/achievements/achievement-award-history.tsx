@@ -53,7 +53,7 @@ export function AchievementAwardHistory({
       aria-labelledby="achievement-history-title"
       aria-busy={limit === null}
       style={maxHeight === null ? undefined : { maxHeight }}
-      className="archive-paper archive-panel flex min-h-0 flex-col overflow-hidden p-4 sm:p-5 lg:max-h-none"
+      className="archive-paper archive-panel flex min-h-0 flex-col overflow-hidden p-4 sm:p-5 lg:max-h-none" data-seasonal-surface="achievement-award-history"
     >
       <div ref={headerRef} className="mb-4 shrink-0 flex items-center justify-between gap-3 border-b border-stone-400/25 pb-3">
         <h2

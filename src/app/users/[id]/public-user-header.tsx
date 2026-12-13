@@ -53,7 +53,7 @@ export function PublicUserHeader({
     : null;
 
   return (
-    <header className="public-profile-content archive-paper-surface archive-panel">
+    <header className="public-profile-content archive-paper-surface archive-panel" data-seasonal-surface="public-user-header">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-6 p-5 sm:p-7 lg:flex lg:flex-row lg:items-center lg:gap-4">
         <div className="col-start-1 row-start-1 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 lg:flex lg:gap-4 lg:shrink-0">
           <Link

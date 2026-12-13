@@ -1,3 +1,7 @@
+import { creatorDisplayNameSql } from "@/db/queries/creator-display";
+import { creators } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { getCreatorRoles } from "@/db/queries/creators";
 import { db } from "@/db";
 import { tags as tagsTable } from "@/db/schema";
 import Link from "next/link";
@@ -33,13 +37,18 @@ export default async function EditAchievementPage({ params, searchParams }: Prop
   const id = Number(rawId);
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
   const tab = query.tab === "levels" ? "levels" : "general";
-  const [item, mediaTypes, series, tagOptions] = await Promise.all([
+  const [item, mediaTypes, series, tagOptions, roles] = await Promise.all([
     getAdminAchievementById(id),
     tab === "general" ? getAdminMediaTypeAccessOptions() : Promise.resolve([]),
     tab === "general" ? getAdminFranchiseOptions() : Promise.resolve([]),
     tab === "general" ? db.select().from(tagsTable) : Promise.resolve([]),
+    tab === "general" ? getCreatorRoles() : Promise.resolve([]),
   ]);
   if (!item) notFound();
+  const [creator] = tab === "general" && typeof item.params.creatorId === "number"
+    ? await db.select({ id: creators.id, name: creatorDisplayNameSql(), slug: creators.slug })
+        .from(creators).where(eq(creators.id, item.params.creatorId))
+    : [];
 
   const successMessage = query.updated === "1"
     ? "Изменения сохранены."
@@ -82,9 +91,11 @@ export default async function EditAchievementPage({ params, searchParams }: Prop
             <div className="grid gap-2"><Label htmlFor="achievement-name">Название</Label><Input id="achievement-name" name="name" defaultValue={item.name} required /></div>
             <div className="grid gap-2"><Label htmlFor="achievement-description">Описание</Label><Textarea id="achievement-description" name="description" defaultValue={item.description ?? ""} /></div>
             <AchievementConfigurationFields
+              roles={roles.map(({ id, name }) => ({ id, name }))}
+              initialCreator={creator}
               conditionLocked={item.hasAwards}
               tags={tagOptions.map(tag => ({ ...tag, originalTitle: null }))}
-            initialMechanic={item.mechanic}
+              initialMechanic={item.mechanic}
               initialParams={item.params}
               mechanics={achievementMechanicRegistry.map((mechanic) => ({
                 code: mechanic.code,

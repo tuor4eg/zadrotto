@@ -54,7 +54,7 @@ type PublishedCollection = Awaited<ReturnType<typeof getPublishedEditorialCollec
 function EditorialCollectionsStrip({ collections }: { collections: PublishedCollection[] }) {
   if (collections.length === 0) return null;
 
-  return <section className="archive-paper archive-panel overflow-hidden p-3 sm:p-4" aria-labelledby="main-collections-title">
+  return <section className="archive-paper archive-panel overflow-hidden p-3 sm:p-4" data-seasonal-surface="collections" aria-labelledby="main-collections-title">
     <div className="mb-3 flex items-center justify-between gap-4">
       <h2 id="main-collections-title" className="flex items-center gap-2 media-carrier-font-pc-steam text-2xl leading-none text-stone-950"><Layers3 className="size-5 text-red-950/70" aria-hidden="true" />Подборки</h2>
       <Link href="/collections" className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-stone-600 hover:text-red-950">Смотреть всё →</Link>
@@ -118,7 +118,7 @@ function DailyRecommendation({
   return (
     <section
       className="archive-paper archive-panel group relative flex min-h-[280px] flex-col overflow-hidden p-3 sm:p-4 lg:h-[280px] lg:min-h-0"
-      aria-labelledby="main-daily-recommendation"
+      data-seasonal-surface="daily" aria-labelledby="main-daily-recommendation"
     >
       {item ? (
         <Link
@@ -202,7 +202,7 @@ function LatestReview({
   return (
     <section
       className="archive-paper archive-panel group relative flex min-h-[280px] flex-col overflow-hidden p-3 sm:p-4 lg:h-[280px] lg:min-h-0"
-      aria-labelledby="main-latest-review"
+      data-seasonal-surface="review" aria-labelledby="main-latest-review"
     >
       {coverUrl ? (
         <>
@@ -395,7 +395,7 @@ export default async function MainPage() {
         <div className={hasLatestActivity ? "grid gap-3 lg:grid-cols-[minmax(0,1fr)_17.75rem]" : undefined}>
           <section
             className="archive-paper archive-panel flex items-center overflow-hidden px-4 py-6 sm:px-5 lg:py-7"
-            aria-labelledby="main-intro-title"
+            data-seasonal-surface="intro" aria-labelledby="main-intro-title"
           >
           <Image
             src="/back_archieve.png"
@@ -456,7 +456,7 @@ export default async function MainPage() {
           {hasLatestActivity ? (
             <aside
               className={`archive-paper archive-panel w-full p-4 text-left text-stone-950 lg:p-5 ${latestAcquaintance && authorHeroStatistics?.latestAchievement ? "grid grid-rows-[auto_minmax(0,1fr)]" : "flex flex-col justify-center"}`}
-              aria-label="Последняя активность"
+              data-seasonal-surface="activity" aria-label="Последняя активность"
             >
               {latestAcquaintance ? (
                 <div className={`flex w-full flex-col items-start justify-center ${authorHeroStatistics?.latestAchievement ? "pb-5" : ""}`}>

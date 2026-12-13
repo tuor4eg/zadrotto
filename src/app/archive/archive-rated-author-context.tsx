@@ -20,7 +20,7 @@ export function ArchiveRatedAuthorContext({
   return (
     <section
       aria-label={`Оценки пользователя ${profile.name}`}
-      className="archive-paper archive-panel relative z-[60] flex min-w-0 items-center gap-3 border-amber-300/70 bg-amber-100/75 px-4 py-2.5 text-sm shadow-md"
+      className="archive-paper archive-panel relative z-[60] flex min-w-0 items-center gap-3 border-amber-300/70 bg-amber-100/75 px-4 py-2.5 text-sm shadow-md" data-seasonal-surface="archive-rated-author-context"
     >
       <Link href={`/users/${profile.id}`} className="flex min-w-0 flex-1 items-center gap-3">
         <Avatar className="size-9 shrink-0 text-xs" name={profile.name} objectKey={profile.avatarObjectKey} />

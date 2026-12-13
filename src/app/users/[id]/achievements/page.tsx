@@ -59,7 +59,7 @@ export default async function PublicUserAchievementsPage({ params }: PageProps) 
           items={items}
         />
         <AchievementHistoryLayout items={items}>
-          <div className="archive-paper archive-panel flex h-full min-h-0 flex-col p-4 sm:p-5">
+          <div className="archive-paper archive-panel flex h-full min-h-0 flex-col p-4 sm:p-5" data-seasonal-surface="achievements">
             <AchievementShowcase items={items} title="Ачивки" emptyText="У этого автора пока нет ачивок." />
           </div>
         </AchievementHistoryLayout>

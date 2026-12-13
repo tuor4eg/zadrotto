@@ -117,7 +117,7 @@ export function DemoAchievementsPage({
         <PublicSiteHeader {...headerProps} />
         <div className="contents media-carrier-font-pc-steam [&_*]:[font-family:inherit]">
         <section
-          className="archive-paper archive-panel overflow-hidden p-4 pb-3 sm:p-6 sm:pb-4"
+          className="archive-paper archive-panel overflow-hidden p-4 pb-3 sm:p-6 sm:pb-4" data-seasonal-surface="demo-achievements-page"
           aria-labelledby="achievements-hero-title"
         >
           <Image
@@ -157,7 +157,7 @@ export function DemoAchievementsPage({
           </div>
         </section>
         {state == null ? (
-          <section className="archive-paper archive-panel flex flex-1 flex-col px-4 py-6 sm:px-6 lg:py-7">
+          <section className="archive-paper archive-panel flex flex-1 flex-col px-4 py-6 sm:px-6 lg:py-7" data-seasonal-surface="demo-achievements-page">
             <p className="text-sm text-stone-600">Загружаем ачивки…</p>
           </section>
         ) : (

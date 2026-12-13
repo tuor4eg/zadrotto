@@ -471,7 +471,7 @@ function ArchiveMediaItemDetails({
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
 
-      <article className="archive-paper archive-panel archive-panel-overflow-visible relative z-10 flex min-h-0 min-w-0 flex-1 flex-col">
+      <article className="archive-paper archive-panel archive-panel-overflow-visible relative z-10 flex min-h-0 min-w-0 flex-1 flex-col" data-seasonal-surface="media-item-details">
         <div className={`relative z-10 grid flex-1 content-start grid-cols-[minmax(0,1fr)] ${cornerActions ? "pt-0 lg:pt-8" : "pt-8"} ${partsSlot ? "lg:content-start" : "lg:content-normal lg:grid-rows-[minmax(0,1fr)]"} ${
           posterPartsSlot ? "lg:grid-cols-[calc(444px_+_2rem)_minmax(0,1fr)]" : "lg:grid-cols-[max-content_minmax(0,1fr)]"
         }`}>

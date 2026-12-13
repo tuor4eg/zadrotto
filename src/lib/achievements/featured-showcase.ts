@@ -31,6 +31,7 @@ export type FeaturedShowcaseSignificance = "thematic" | "basicQuantitative" | "s
 export type FeaturedShowcaseCategory =
   | "rating.general"
   | "rating.mediaType"
+  | "rating.creator"
   | "rating.series"
   | "review"
   | "media"
@@ -73,6 +74,7 @@ export function getFeaturedShowcaseSignificance(
   }
 
   if (candidate.mechanic === "rating.authored.count") {
+    if (typeof candidate.params.creatorId === "number") return "thematic"
     if (typeof candidate.params.seriesId === "number") return "thematic"
     if (typeof candidate.params.mediaType === "string" || isEmptyParams(candidate.params)) {
       return "basicQuantitative"
@@ -86,6 +88,7 @@ export function getFeaturedShowcaseCategory(
   candidate: Pick<FeaturedShowcaseCandidate, "mechanic" | "params">,
 ): FeaturedShowcaseCategory {
   if (candidate.mechanic === "rating.authored.count") {
+    if (typeof candidate.params.creatorId === "number") return "rating.creator"
     if (typeof candidate.params.seriesId === "number") return "rating.series"
     if (typeof candidate.params.mediaType === "string") return "rating.mediaType"
     return "rating.general"

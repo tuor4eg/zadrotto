@@ -111,7 +111,7 @@ export function ArchiveSeriesMatches({
   if (items.length === 0 && genres.length === 0 && creators.length === 0 && platforms.length === 0 && tags.length === 0) return null;
 
   return (
-    <section className="archive-paper archive-panel grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-amber-300/70 bg-amber-100/75 px-4 py-3 text-sm shadow-md" aria-label="Совпадения по поиску">
+    <section className="archive-paper archive-panel grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 border-amber-300/70 bg-amber-100/75 px-4 py-3 text-sm shadow-md" data-seasonal-surface="archive-series-context" aria-label="Совпадения по поиску">
       {items.length ? <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto]">
       <div className="flex shrink-0 items-center gap-2 font-semibold text-stone-700">
         <FolderOpen className="size-5" />
@@ -205,7 +205,7 @@ export function ArchiveSelectedSeries({
 }) {
   return (
     <section
-      className="archive-paper archive-panel relative z-[60] flex min-w-0 flex-wrap items-baseline gap-3 overflow-visible border-amber-300/70 bg-amber-100/75 px-4 py-2.5 text-sm shadow-md"
+      className="archive-paper archive-panel relative z-[60] flex min-w-0 flex-wrap items-baseline gap-3 overflow-visible border-amber-300/70 bg-amber-100/75 px-4 py-2.5 text-sm shadow-md" data-seasonal-surface="archive-series-context"
       style={{ overflow: "visible" }}
       aria-label="Выбранная серия"
     >

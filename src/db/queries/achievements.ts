@@ -1,10 +1,11 @@
+import { isDeepStrictEqual } from "node:util";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import type { DbTransaction } from "@/db/transaction";
 import { getAchievementSettings } from "@/db/queries/achievement-settings";
 import { containsNormalizedSearchSql } from "@/db/search";
-import { achievementLevels, achievementSettings, achievements, userAchievements } from "@/db/schema";
+import { achievementLevels, achievementSettings, achievements, creatorRoles, creators, userAchievements } from "@/db/schema";
 import { clampPage, getOffset, getTotalPages } from "@/lib/common/pagination";
 import {
   countRatingAuthoredForMediaCodes,
@@ -421,6 +422,18 @@ export async function getAdminAchievementById(id: number) {
   } : null;
 }
 
+async function lockCreatorReferences(tx: DbTransaction, params: CountMechanicParams) {
+  if (!params.creatorId) return;
+  const [creator] = await tx.select({ id: creators.id }).from(creators)
+    .where(eq(creators.id, params.creatorId)).for("key share");
+  if (!creator) throw new Error("invalid-creator");
+  if (params.creatorRoleIds?.length) {
+    const roles = await tx.select({ id: creatorRoles.id }).from(creatorRoles)
+      .where(inArray(creatorRoles.id, params.creatorRoleIds)).orderBy(creatorRoles.id).for("key share");
+    if (roles.length !== params.creatorRoleIds.length) throw new Error("invalid-creator-roles");
+  }
+}
+
 export async function createAchievementWithFirstLevel(input: {
   code: string;
   description: string | null;
@@ -435,6 +448,7 @@ export async function createAchievementWithFirstLevel(input: {
     throw new Error("invalid-achievement-levels");
   }
   return db.transaction(async (tx) => {
+    await lockCreatorReferences(tx, input.params);
     const [achievement] = await tx.insert(achievements).values({
       code: input.code,
       description: input.description,
@@ -470,9 +484,10 @@ export async function updateAchievementGeneral(input: {
       .innerJoin(achievementLevels, eq(achievementLevels.id, userAchievements.achievementLevelId))
       .where(eq(achievementLevels.achievementId, input.id))
       .limit(1);
-    if (awarded.length > 0 && (current.mechanic !== input.mechanic || JSON.stringify(current.params) !== JSON.stringify(input.params))) {
+    if (awarded.length > 0 && (current.mechanic !== input.mechanic || !isDeepStrictEqual(current.params, input.params))) {
       throw new Error("achievement-condition-locked");
     }
+    await lockCreatorReferences(tx, input.params);
     const [updated] = await tx.update(achievements).set({
       description: input.description,
       enabled: input.enabled,

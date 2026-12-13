@@ -24,7 +24,7 @@ function TelegramIcon() {
 export function ArchiveSiteFooter() {
   const documentsEnabled = useConsentRequirement();
   return (
-    <footer className="archive-paper archive-panel flex flex-col items-center gap-2 px-4 py-3 text-stone-600 sm:px-5">
+    <footer className="archive-paper archive-panel flex flex-col items-center gap-2 px-4 py-3 text-stone-600 sm:px-5" data-seasonal-surface="archive-site-footer">
       <div className="flex flex-wrap items-center justify-center gap-y-2 whitespace-nowrap font-mono text-[9px] uppercase tracking-[0.05em] sm:text-[10px] sm:tracking-[0.12em]">
         <span className="px-1.5 first:pl-0 sm:px-3">{new Date().getFullYear()}</span>
         {FOOTER_LINKS.filter((item) => documentsEnabled || (item.href !== "/privacy" && item.href !== "/consent")).map((item) => (

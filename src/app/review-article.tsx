@@ -153,7 +153,7 @@ export function ReviewArticle({
     <>
       <ArchiveToasts messages={toastMessages} />
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <article className="archive-paper archive-panel relative flex flex-1 flex-col px-6 pb-3 pt-11 sm:px-10 sm:pb-5 sm:pt-12">
+        <article className="archive-paper archive-panel relative flex flex-1 flex-col px-6 pb-3 pt-11 sm:px-10 sm:pb-5 sm:pt-12" data-seasonal-surface="review-article">
         {mediaItemIdentity}
 
         <section className="relative mt-5 flex flex-1 flex-col">

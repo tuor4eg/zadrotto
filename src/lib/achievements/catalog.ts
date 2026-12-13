@@ -1,3 +1,4 @@
+import { creatorCreditsSql, creatorAdaptationsSql } from "@/db/queries/creator-membership";
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
 import { bugReports, contributions, mediaItems, quizParticipants, quizzes, ratings } from "@/db/schema";
@@ -15,7 +16,7 @@ export const ACHIEVEMENT_MECHANIC_CODES = [
   "bug-report.confirmed.count",
 ] as const;
 export type AchievementMechanicCode = (typeof ACHIEVEMENT_MECHANIC_CODES)[number];
-export type CountMechanicParams = { mediaType?: string; seriesId?: number; tagId?: number };
+export type CountMechanicParams = { mediaType?: string; seriesId?: number; tagId?: number; creatorId?: number; creatorRoleIds?: number[]; includeAdaptations?: boolean };
 export type QuizCountMechanicParams = { mediaType?: string };
 export type EmptyMechanicParams = Record<string, never>;
 
@@ -23,7 +24,7 @@ export type MechanicParameterDefinition = {
   code: string;
   label: string;
   required: boolean;
-  type: "mediaType" | "series" | "tag";
+  type: "mediaType" | "series" | "tag" | "creator";
 };
 export type AchievementMechanicInstance<TParams = unknown> = { achievementId: number; params: TParams };
 export type AchievementProgress = { achievementId: number; authorId: number; value: number };
@@ -45,12 +46,21 @@ type CountInstanceGroup = { achievementIds: number[]; params: CountMechanicParam
 function parseCountParams(value: unknown): CountMechanicParams {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Параметры механики должны быть объектом.");
   const source = value as Record<string, unknown>;
-  if (Object.keys(source).some((key) => key !== "mediaType" && key !== "seriesId" && key !== "tagId")) throw new Error("Механика получила неподдерживаемый параметр.");
+  if (Object.keys(source).some((key) => key !== "mediaType" && key !== "seriesId" && key !== "tagId" && key !== "creatorId" && key !== "creatorRoleIds" && key !== "includeAdaptations")) throw new Error("Механика получила неподдерживаемый параметр.");
   if (source.mediaType !== undefined && (typeof source.mediaType !== "string" || source.mediaType.trim() === "")) throw new Error("mediaType должен быть непустой строкой.");
   if (source.seriesId !== undefined && (!Number.isSafeInteger(source.seriesId) || Number(source.seriesId) < 1)) throw new Error("seriesId должен быть положительным целым числом.");
   if (source.tagId !== undefined && (!Number.isSafeInteger(source.tagId) || Number(source.tagId) < 1)) throw new Error("tagId должен быть положительным целым числом.");
-  if (source.tagId !== undefined && source.seriesId !== undefined) throw new Error("Выберите франшизу либо тег.");
+  const { creatorId, creatorRoleIds, includeAdaptations } = source;
+  const validId = (id: unknown): id is number => typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 2147483647;
+  if ([source.seriesId, source.tagId, creatorId].filter(id => id !== undefined).length > 1) throw new Error("Выберите только серию, тег или создателя.");
+  if (creatorId !== undefined && !validId(creatorId)) throw new Error("Некорректный создатель.");
+  if (creatorId === undefined && (creatorRoleIds !== undefined || includeAdaptations !== undefined)) throw new Error("Выберите создателя.");
+  if (creatorRoleIds !== undefined && (!Array.isArray(creatorRoleIds) || !creatorRoleIds.every(validId))) throw new Error("Некорректные роли.");
+  if (includeAdaptations !== undefined && typeof includeAdaptations !== "boolean") throw new Error("Некорректный признак адаптаций.");
   return {
+    ...(creatorId === undefined ? {} : { creatorId }),
+    ...(creatorRoleIds?.length ? { creatorRoleIds: [...new Set<number>(creatorRoleIds)].sort((a,b) => a-b) } : {}),
+    ...(includeAdaptations ? { includeAdaptations } : {}),
     ...(source.tagId === undefined ? {} : { tagId: Number(source.tagId) }),
     ...(source.mediaType === undefined ? {} : { mediaType: String(source.mediaType).trim() }),
     ...(source.seriesId === undefined ? {} : { seriesId: Number(source.seriesId) }),
@@ -75,14 +85,22 @@ function parseQuizCountParams(value: unknown): QuizCountMechanicParams {
 function groupCountInstances(instances: readonly AchievementMechanicInstance<CountMechanicParams>[]) {
   const groups = new Map<string, CountInstanceGroup>();
   for (const instance of instances) {
-    const key = JSON.stringify({ mediaType: instance.params.mediaType ?? null, seriesId: instance.params.seriesId ?? null, tagId: instance.params.tagId ?? null });
+    const key = JSON.stringify({ mediaType: instance.params.mediaType ?? null, seriesId: instance.params.seriesId ?? null, tagId: instance.params.tagId ?? null, creatorId: instance.params.creatorId, roles: instance.params.creatorRoleIds, adaptations: instance.params.includeAdaptations });
     const group = groups.get(key) ?? { achievementIds: [], params: instance.params };
     groups.set(key, { ...group, achievementIds: [...group.achievementIds, instance.achievementId] });
   }
   return [...groups.values()];
 }
 
-function publishedSeriesFilter(mediaItemId: SQLWrapper, seriesId?: number, tagId?: number): SQL {
+function membershipFilter(mediaItemId: SQLWrapper, params: CountMechanicParams): SQL {
+  const { creatorId, seriesId, tagId } = params;
+  if (creatorId !== undefined) {
+    const credits = creatorCreditsSql(creatorId, params.creatorRoleIds);
+    const adaptations = params.includeAdaptations
+      ? sql`union all ${creatorAdaptationsSql(creatorId, sql`media_items.publication_status = 'published' and media_types.is_publicly_available`)}`
+      : sql``;
+    return sql`${mediaItemId} in (${credits} ${adaptations})`;
+  }
   if (tagId !== undefined) return sql`${mediaItemId} in (${publicTagMediaItemIdsSql(sql`${tagId}`)})`;
   if (seriesId === undefined) return sql`true`;
   return sql`${mediaItemId} in (${publishedSeriesMediaItemIdsSql(sql`${seriesId}`)})`;
@@ -118,7 +136,7 @@ async function evaluateAuthoredCount(input: {
       from ${sourceTable} inner join ${mediaItems} on ${mediaItems.id} = ${mediaItemId}
       where ${authorFilter} and ${mediaItems.publicationStatus} = 'published' and ${sourceFilter}
         and ${params.mediaType === undefined ? sql`true` : sql`${mediaItems.mediaType} = ${params.mediaType}`}
-        and ${publishedSeriesFilter(mediaItemId, params.seriesId, params.tagId)}
+        and ${membershipFilter(mediaItemId, params)}
       group by ${authorId}
     `);
     return mapCountProgress(result as Iterable<Record<string, unknown>>, groupedInstances);
@@ -128,7 +146,7 @@ async function evaluateAuthoredCount(input: {
   const counts = groupedInstances.map((instance, groupIndex) => sql`
     count(distinct ${mediaItemId}) filter (where
       ${instance.params.mediaType === undefined ? sql`true` : sql`${mediaItems.mediaType} = ${instance.params.mediaType}`}
-      and ${publishedSeriesFilter(mediaItemId, instance.params.seriesId, instance.params.tagId)}
+      and ${membershipFilter(mediaItemId, instance.params)}
     )::int as ${sql.identifier(`count_${groupIndex}`)}
   `);
   const result = await input.tx.execute(sql`
@@ -165,7 +183,7 @@ export async function countRatingAuthoredForMediaCodes(input: {
     where ${mediaItems.code} in (${codeList})
       and ${mediaItems.publicationStatus} = 'published'
       and ${instance.params.mediaType === undefined ? sql`true` : sql`${mediaItems.mediaType} = ${instance.params.mediaType}`}
-      and ${publishedSeriesFilter(mediaItems.id, instance.params.seriesId, instance.params.tagId)}`);
+      and ${membershipFilter(mediaItems.id, instance.params)}`);
   const result = await input.tx.execute(sql.join(queries, sql` union all `));
   return Array.from(result as Iterable<Record<string, unknown>>).flatMap((row) =>
     groupedInstances[Number(row.groupIndex)]!.achievementIds.map((achievementId) => ({
@@ -189,7 +207,7 @@ async function evaluateCreatedMediaCount(input: {
     where ${mediaItems.createdByAuthorId} in (${sql.join(input.authorIds.map((id) => sql`${id}`), sql`, `)})
       and ${mediaItems.publicationStatus} = 'published'
       and ${instance.params.mediaType === undefined ? sql`true` : sql`${mediaItems.mediaType} = ${instance.params.mediaType}`}
-      and ${publishedSeriesFilter(mediaItems.id, instance.params.seriesId, instance.params.tagId)}
+      and ${membershipFilter(mediaItems.id, instance.params)}
     group by ${mediaItems.createdByAuthorId}`);
   const result = await input.tx.execute(sql.join(queries, sql` union all `));
   return mapCountProgress(result as Iterable<Record<string, unknown>>, groupedInstances);
@@ -252,7 +270,8 @@ export const achievementMechanicRegistry: readonly AchievementMechanicDefinition
     params: [
       { code: "mediaType", label: "Тип медиа", required: false, type: "mediaType" },
       { code: "seriesId", label: "Франшиза или цикл", required: false, type: "series" },
-      { code: "tagId", label: "Тег (вместо франшизы)", required: false, type: "tag" },
+      { code: "creatorId", label: "Создатель", required: false, type: "creator" },
+      { code: "tagId", label: "Тег", required: false, type: "tag" },
     ],
     parseParams: parseCountParams,
     evaluateBatch: (input) => evaluateAuthoredCount({
@@ -267,7 +286,8 @@ export const achievementMechanicRegistry: readonly AchievementMechanicDefinition
     params: [
       { code: "mediaType", label: "Тип медиа", required: false, type: "mediaType" },
       { code: "seriesId", label: "Франшиза или цикл", required: false, type: "series" },
-      { code: "tagId", label: "Тег (вместо франшизы)", required: false, type: "tag" },
+      { code: "creatorId", label: "Создатель", required: false, type: "creator" },
+      { code: "tagId", label: "Тег", required: false, type: "tag" },
     ],
     parseParams: parseCountParams,
     evaluateBatch: (input) => evaluateAuthoredCount({
@@ -282,7 +302,8 @@ export const achievementMechanicRegistry: readonly AchievementMechanicDefinition
     params: [
       { code: "mediaType", label: "Тип медиа", required: false, type: "mediaType" },
       { code: "seriesId", label: "Франшиза или цикл", required: false, type: "series" },
-      { code: "tagId", label: "Тег (вместо франшизы)", required: false, type: "tag" },
+      { code: "creatorId", label: "Создатель", required: false, type: "creator" },
+      { code: "tagId", label: "Тег", required: false, type: "tag" },
     ],
     parseParams: parseCountParams,
     evaluateBatch: (input) => evaluateCreatedMediaCount({

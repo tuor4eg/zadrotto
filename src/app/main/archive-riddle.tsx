@@ -70,7 +70,7 @@ export function ArchiveRiddle({
     <>
       <section
       className={`archive-paper archive-panel relative flex min-h-[280px] cursor-pointer flex-col overflow-hidden p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-stone-950 sm:p-4 lg:min-h-0 ${size === "large" ? "lg:h-[360px]" : "lg:h-[280px]"}`}
-      aria-labelledby="main-archive-riddle"
+      data-seasonal-surface="quiz" aria-labelledby="main-archive-riddle"
       onClick={openQuiz}
       onKeyDown={handleCardKeyDown}
       role={quiz ? "link" : undefined}

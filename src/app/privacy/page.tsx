@@ -17,7 +17,7 @@ export default async function PrivacyPage() {
     <main className="archive-page flex min-h-0 flex-1 flex-col px-3 pb-3 pt-3 text-stone-950 sm:px-5 sm:pb-5 lg:px-7 lg:pb-7">
       <div className="mx-auto flex w-full max-w-[1480px] flex-1 flex-col gap-3">
         <PublicSiteHeader {...headerState.headerProps} />
-        <article className="archive-paper archive-panel flex-1 p-5 sm:p-7">
+        <article className="archive-paper archive-panel flex-1 p-5 sm:p-7" data-seasonal-surface="privacy">
           <div className="space-y-6 text-sm leading-7 text-stone-700">
             <div>
               <h1 className="font-serif text-4xl leading-tight text-stone-950 sm:text-5xl">

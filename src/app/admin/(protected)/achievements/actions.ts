@@ -58,6 +58,9 @@ async function parseMechanicParams(formData: FormData, mechanicCode: string) {
     if (!raw) continue;
     rawParams[parameter.code] = parameter.type !== "mediaType" ? Number(raw) : raw;
   }
+  const roleIds = formData.getAll("creatorRoleIds").map(Number);
+  if (roleIds.length) rawParams.creatorRoleIds = roleIds;
+  if (formData.has("includeAdaptations")) rawParams.includeAdaptations = true;
   const params = mechanic.parseParams(rawParams) as Record<string, unknown>;
   const [mediaTypes, series] = await Promise.all([
     params.mediaType === undefined ? [] : getAdminMediaTypeAccessOptions(),

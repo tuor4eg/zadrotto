@@ -16,7 +16,7 @@ type DisplayLink = { key: string | number; href: string; label: string };
 function EntrySourceLinks({ heading, links }: { heading: string; links: DisplayLink[] }) {
   if (!links.length) return null;
   return (
-    <section className="archive-paper archive-panel px-4 py-3" aria-label={heading}>
+    <section className="archive-paper archive-panel px-4 py-3" data-seasonal-surface="entry-sources" aria-label={heading}>
       <h2 className="mb-2 text-base font-semibold">{heading}</h2>
       <ul className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
         {links.map(({ key, href, label }) => (

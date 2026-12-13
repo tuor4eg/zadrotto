@@ -178,7 +178,7 @@ export function PublicSiteHeader({
       <div className="public-site-header z-[70] w-full text-stone-100">
         <header className="relative mx-auto flex w-full max-w-[1480px] flex-col gap-2 lg:h-14 lg:flex-row lg:items-center lg:gap-4">
           <div className="flex h-14 items-center gap-2 lg:contents">
-          <Link href="/" aria-label="Главная" className="flex shrink-0 items-center gap-2">
+          <Link data-seasonal-anchor="logo" href="/" aria-label="Главная" className="flex shrink-0 items-center gap-2">
             <Image
               src="/site-logo.png"
               alt=""
@@ -187,7 +187,7 @@ export function PublicSiteHeader({
               className="size-[60px] object-contain"
               priority
             />
-            <span className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-stone-100">
+            <span data-seasonal-brand="" className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-stone-100">
               Гикотека
             </span>
           </Link>

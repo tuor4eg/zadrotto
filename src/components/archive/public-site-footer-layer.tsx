@@ -5,12 +5,7 @@ import { usePathname } from "next/navigation";
 import { usePageUnavailable } from "@/components/external-interface/page-availability";
 import { ArchiveSiteFooter } from "@/components/archive/archive-site-footer";
 
-function usesPublicSiteShell(pathname: string) {
-  return ![
-    "/admin",
-    "/author",
-  ].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
-}
+import { usesPublicSiteShell } from "@/lib/archive/public-site-shell";
 
 export function PublicSiteFooterLayer() {
   const pathname = usePathname();

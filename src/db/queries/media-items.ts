@@ -3,7 +3,7 @@ import { persistedCoverImageType } from "@/lib/covers/image-type";
 import { creatorWorksCondition, entryHasRelationshipsSql } from "@/db/queries/entry-sources";
 import { getVisibleMediaItemTagsForItems } from "@/db/queries/tags";
 import { authorCanManageFranchisesForExecutor, requireFranchiseManagerForExecutor } from "@/db/queries/franchise-access";
-import { publicTagMediaItemIdsSql } from "@/db/queries/tag-membership";
+import { catalogTagMediaItemIdsSql, publicTagMediaItemIdsSql } from "@/db/queries/tag-membership";
 import { lockClassificationMutations } from "@/db/queries/classification-lock";
 import { deleteEntitySnapshotLinks } from "@/db/queries/provider-snapshots";
 import { mediaMetadataFactsSql } from "@/db/queries/book-metadata";
@@ -450,7 +450,7 @@ function catalogFilterConditions(input: {
     creatorIncludedWorksMediaTypeCodes: input.creatorIncludedWorksMediaTypeCodes,
   }));
 
-  if (input.tagId) conditions.push(inArray(mediaItems.id, sql`(${publicTagMediaItemIdsSql(sql`${input.tagId}`)})`));
+  if (input.tagId) conditions.push(inArray(mediaItems.id, sql`(${catalogTagMediaItemIdsSql(sql`${input.tagId}`, input.currentAuthorId)})`));
   if (input.seriesId) {
     conditions.push(catalogSeriesCondition(input.seriesId, input.includeSeriesDescendants));
   }

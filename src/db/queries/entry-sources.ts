@@ -1,7 +1,8 @@
 import { and, asc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
 
 import { db } from "@/db";
-import { creators, entryCreatorPseudonyms, entryCreators, entrySources, franchises, mediaItems, mediaItemTags, mediaTypes } from "@/db/schema";
+import { creatorAdaptationsSql } from "./creator-membership";
+import { creators, entrySources, franchises, mediaItems, mediaItemTags, mediaTypes } from "@/db/schema";
 import { containsNormalizedSearchSql } from "@/db/search";
 import { creatorDisplayNameSql, creatorNameSearchSql } from "@/db/queries/creator-display";
 import { mediaItemTitleSearchCondition } from "@/db/queries/media-item-search";
@@ -69,18 +70,7 @@ export function getWorksBasedOn(type: "entry" | "series", id: number, visibility
 }
 
 export function creatorWorksCondition(creatorId: number, publicMediaTypeCodes: readonly string[]) {
-  const credits = db.select({ entryId: entryCreators.entryId }).from(entryCreators)
-    .where(eq(entryCreators.creatorId, creatorId))
-    .unionAll(db.select({ entryId: entryCreatorPseudonyms.entryId }).from(entryCreatorPseudonyms)
-      .where(eq(entryCreatorPseudonyms.creatorId, creatorId)));
-  const originals = db.select({ id: mediaItems.id }).from(mediaItems)
-    .innerJoin(mediaTypes, eq(mediaTypes.code, mediaItems.mediaType))
-    .where(and(inArray(mediaItems.id, credits), visibleEntry(publicMediaTypeCodes)));
-  return inArray(mediaItems.id, sql`(
-    select entry_id from entry_sources where creator_id = ${creatorId}
-    union all
-    select entry_id from entry_sources where source_entry_id in (${originals})
-  )`);
+  return sql`${mediaItems.id} in (${creatorAdaptationsSql(creatorId, visibleEntry(publicMediaTypeCodes)!)})`;
 }
 
 export async function searchEntrySourceOptions(

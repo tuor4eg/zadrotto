@@ -35,7 +35,7 @@ export default async function AboutPage() {
         <PublicSiteHeader {...headerState.headerProps} />
         <div className="flex w-full flex-col gap-3">
 
-        <article className="archive-paper archive-panel p-5 sm:p-7">
+        <article className="archive-paper archive-panel p-5 sm:p-7" data-seasonal-surface="about">
           <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-7">
             <div>
               <h1 className="font-serif text-4xl leading-none sm:text-5xl">О проекте</h1>
@@ -63,7 +63,7 @@ export default async function AboutPage() {
           </div>
         </article>
 
-        <section className="archive-paper archive-panel p-5 sm:p-6">
+        <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="about">
           <h2 className="font-serif text-2xl">Источники данных и обложек</h2>
           <p className="mt-3 text-sm leading-6 text-stone-600">
             Для поиска метаданных и изображений проект обращается к следующим сервисам:
@@ -102,7 +102,7 @@ export default async function AboutPage() {
           </p>
         </section>
 
-        <section className="archive-paper archive-panel p-5 sm:p-6">
+        <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="about">
           <h2 className="font-serif text-2xl">ИИ-инструменты</h2>
           <p className="mt-3 text-sm leading-6 text-stone-600">
             Проект может использовать{" "}
@@ -131,7 +131,7 @@ export default async function AboutPage() {
           </p>
         </section>
 
-        <section className="archive-paper archive-panel p-5 sm:p-6">
+        <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="about">
           <h2 className="font-serif text-2xl">Данные пользователей</h2>
           <div className="mt-3 space-y-3 text-sm leading-6 text-stone-600">
             <p>Гикотека — некоммерческий проект. Мы не продаём пользовательские данные и не используем их для рекламных рассылок.</p>
@@ -142,7 +142,7 @@ export default async function AboutPage() {
           </div>
         </section>
 
-        <section className="archive-paper archive-panel p-5 sm:p-6">
+        <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="about">
           <h2 className="font-serif text-2xl">Лицензия</h2>
           <p className="mt-3 text-sm leading-6 text-stone-600">
             Исходный код проекта опубликован на{" "}

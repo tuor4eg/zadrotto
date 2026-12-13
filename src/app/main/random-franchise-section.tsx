@@ -48,7 +48,7 @@ export async function RandomFranchiseSection({
 
   if (!preview) {
     return (
-      <section className="archive-paper archive-panel p-4 sm:p-5" aria-labelledby="main-random-series-title">
+      <section className="archive-paper archive-panel p-4 sm:p-5" data-seasonal-surface="series" aria-labelledby="main-random-series-title">
         <div className="flex items-center gap-2">
           <Layers3 className="size-5 text-red-950/70" aria-hidden="true" />
           <h2 id="main-random-series-title" className="media-carrier-font-pc-steam text-2xl leading-none text-stone-950">
@@ -71,7 +71,7 @@ export async function RandomFranchiseSection({
 
   return (
     <TileRatingScope>
-    <section className="archive-paper archive-panel overflow-hidden p-4 sm:p-5" aria-labelledby="main-random-series-title">
+    <section className="archive-paper archive-panel overflow-hidden p-4 sm:p-5" data-seasonal-surface="series" aria-labelledby="main-random-series-title">
       <div className="mb-3 flex min-w-0 items-start gap-2 md:items-center">
         <Layers3 className="size-5 shrink-0 text-red-950/70" aria-hidden="true" />
         <h2

@@ -19,7 +19,7 @@ export function QuizDetailSidebar({ quizId, statistics, participants }: {
 
   return (
     <aside className="media-carrier-font-pc-steam grid min-h-0 gap-3 lg:grid-rows-[auto_minmax(0,1fr)]">
-      <section className="archive-paper archive-panel flex min-h-0 flex-col p-4 sm:p-5" aria-labelledby="quiz-statistics-title">
+      <section className="archive-paper archive-panel flex min-h-0 flex-col p-4 sm:p-5" data-seasonal-surface="quiz-detail-sidebar" aria-labelledby="quiz-statistics-title">
         <h2 id="quiz-statistics-title" className="flex items-center gap-2 border-b border-stone-400/25 pb-3 text-xl leading-none sm:text-2xl">
           <ChartNoAxesColumnIncreasing aria-hidden="true" className="size-5 shrink-0 text-red-950/70" />
           Статистика квиза
@@ -34,7 +34,7 @@ export function QuizDetailSidebar({ quizId, statistics, participants }: {
           ))}
         </dl>
       </section>
-      <section className="archive-paper archive-panel flex min-h-0 flex-col p-4 sm:p-5" aria-labelledby="quiz-participants-title">
+      <section className="archive-paper archive-panel flex min-h-0 flex-col p-4 sm:p-5" data-seasonal-surface="quiz-detail-sidebar" aria-labelledby="quiz-participants-title">
         <h2 id="quiz-participants-title" className="flex items-center gap-2 border-b border-stone-400/25 pb-3 text-xl leading-none sm:text-2xl">
           <Trophy aria-hidden="true" className="size-5 shrink-0 text-red-950/70" />
           Таблица участников

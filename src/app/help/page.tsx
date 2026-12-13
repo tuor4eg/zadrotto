@@ -19,7 +19,7 @@ export default async function HelpPage() {
         <PublicSiteHeader {...headerState.headerProps} />
         <div className="flex w-full flex-col gap-3">
 
-        <article className="archive-paper archive-panel p-5 sm:p-7">
+        <article className="archive-paper archive-panel p-5 sm:p-7" data-seasonal-surface="help">
           <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-7">
             <div>
               <h1 className="font-serif text-4xl leading-none sm:text-5xl">Помощь</h1>
@@ -41,7 +41,7 @@ export default async function HelpPage() {
           </div>
         </article>
 
-        <section className="archive-paper archive-panel p-5 sm:p-6">
+        <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="help">
           <h2 className="font-serif text-2xl">Что здесь можно делать без аккаунта?</h2>
           <div className="mt-3 space-y-3 text-sm leading-6 text-stone-600">
             <p>
@@ -56,7 +56,7 @@ export default async function HelpPage() {
           </div>
         </section>
 
-        <section className="archive-paper archive-panel p-5 sm:p-6">
+        <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="help">
           <h2 className="font-serif text-2xl">Как войти в аккаунт автора?</h2>
           <div className="mt-3 space-y-3 text-sm leading-6 text-stone-600">
             <p>
@@ -70,7 +70,7 @@ export default async function HelpPage() {
           </div>
         </section>
 
-        <section className="archive-paper archive-panel p-5 sm:p-6">
+        <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="help">
           <h2 className="font-serif text-2xl">Как найти нужную запись?</h2>
           <div className="mt-3 space-y-3 text-sm leading-6 text-stone-600">
             <p>
@@ -90,7 +90,7 @@ export default async function HelpPage() {
           </div>
         </section>
 
-        <section className="archive-paper archive-panel p-5 sm:p-6">
+        <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="help">
           <h2 className="font-serif text-2xl">Как поставить оценку или отложить запись на потом?</h2>
           <div className="mt-3 space-y-3 text-sm leading-6 text-stone-600">
             <p>
@@ -106,7 +106,7 @@ export default async function HelpPage() {
           </div>
         </section>
 
-        <section className="archive-paper archive-panel p-5 sm:p-6">
+        <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="help">
           <h2 className="font-serif text-2xl">Как добавить то, чего ещё нет в архиве?</h2>
           <div className="mt-3 space-y-3 text-sm leading-6 text-stone-600">
             <p>
@@ -134,7 +134,7 @@ export default async function HelpPage() {
           </div>
         </section>
 
-        <section className="archive-paper archive-panel p-5 sm:p-6">
+        <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="help">
           <h2 className="font-serif text-2xl">Куда исчезло моё предложение?</h2>
           <div className="mt-3 space-y-3 text-sm leading-6 text-stone-600">
             <p>
@@ -150,7 +150,7 @@ export default async function HelpPage() {
           </div>
         </section>
 
-        <section className="archive-paper archive-panel p-5 sm:p-6">
+        <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="help">
           <h2 className="font-serif text-2xl">Как написать рецензию?</h2>
           <div className="mt-3 space-y-3 text-sm leading-6 text-stone-600">
             <p>
@@ -166,7 +166,7 @@ export default async function HelpPage() {
           </div>
         </section>
 
-        <section className="archive-paper archive-panel p-5 sm:p-6">
+        <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="help">
           <h2 className="font-serif text-2xl">Как добавить теги или исправить франшизу?</h2>
           <div className="mt-3 space-y-3 text-sm leading-6 text-stone-600">
             <p>
@@ -182,7 +182,7 @@ export default async function HelpPage() {
           </div>
         </section>
 
-        <section className="archive-paper archive-panel p-5 sm:p-6">
+        <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="help">
           <h2 className="font-serif text-2xl">Где прочитать правила?</h2>
           <p className="mt-3 text-sm leading-6 text-stone-600">
             На странице{" "}

@@ -123,6 +123,7 @@ export function QuizArchiveList({ items, showAllLink = true, breadcrumbs, fitRow
   return (
     <section
       className={`archive-paper archive-panel media-carrier-font-pc-steam [&_*]:[font-family:inherit] h-full min-h-80 ${footer ? "flex flex-1 flex-col overflow-hidden" : `p-4 sm:p-5 ${fitRows ? "flex flex-col lg:min-h-0" : ""}`}`}
+      data-seasonal-surface="quiz-archive"
       aria-labelledby="quiz-archive-title"
     >
       {footer ? <div className="p-4 sm:p-5">{body}</div> : body}

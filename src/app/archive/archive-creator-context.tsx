@@ -18,7 +18,7 @@ export function ArchiveSelectedCreator({ creator, clearHref, adminCanEdit = fals
   showWorks?: boolean;
   adminCanEdit?: boolean;
 }) {
-  return <section aria-label="Выбранный создатель" className="archive-paper archive-panel flex min-w-0 flex-wrap items-center gap-3 border-amber-300/70 bg-amber-100/75 px-4 py-2.5 text-sm shadow-md">
+  return <section aria-label="Выбранный создатель" className="archive-paper archive-panel flex min-w-0 flex-wrap items-center gap-3 border-amber-300/70 bg-amber-100/75 px-4 py-2.5 text-sm shadow-md" data-seasonal-surface="archive-creator-context">
     <Avatar name={creator.name} src={resolveCreatorAvatarUrl(creator.avatarObjectKey ?? null)} className="size-12 text-base [&_img]:bg-white" />
     <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

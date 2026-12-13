@@ -288,7 +288,7 @@ export function HomeAuthorStatistics({
     : ratingSummary.scoreMediaTypeDistribution.filter((item) => item.mediaType === selectedMediaType);
 
   return (
-    <section className="archive-paper archive-panel overflow-hidden p-4 sm:p-5" aria-label="Статистика пользователя">
+    <section className="archive-paper archive-panel overflow-hidden p-4 sm:p-5" data-seasonal-surface="statistics" aria-label="Статистика пользователя">
       <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-3 lg:gap-3">
         <div className="min-w-0 lg:col-span-2">
           <div className="mb-3 flex min-h-9 items-baseline justify-between gap-3">

@@ -13,7 +13,7 @@ type CollectionMediaBlock = Extract<Collection["blocks"][number], { type: "media
 type CollectionEntryGroupBlock = Extract<Collection["blocks"][number], { type: "entry_group" }>;
 
 export function EditorialCollectionView({ collection, currentAuthor, ratingAuthor = null }: { collection: Collection; currentAuthor: boolean; ratingAuthor?: { name: string; code: string } | null }) {
-  return <article className="archive-paper archive-panel overflow-hidden">
+  return <article className="archive-paper archive-panel overflow-hidden" data-seasonal-surface="editorial-collection-view">
     <header className="grid gap-5 p-5 sm:p-7">
       <nav aria-label="Хлебные крошки" className="flex flex-wrap gap-2 font-mono text-xs text-stone-600"><Link className="underline underline-offset-4" href="/collections">Подборки</Link><span>/</span><span aria-current="page">{collection.title}</span></nav>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,44%)] lg:items-start">

@@ -22,6 +22,7 @@ export function ArchiveCatalogLayout({
     <section className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(290px,0.28fr)]">
       <div className="archive-catalog-list-panel archive-textured-block flex min-h-0 isolate min-w-0 flex-col bg-transparent p-2 pt-0 sm:p-4 sm:pt-0">
         <div
+          data-seasonal-surface="catalog"
           aria-hidden="true"
           className={`archive-catalog-list-panel-background pointer-events-none absolute inset-x-0 bottom-0 -z-10 ${
             toolbar ? "top-10 lg:top-12" : "top-0"
@@ -43,7 +44,7 @@ export function ArchiveCatalogLayout({
       <div className="relative hidden min-h-0 min-w-0 xl:block">
         {/* Sticky wrapper stays outside .archive-textured-block: that class forces position:relative. */}
         <div className="xl:sticky xl:top-4 xl:z-20 xl:flex xl:h-[calc(100dvh-1.75rem)] xl:max-h-[calc(100dvh-1.75rem)] xl:self-start">
-          <article className="archive-textured-block flex h-full min-h-0 w-full min-w-0 flex-col overflow-visible">
+          <article data-seasonal-surface="catalog-preview" data-seasonal-sticky="" className="archive-textured-block flex h-full min-h-0 w-full min-w-0 flex-col overflow-visible">
             <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {preview}
             </div>

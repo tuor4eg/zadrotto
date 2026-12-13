@@ -78,7 +78,7 @@ export default async function RulesPage() {
         <PublicSiteHeader {...headerState.headerProps} />
         <div className="flex w-full flex-col gap-3">
 
-        <article className="archive-paper archive-panel p-5 sm:p-7">
+        <article className="archive-paper archive-panel p-5 sm:p-7" data-seasonal-surface="rules">
           <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-7">
             <div>
               <h1 className="font-serif text-4xl leading-none sm:text-5xl">Правила архива</h1>
@@ -106,7 +106,7 @@ export default async function RulesPage() {
         </article>
 
         {sections.map((section) => (
-          <section className="archive-paper archive-panel p-5 sm:p-6" key={section.title}>
+          <section className="archive-paper archive-panel p-5 sm:p-6" data-seasonal-surface="rules" key={section.title}>
             <h2 className="font-serif text-2xl">{section.title}</h2>
             <div className="mt-3 space-y-3 text-sm leading-6 text-stone-600">
               {section.paragraphs.map((paragraph) => (

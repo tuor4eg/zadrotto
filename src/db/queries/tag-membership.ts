@@ -9,12 +9,19 @@ function publicTagThresholdSql() {
 
 /** Uncorrelated set for catalog semi-joins, counts and batch achievement evaluation. */
 export function publicTagMediaItemIdsSql(tagId: SQLWrapper) {
+  return catalogTagMediaItemIdsSql(tagId);
+}
+
+export function catalogTagMediaItemIdsSql(tagId: SQLWrapper, currentAuthorId?: number) {
+  const personal = currentAuthorId === undefined
+    ? sql.empty()
+    : sql`or bool_or(assignment.author_id = ${currentAuthorId})`;
   return sql`
     select assignment.media_item_id from media_item_tags assignment
     inner join authors tag_author on tag_author.id = assignment.author_id
     where assignment.tag_id = ${tagId}
     group by assignment.media_item_id
-    having ${publicTagThresholdSql()}
+    having ${publicTagThresholdSql()} ${personal}
   `;
 }
 
