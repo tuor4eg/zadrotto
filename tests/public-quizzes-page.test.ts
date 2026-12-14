@@ -142,12 +142,21 @@ test("archived quiz page reuses the modal panel without offering active quiz par
   assert.doesNotMatch(mosaic, /Квиз завершён/);
 });
 
-test("quiz answer is revealed after victory, mosaic exhaustion or the deadline", () => {
+test("quiz answer is revealed only after victory or the deadline for both quiz types", () => {
   const query = read("src/db/queries/quizzes.ts");
   const reveal = query.slice(query.indexOf("export async function getRevealedQuizAnswer"), query.indexOf("export async function getQuizById"));
   const route = read("src/app/api/quizzes/[id]/answer/route.ts");
   assert.match(reveal, /eq\(quizParticipants.authorId, authorId\)/);
-  assert.match(reveal, /or\(lte\(quizzes.endsAt, sql`now\(\)`\), eq\(quizParticipants.outcome, "correct"\), and\(eq\(quizzes.type, "mosaic"\), eq\(quizParticipants.outcome, "exhausted"\)\)\)/);
+  assert.match(reveal, /or\(lte\(quizzes.endsAt, sql`now\(\)`\), eq\(quizParticipants.outcome, "correct"\)\)/);
+  assert.doesNotMatch(reveal, /exhausted/);
+  const game = read("src/components/quizzes/mosaic-game.tsx");
+  assert.match(game, /const solved = participant.outcome === "correct"/);
+  assert.match(game, /if \(finished \|\| solved\) return/);
+  assert.match(game, /solved \|\| finished \|\| expired \? <MosaicPoster/);
+  assert.match(game, /solved=\{solved\}/);
+  const dialog = read("src/components/quizzes/quiz-guess-button.tsx");
+  assert.match(dialog, /isCorrect && mosaicQuizId \? \([\s\S]*?<img/);
+  assert.match(dialog, /isCorrect && mosaicQuizId \? <div[^>]*><QuizAnswerReveal/);
   assert.match(reveal, /eq\(quizzes.enabled, true\), lte\(quizzes.startsAt/);
   assert.match(reveal, /eq\(mediaItems.publicationStatus, PUBLISHED_PUBLICATION_STATUS\)/);
   assert.match(route, /if \(!author\).*status: 401/);

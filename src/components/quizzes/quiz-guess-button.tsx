@@ -80,7 +80,7 @@ function QuizGuessResultModal({
         >
           <X className="size-4" />
         </button>
-        {mosaicQuizId ? (
+        {isCorrect && mosaicQuizId ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={`/api/quizzes/${mosaicQuizId}/image`} alt="Исходный постер" className="mx-auto mb-4 max-h-[35dvh] max-w-full rounded-md object-contain" />
         ) : isCorrect ? (
@@ -108,9 +108,9 @@ function QuizGuessResultModal({
         <p id="quiz-guess-result-description" className="mt-3 text-sm leading-6 text-stone-600">
           {isCorrect
             ? `Правильный ответ! Очков: ${points}.`
-            : mosaicQuizId ? "Раунд завершён. Правильный ответ — ниже." : "Все попытки ушли в архив. Правильный ответ, увы, остался там же."}
+            : mosaicQuizId ? "Правильный ответ появится после окончания квиза." : "Все попытки ушли в архив. Правильный ответ, увы, остался там же."}
         </p>
-        {mosaicQuizId ? <div className="mt-4"><QuizAnswerReveal quizId={mosaicQuizId} endsAt="1970-01-01T00:00:00.000Z" solved /></div> : null}
+        {isCorrect && mosaicQuizId ? <div className="mt-4"><QuizAnswerReveal quizId={mosaicQuizId} endsAt="1970-01-01T00:00:00.000Z" solved /></div> : null}
         {isCorrect && comment ? (
           <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-stone-600">{comment}</p>
         ) : null}

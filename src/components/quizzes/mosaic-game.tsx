@@ -31,15 +31,16 @@ export function MosaicGame({ quiz, participant: initial, finished, onOpenArchive
   const { setQuizParticipant } = useExternalInterface();
   const mosaic = participant.mosaic;
   const completed = participant.completed;
+  const solved = participant.outcome === "correct";
   const disabled = pending || !!retry || completed || expired || !ready;
 
   useEffect(() => {
-    if (finished || completed) return;
+    if (finished || solved) return;
     const timer = window.setInterval(() => {
       if (Date.now() >= new Date(quiz.endsAt).getTime()) { setExpired(true); window.clearInterval(timer); router.refresh(); }
     }, 1_000);
     return () => window.clearInterval(timer);
-  }, [finished, completed, quiz.endsAt, router]);
+  }, [finished, solved, quiz.endsAt, router]);
 
   async function send(command: MosaicCommand) {
     if (inFlight.current) return;
@@ -55,7 +56,7 @@ export function MosaicGame({ quiz, participant: initial, finished, onOpenArchive
       setRetry(null);
       if (!response.ok) {
         setError(data.error ?? "Не удалось выполнить действие. Состояние обновлено.");
-        if (response.status === 404) { setExpired(true); router.refresh(); }
+        if (response.status === 404) router.refresh();
       }
       if (data.participant?.completed) router.refresh();
     } catch {
@@ -73,11 +74,11 @@ export function MosaicGame({ quiz, participant: initial, finished, onOpenArchive
   if (!mosaic || !quiz.config || !quiz.imageUrl) return <p>Не удалось загрузить мозаику. <button className="underline" onClick={() => router.refresh()}>Обновить</button></p>;
 
   return <div className="grid w-full min-w-0 justify-items-center gap-4">
-    {completed || expired ? <MosaicPoster imageUrl={quiz.imageUrl} /> : <>
+    {solved || finished || expired ? <MosaicPoster imageUrl={quiz.imageUrl} /> : <>
       <MosaicCanvas imageUrl={quiz.imageUrl} seed={quiz.config.seed} openedMask={mosaic.openedMask} disabled={disabled} onReady={setReady} onOpen={(cellIndex) => act({ type: "openCell", cellIndex })} />
-      <QuizInlineAnswer key={quiz.id} quiz={quiz} participant={participant} disabled={disabled} />
+      {!completed && <QuizInlineAnswer key={quiz.id} quiz={quiz} participant={participant} disabled={disabled} />}
     </>}
-    <QuizAnswerReveal quizId={quiz.id} endsAt={quiz.endsAt} solved={completed} />
+    <QuizAnswerReveal quizId={quiz.id} endsAt={quiz.endsAt} solved={solved} />
     {completed ? <QuizResult participant={participant} /> : expired ? null : <QuizParticipationButton isParticipating onOpenArchive={onOpenArchive} />}
     {error ? <p role="alert" className="text-sm text-red-800">{error}</p> : null}
     {retry ? <Button type="button" disabled={pending} variant="outline" onClick={() => void send(retry)}>Повторить запрос</Button> : null}

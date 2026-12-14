@@ -446,7 +446,7 @@ export async function getRevealedQuizAnswer(quizId: number, authorId: number) {
     .where(and(
       eq(quizzes.id, quizId), eq(quizzes.enabled, true), lte(quizzes.startsAt, sql`now()`),
       eq(mediaItems.publicationStatus, PUBLISHED_PUBLICATION_STATUS), eq(mediaTypes.isPubliclyAvailable, true),
-      or(lte(quizzes.endsAt, sql`now()`), eq(quizParticipants.outcome, "correct"), and(eq(quizzes.type, "mosaic"), eq(quizParticipants.outcome, "exhausted"))),
+      or(lte(quizzes.endsAt, sql`now()`), eq(quizParticipants.outcome, "correct")),
     )).limit(1);
   return row ? { ...row, coverUrl: row.quizType === "mosaic" ? `/api/quizzes/${row.quizId}/image` : resolveCoverUrl(row.coverUrl) } : null;
 }
