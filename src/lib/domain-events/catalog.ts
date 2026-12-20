@@ -11,6 +11,7 @@ export const DOMAIN_EVENT_TYPES = [
   "review.rejected",
   "friend.accepted",
   "quiz.completed",
+  "quiz.answer.found",
   "media.published",
   "media.submitted",
   "media.approved",
@@ -56,9 +57,10 @@ export type DomainEventPayloads = {
     friendshipId: number;
     requestedByAuthorId: number;
   };
+  "quiz.answer.found": { authorId: number; quizId: number; mediaType: string };
   "quiz.completed": {
     authorId: number;
-    outcome: "correct" | "exhausted";
+    outcome: "correct" | "exhausted" | "partial";
     quizId: number;
   };
   "media.published": { mediaItemId: number };

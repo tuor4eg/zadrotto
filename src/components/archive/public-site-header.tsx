@@ -107,6 +107,24 @@ function NavMenu({ label, items, mobile = false, onNavigate }: { label: string; 
   );
 }
 
+function SeasonalEventLink({ desktop = false }: { desktop?: boolean }) {
+  const [burst, setBurst] = useState(0);
+  return (
+    <span data-seasonal-event="new-year" className="hidden">
+      <ArchiveTooltip label="Новогоднее событие" side="bottom" portal
+        className={desktop ? "hidden shrink-0 lg:inline-flex" : "shrink-0"}>
+        <a href="https://reality.gikoteka.top/" target="_blank" rel="noopener noreferrer"
+          aria-label="Новогоднее событие (откроется в новой вкладке)"
+          className="relative block size-9 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200"
+          onClick={() => setBurst(value => value + 1)}>
+          <span aria-hidden="true" data-ornament="" />
+          {burst > 0 && <span key={burst} aria-hidden="true" data-gold-sparks="" />}
+        </a>
+      </ArchiveTooltip>
+    </span>
+  );
+}
+
 function MediaSuggestionButton({ className }: { className: string }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -193,6 +211,7 @@ export function PublicSiteHeader({
           </Link>
 
           <div className="ml-auto flex items-center gap-1.5 lg:hidden">
+          <SeasonalEventLink />
           {showMediaSuggestion ? <MediaSuggestionButton className="grid" /> : null}
 
           <button
@@ -268,6 +287,7 @@ export function PublicSiteHeader({
           ) : null}
 
           <div className="flex min-w-0 w-full items-center gap-1.5 lg:ml-auto lg:w-auto lg:flex-1 lg:justify-end">
+            <SeasonalEventLink desktop />
             {showMediaSuggestion ? <MediaSuggestionButton className="hidden lg:grid" /> : null}
             {controls ? (
               <div className="min-w-0 flex-1 text-stone-950 lg:flex-none">{controls}</div>

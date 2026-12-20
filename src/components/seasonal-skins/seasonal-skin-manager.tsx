@@ -101,7 +101,7 @@ function PublicSkin() {
   return (
     <>
       <SkinBoundary key={state.activeSkinId}>
-        <Suspense fallback={null}><Skin /></Suspense>
+        <Suspense fallback={null}><Skin preview={state.preview} effects={state.snowflakeEffects} /></Suspense>
       </SkinBoundary>
       {state.preview && (
         <aside className="fixed top-3 left-1/2 z-[80] flex max-w-[95vw] -translate-x-1/2 items-center gap-3 rounded-lg bg-stone-950 px-3 py-2 text-sm text-white shadow-lg">

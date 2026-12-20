@@ -1,3 +1,5 @@
+import { getMediaItemQuotes } from "@/db/queries/media-item-quotes";
+import { MediaQuotesTab } from "./media-quotes-tab";
 import { getAdminMediaItemTagGroups } from "@/db/queries/tags";
 import { requireAdminUser } from "@/lib/auth/admin-auth";
 import { MediaTagsTab } from "./media-tags-tab";
@@ -54,6 +56,7 @@ type EditAdminMediaPageProps = {
   }>;
   searchParams: Promise<{
     tab?: string;
+    quoteResult?: string;
     tagSaved?: string;
     tagError?: string;
     created?: string;
@@ -165,6 +168,28 @@ export default async function EditAdminMediaPage({
 
   if (!Number.isInteger(mediaItemId) || mediaItemId <= 0) {
     notFound();
+  }
+
+  if (query.tab === "quotes") {
+    await requireAdminUser();
+    const [item, quotes] = await Promise.all([
+      getAdminMediaItemIdentityById(mediaItemId),
+      getMediaItemQuotes(mediaItemId),
+    ]);
+    if (!item) notFound();
+    return (
+      <div className="grid gap-5">
+        <MediaEditorHeader id={item.id} title={item.title} active="quotes" />
+        <AdminToasts clearParams={["quoteResult"]} messages={query.quoteResult === "ok"
+          ? [{ id: "quote-saved", tone: "success", text: "Изменения сохранены." }]
+          : query.quoteResult ? [{ id: "quote-error", tone: "error", text: "Не удалось изменить цитату. Проверьте поля и обновите список." }] : []} />
+        <Card>
+          <CardContent className="pt-5">
+            <MediaQuotesTab key={JSON.stringify(quotes)} mediaItemId={item.id} quotes={quotes} />
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   if (query.tab === "tags") {

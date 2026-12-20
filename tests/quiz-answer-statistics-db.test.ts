@@ -22,7 +22,7 @@ test("quiz averages, accuracy and participant points require a submitted answer"
       create table quizzes(id integer primary key,type text,attempt_limit integer,starts_at timestamptz);
       insert into quizzes values(1,'classic',3,'2026-01-01'),(2,'mosaic',10,'2026-01-01'),(3,'classic',3,'2026-01-01'),(4,'classic',3,'2026-01-01');
       create table quiz_participants(quiz_id integer,author_id integer,attempts_remaining integer,mechanic_state jsonb,
-        awarded_points integer,outcome text,completed_at timestamptz,joined_at timestamptz default '2026-01-01',
+        awarded_points integer,bonus_points integer not null default 0,outcome text,completed_at timestamptz,joined_at timestamptz default '2026-01-01',
         primary key(quiz_id,author_id));
       insert into quiz_participants(quiz_id,author_id,attempts_remaining,mechanic_state,awarded_points,outcome,completed_at) values
         (1,1,3,null,null,null,null),(1,2,2,null,null,null,null),(1,3,3,null,3,'correct','2026-01-01T00:01:00Z'),

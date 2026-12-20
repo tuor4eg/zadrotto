@@ -1694,15 +1694,14 @@ export const quizzes = pgTable(
   "quizzes",
   {
     id: serial("id").primaryKey(),
-    type: text("type").$type<"classic" | "mosaic">().default("classic").notNull(),
+    type: text("type").$type<"classic" | "mosaic" | "guess-all">().default("classic").notNull(),
     configVersion: integer("config_version").default(1).notNull(),
-    config: jsonb("config").$type<{ seed: number }>(),
+    config: jsonb("config").$type<{ seed: number } | { showTotal: boolean }>(),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     question: text("question"),
     comment: text("comment"),
     imageObjectKey: text("image_object_key"),
     answerMediaItemId: integer("answer_media_item_id")
-      .notNull()
       .references(() => mediaItems.id, { onDelete: "restrict" }),
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
@@ -1711,12 +1710,13 @@ export const quizzes = pgTable(
     ...timestamps(),
   },
   (table) => [
-    check("quizzes_type_check", sql`${table.type} in ('classic', 'mosaic')`),
-    check("quizzes_config_check", sql`${table.configVersion} = 1 and ((${table.type} = 'classic' and ${table.config} is null) or (${table.type} = 'mosaic' and ${table.config} is not null and ${table.config} ? 'seed' and jsonb_typeof(${table.config}->'seed') = 'number' and (${table.config}->>'seed')::numeric between 0 and 4294967295 and (${table.config}->>'seed')::numeric = trunc((${table.config}->>'seed')::numeric) and ${table.imageObjectKey} is not null and ${table.attemptLimit} between 1 and 10))`),
+    check("quizzes_type_check", sql`${table.type} in ('classic', 'mosaic', 'guess-all')`),
+    check("quizzes_answer_kind_check", sql`(${table.type} = 'guess-all') = (${table.answerMediaItemId} is null)`),
+    check("quizzes_config_check", sql`${table.configVersion} = 1 and ((${table.type} = 'guess-all' and ${table.config} is not null and ${table.config} ? 'showTotal' and jsonb_typeof(${table.config}->'showTotal') = 'boolean') or (${table.type} = 'classic' and ${table.config} is null) or (${table.type} = 'mosaic' and ${table.config} is not null and ${table.config} ? 'seed' and jsonb_typeof(${table.config}->'seed') = 'number' and (${table.config}->>'seed')::numeric between 0 and 4294967295 and (${table.config}->>'seed')::numeric = trunc((${table.config}->>'seed')::numeric) and ${table.imageObjectKey} is not null and ${table.attemptLimit} between 1 and 10))`),
     index("quizzes_answer_media_item_id_idx").on(table.answerMediaItemId),
     index("quizzes_active_idx").on(table.enabled, table.startsAt, table.endsAt),
     check("quizzes_period_check", sql`${table.startsAt} < ${table.endsAt}`),
-    check("quizzes_attempt_limit_check", sql`${table.attemptLimit} between 1 and 10`),
+    check("quizzes_attempt_limit_check", sql`case when ${table.type} = 'guess-all' then ${table.attemptLimit} >= 2 else ${table.attemptLimit} between 1 and 10 end`),
     check("quizzes_comment_length_check", sql`${table.comment} is null or char_length(${table.comment}) <= 2000`),
     check(
       "quizzes_content_check",
@@ -1759,21 +1759,27 @@ export const quizParticipants = pgTable(
     authorId: integer("author_id").notNull().references(() => authors.id, { onDelete: "cascade" }),
     joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
     attemptsRemaining: integer("attempts_remaining").notNull(),
-    mechanicState: jsonb("mechanic_state").$type<import("@/lib/quizzes/mosaic").MosaicState>(),
+    mechanicState: jsonb("mechanic_state").$type<import("@/lib/quizzes/mosaic").MosaicState | import("@/lib/quizzes/mechanics").GuessAllState>(),
     revision: integer("revision").default(0).notNull(),
     awardedPoints: integer("awarded_points"),
+    bonusPoints: integer("bonus_points").default(0).notNull(),
+    bonusReceivedAt: timestamp("bonus_received_at", { withTimezone: true }),
+    bonusLastRollAt: timestamp("bonus_last_roll_at", { withTimezone: true }),
     outcome: text("outcome"),
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
   (table) => [
     primaryKey({ columns: [table.quizId, table.authorId], name: "quiz_participants_pk" }),
+    index("quiz_pending_guess_all_idx").on(table.quizId, table.authorId)
+      .where(sql`${table.outcome} is null and ${table.mechanicState} ? 'points'`),
     index("quiz_participants_author_id_idx").on(table.authorId),
     check("quiz_participants_revision_check", sql`${table.revision} >= 0`),
-    check("quiz_participants_awarded_points_check", sql`${table.awardedPoints} is null or ${table.awardedPoints} between 0 and 10`),
+    check("quiz_participants_bonus_check", sql`${table.bonusPoints} in (0, 1) and (${table.bonusPoints} = 1) = (${table.bonusReceivedAt} is not null)`),
+    check("quiz_participants_awarded_points_check", sql`${table.awardedPoints} is null or (${table.awardedPoints} >= 0 and (coalesce(${table.mechanicState} ? 'points', false) or ${table.awardedPoints} <= 10 + ${table.bonusPoints}))`),
     check("quiz_participants_attempts_remaining_check", sql`${table.attemptsRemaining} >= 0`),
-    check("quiz_participants_outcome_check", sql`${table.outcome} is null or ${table.outcome} in ('correct', 'exhausted')`),
+    check("quiz_participants_outcome_check", sql`${table.outcome} is null or ${table.outcome} in ('correct', 'exhausted', 'partial')`),
     check("quiz_participants_completion_check", sql`(${table.outcome} is null and ${table.completedAt} is null) or (${table.outcome} is not null and ${table.completedAt} is not null)`),
-    check("quiz_participants_attempt_state_check", sql`(${table.outcome} is null and ${table.attemptsRemaining} > 0) or ${table.outcome} = 'correct' or (${table.outcome} = 'exhausted' and ${table.attemptsRemaining} = 0)`),
+    check("quiz_participants_attempt_state_check", sql`case when coalesce(${table.mechanicState} ? 'points', false) then ${table.attemptsRemaining} = 0 and (${table.outcome} is null or ${table.outcome} in ('correct','partial')) else (${table.outcome} is null and ${table.attemptsRemaining} > 0) or ${table.outcome} = 'correct' or (${table.outcome} = 'exhausted' and ${table.attemptsRemaining} = 0) end`),
   ],
 );
 
@@ -1807,6 +1813,21 @@ export const tags = pgTable("tags", {
   uniqueIndex("tags_normalized_title_unique").on(normalizeSearchSql(table.title)),
   index("tags_title_search_idx").using("gin", normalizedSearchIndexSql(table.title)),
   check("tags_title_check", sql`char_length(btrim(${table.title})) between 1 and 80`),
+]);
+
+export const newYearQuoteTags = pgTable("new_year_quote_tags", {
+  tagId: integer("tag_id").primaryKey().references(() => tags.id, { onDelete: "cascade" }),
+});
+
+export const mediaItemQuotes = pgTable("media_item_quotes", {
+  id: serial("id").primaryKey(),
+  mediaItemId: integer("media_item_id").notNull().references(() => mediaItems.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+  attribution: text("attribution"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("media_item_quotes_item_id_idx").on(table.mediaItemId, table.id),
+  check("media_item_quotes_text_check", sql`btrim(${table.text}) <> ''`),
 ]);
 
 export const mediaItemTags = pgTable("media_item_tags", {
@@ -2907,6 +2928,7 @@ export const seasonalSkinSettings = pgTable("seasonal_skin_settings", {
   id: integer("id").primaryKey().default(1),
   enabled: boolean("enabled").default(false).notNull(),
   skinId: text("skin_id"),
+  snowflakeEffects: jsonb("snowflake_effects").$type<import("@/lib/seasonal-skins/snowflake").SnowflakeSettings>(),
   startsAt: timestamp("starts_at", { withTimezone: true }),
   endsAt: timestamp("ends_at", { withTimezone: true }),
   updatedByAdminId: integer("updated_by_admin_id").references(() => adminUsers.id, { onDelete: "set null" }),
@@ -2915,4 +2937,41 @@ export const seasonalSkinSettings = pgTable("seasonal_skin_settings", {
   check("seasonal_skin_settings_singleton", sql`${table.id} = 1`),
   check("seasonal_skin_settings_period", sql`${table.endsAt} > ${table.startsAt}`),
   check("seasonal_skin_settings_selection", sql`not ${table.enabled} or ${table.skinId} is not null`),
+]);
+
+export const quizAnswerGroups = pgTable("quiz_answer_groups", {
+  id: serial("id").primaryKey(),
+  quizId: integer("quiz_id").notNull().references(() => quizzes.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  seriesId: integer("series_id").references(() => franchises.id, { onDelete: "restrict" }),
+  includeDescendants: boolean("include_descendants").notNull().default(true),
+}, t => [
+  unique().on(t.quizId, t.position),
+  unique().on(t.quizId, t.id),
+  index("quiz_answer_groups_series_idx").on(t.seriesId),
+]);
+
+export const quizAnswerOptions = pgTable("quiz_answer_options", {
+  quizId: integer("quiz_id").notNull(),
+  groupId: integer("group_id").notNull(),
+  mediaItemId: integer("media_item_id").notNull().references(() => mediaItems.id, { onDelete: "restrict" }),
+  position: integer("position").notNull(),
+}, t => [
+  primaryKey({ columns: [t.quizId, t.mediaItemId] }),
+  unique().on(t.quizId, t.groupId, t.position),
+  index("quiz_answer_options_entry_idx").on(t.mediaItemId),
+  foreignKey({ name: "quiz_options_group_fk", columns: [t.quizId, t.groupId], foreignColumns: [quizAnswerGroups.quizId, quizAnswerGroups.id] }).onDelete("cascade"),
+]);
+
+export const quizParticipantAnswers = pgTable("quiz_participant_answers", {
+  quizId: integer("quiz_id").notNull(),
+  authorId: integer("author_id").notNull(),
+  groupId: integer("group_id").notNull(),
+  mediaItemId: integer("media_item_id").notNull(),
+  guessedAt: timestamp("guessed_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [
+  primaryKey({ columns: [t.quizId, t.authorId, t.groupId] }),
+  index("quiz_participant_answers_order_idx").on(t.quizId, t.authorId, t.guessedAt, t.groupId),
+  foreignKey({ name: "quiz_answers_participant_fk", columns: [t.quizId, t.authorId], foreignColumns: [quizParticipants.quizId, quizParticipants.authorId] }).onDelete("cascade").onUpdate("cascade"),
+  foreignKey({ name: "quiz_answers_option_fk", columns: [t.quizId, t.mediaItemId], foreignColumns: [quizAnswerOptions.quizId, quizAnswerOptions.mediaItemId] }).onDelete("cascade"),
 ]);

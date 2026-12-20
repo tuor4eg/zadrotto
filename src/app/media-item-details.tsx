@@ -111,6 +111,7 @@ type MediaItemDetailsProps = {
   adjacentShelfSlot?: React.ReactNode;
   partsSlot?: React.ReactNode;
   posterPartsSlot?: React.ReactNode;
+  quotesSlot?: React.ReactNode;
   reviewsSlot?: React.ReactNode;
   breadcrumbSlot?: React.ReactNode;
   meta?: React.ReactNode;
@@ -160,6 +161,7 @@ export function MediaItemDetails({
   adjacentShelfSlot,
   partsSlot,
   posterPartsSlot,
+  quotesSlot,
   reviewsSlot,
   breadcrumbSlot,
   meta,
@@ -219,6 +221,7 @@ export function MediaItemDetails({
         adjacentShelfSlot={adjacentShelfSlot}
         partsSlot={partsSlot}
         posterPartsSlot={posterPartsSlot}
+        quotesSlot={quotesSlot}
         reviewsSlot={reviewsSlot}
         breadcrumbSlot={breadcrumbSlot}
         meta={meta}
@@ -428,6 +431,7 @@ function ArchiveMediaItemDetails({
   adjacentShelfSlot,
   partsSlot,
   posterPartsSlot,
+  quotesSlot,
   reviewsSlot,
   breadcrumbSlot,
   meta,
@@ -574,6 +578,7 @@ function ArchiveMediaItemDetails({
                   pageUrl={item.coverSourcePageUrl}
                   attribution={item.coverAttribution}
                 />
+                {quotesSlot && <div className="[contain:inline-size]">{quotesSlot}</div>}
               </div>
             </div>
             {posterPartsSlot ? (

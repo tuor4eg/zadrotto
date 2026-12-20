@@ -229,10 +229,14 @@ async function evaluateQuizCount(input: {
       ${quizParticipants.authorId}::int as "authorId", count(*)::int as "value"
     from ${quizParticipants}
     inner join ${quizzes} on ${quizzes.id} = ${quizParticipants.quizId}
-    inner join ${mediaItems} on ${mediaItems.id} = ${quizzes.answerMediaItemId}
+    left join ${mediaItems} on ${mediaItems.id} = ${quizzes.answerMediaItemId}
     where ${quizParticipants.authorId} in (${sql.join(input.authorIds.map((id) => sql`${id}`), sql`, `)})
-      and ${quizParticipants.outcome} = 'correct'
-      and ${instance.mediaType === null ? sql`true` : sql`${mediaItems.mediaType} = ${instance.mediaType}`}
+      and (
+        (${quizzes.type} = 'guess-all' and (${quizParticipants.mechanicState}->>'points')::int > 0
+          and ${instance.mediaType === null ? sql`true` : sql`${quizParticipants.mechanicState}->'foundTypes' ? ${instance.mediaType}`})
+        or (${quizzes.type} <> 'guess-all' and ${quizParticipants.outcome} = 'correct'
+          and ${instance.mediaType === null ? sql`true` : sql`${mediaItems.mediaType} = ${instance.mediaType}`})
+      )
     group by ${quizParticipants.authorId}`);
   const result = await input.tx.execute(sql.join(queries, sql` union all `));
   return Array.from(result as Iterable<Record<string, unknown>>).flatMap((row) =>
@@ -313,7 +317,7 @@ export const achievementMechanicRegistry: readonly AchievementMechanicDefinition
   },
   {
     code: "quiz.correct.count", label: "Количество правильных ответов в квизах",
-    eventTypes: ["quiz.completed"],
+    eventTypes: ["quiz.completed", "quiz.answer.found"],
     params: [{ code: "mediaType", label: "Тип медиа правильного ответа", required: false, type: "mediaType" }],
     parseParams: parseQuizCountParams,
     evaluateBatch: (input) => evaluateQuizCount({
@@ -323,7 +327,7 @@ export const achievementMechanicRegistry: readonly AchievementMechanicDefinition
   },
   {
     code: "quiz.win.count", label: "Количество правильных ответов в квизах (без фильтра)",
-    eventTypes: ["quiz.completed"],
+    eventTypes: ["quiz.completed", "quiz.answer.found"],
     params: [],
     parseParams: parseEmptyParams,
     evaluateBatch: (input) => evaluateQuizCount({

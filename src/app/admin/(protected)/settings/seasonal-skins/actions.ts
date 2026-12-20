@@ -7,6 +7,7 @@ import { saveSeasonalSkinSettings } from "@/db/queries/seasonal-skins";
 import { logActivity } from "@/lib/activity-logs/server";
 import { requireAdminUser } from "@/lib/auth/admin-auth";
 import { parseMoscowDateTimeLocal } from "@/lib/common/moscow-time";
+import { parseEffects } from "@/lib/seasonal-skins/snowflake";
 import { isSkinId } from "@/lib/seasonal-skins/model";
 
 const SETTINGS_PATH = "/admin/settings/seasonal-skins";
@@ -30,7 +31,13 @@ export async function updateSeasonalSkinSettingsAction(form: FormData) {
     redirect(`${SETTINGS_PATH}?error=period`);
   }
 
-  await saveSeasonalSkinSettings(admin.id, { enabled, skinId, startsAt, endsAt });
+  const effects = skinId === "new-year" ? parseEffects(form) : undefined;
+  if (effects === null) redirect(`${SETTINGS_PATH}?error=effects`);
+  const tagIds = skinId === "new-year" ? [...new Set(form.getAll("quoteTagId").map(Number))] : undefined;
+  if (tagIds?.some(id => !Number.isInteger(id) || id <= 0 || id > 2147483647) ||
+      !await saveSeasonalSkinSettings(admin.id, { enabled, skinId, startsAt, endsAt, snowflakeEffects: effects }, tagIds)) {
+    redirect(`${SETTINGS_PATH}?error=tags`);
+  }
   await logActivity({
     action: "seasonal-skins.updated",
     actorType: "admin",
@@ -39,7 +46,7 @@ export async function updateSeasonalSkinSettingsAction(form: FormData) {
     entityId: 1,
     entityLabel: "Сезонное оформление",
     message: "Настройки сезонного оформления изменены.",
-    metadata: { enabled, skinId, startsAt: startsAt?.toISOString(), endsAt: endsAt?.toISOString() },
+    metadata: { effects, tagIds, enabled, skinId, startsAt: startsAt?.toISOString(), endsAt: endsAt?.toISOString() },
   });
   revalidatePath(SETTINGS_PATH);
   redirect(`${SETTINGS_PATH}?updated=1`);

@@ -1,0 +1,6 @@
+ALTER TABLE "quiz_participants" DROP CONSTRAINT "quiz_participants_awarded_points_check";--> statement-breakpoint
+ALTER TABLE "quiz_participants" ADD COLUMN "bonus_points" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "quiz_participants" ADD COLUMN "bonus_received_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "quiz_participants" ADD COLUMN "bonus_last_roll_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "quiz_participants" ADD CONSTRAINT "quiz_participants_bonus_check" CHECK ("quiz_participants"."bonus_points" in (0, 1) and ("quiz_participants"."bonus_points" = 1) = ("quiz_participants"."bonus_received_at" is not null));--> statement-breakpoint
+ALTER TABLE "quiz_participants" ADD CONSTRAINT "quiz_participants_awarded_points_check" CHECK ("quiz_participants"."awarded_points" is null or ("quiz_participants"."awarded_points" >= 0 and (coalesce("quiz_participants"."mechanic_state" ? 'points', false) or "quiz_participants"."awarded_points" <= 10 + "quiz_participants"."bonus_points")));

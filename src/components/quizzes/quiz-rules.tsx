@@ -2,7 +2,58 @@ import { CircleHelp, Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AUTHOR_RATING_TONE_CLASS_NAMES } from "@/lib/ratings/tone";
 
-export function QuizRules({ type = "classic", budget = 10 }: { type?: "classic" | "mosaic"; budget?: number }) {
+import type { QuizType } from "@/lib/quizzes/model";
+import { GuessAllSlot } from "./guess-all-slot";
+import { GuessAllCounter } from "./quiz-lives-counter";
+
+function SnowflakeRule({ type }: { type: QuizType }) {
+  return (
+    <li className="hidden [body:has(canvas[data-new-year])_&]:list-item">
+      Поймайте снежинку во время игры. Один раз за квиз она может подарить
+      {type === "guess-all" ? " +1 к итоговому счёту. Число найденных ответов не изменится." :
+        ` ${type === "mosaic" ? "очко действия" : "жизнь"} даже сверх лимита. Если попытки закончились, до конца квиза можно вернуться в игру.`}
+    </li>
+  );
+}
+
+export function QuizRules({ type = "classic", budget = 10 }: { type?: QuizType; budget?: number }) {
+  if (type === "guess-all") return <div className="mx-auto max-w-xl text-sm leading-6 text-stone-700">
+    <ol className="list-decimal space-y-3 pl-5">
+      <li>
+        Прочитайте вопрос или рассмотрите картинку. Задача — найти все ответы до конца квиза.
+        <div className="mt-2 text-center">
+          <Button disabled variant="outline" className="archive-control-surface border-stone-300/80 font-mono text-xs uppercase tracking-wider text-stone-700 disabled:opacity-100">
+            Начать игру
+          </Button>
+        </div>
+      </li>
+      <li>
+        Выберите запись в поиске под вопросом или найдите её в архиве.
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
+          <Button disabled variant="outline" className="archive-control-surface border-stone-300/80 font-mono text-xs uppercase tracking-wider text-stone-700 disabled:opacity-100">
+            Продолжить поиск в архиве
+          </Button>
+          <Button disabled size="sm" variant="positive" className={`h-9 border px-4 font-mono uppercase tracking-[0.08em] disabled:opacity-100 ${AUTHOR_RATING_TONE_CLASS_NAMES.good}`}>
+            Проверить догадку <CircleHelp />
+          </Button>
+        </div>
+      </li>
+      <li>
+        Каждый новый ответ приносит одно очко. Если подходит несколько записей или целая серия, достаточно угадать одну из них. Повтор уже найденного ответа ничего не меняет.
+        <div className="mt-3 flex flex-wrap justify-center gap-3">
+          <GuessAllCounter points={0} total={null} />
+          <GuessAllCounter points={1} total={5} />
+        </div>
+      </li>
+      <li>
+        Если число ответов известно, на месте каждого вопросительного знака появится угаданная запись. Если число скрыто, вы увидите только найденные записи.
+        <div className="mt-2 flex justify-center"><GuessAllSlot /></div>
+      </li>
+      <li>После трёх ошибок подряд придётся подождать 30 секунд. Повтор неверной догадки тоже считается ошибкой.</li>
+      <li>Найдёте все ответы — сразу победите. Когда время истечёт, откроются пропущенные ответы. Все набранные очки сохранятся.</li>
+      <SnowflakeRule type={type} />
+    </ol>
+  </div>;
   if (type === "mosaic") return <div className="mx-auto max-w-xl text-sm leading-6 text-stone-700">
     <ol className="list-decimal space-y-3 pl-5">
       <li>
@@ -43,6 +94,7 @@ export function QuizRules({ type = "classic", budget = 10 }: { type?: "classic" 
           </span>
         </div>
       </li>
+      <SnowflakeRule type={type} />
     </ol>
   </div>;
   return (
@@ -83,6 +135,7 @@ export function QuizRules({ type = "classic", budget = 10 }: { type?: "classic" 
                   </span>
                 </div>
               </li>
+              <SnowflakeRule type={type} />
             </ol>
           </div>
   );

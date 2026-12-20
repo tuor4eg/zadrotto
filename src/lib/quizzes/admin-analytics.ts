@@ -5,6 +5,7 @@ export { formatQuizDuration } from "@/lib/quizzes/model";
 export const ADMIN_QUIZ_PARTICIPANT_PAGE_SIZE = 50;
 
 export type AdminQuizParticipantStatus =
+  | "partial"
   | "correct"
   | "exhausted"
   | "answering"
@@ -25,6 +26,7 @@ export function getAdminQuizParticipantStatus(input: {
   attemptsRemaining: number;
   outcome: QuizParticipantOutcome | null;
 }): AdminQuizParticipantStatus {
+  if (input.outcome === "partial") return "partial";
   if (input.outcome === "correct") return "correct";
   if (input.outcome === "exhausted") return "exhausted";
   if (input.attemptsRemaining < input.attemptLimit) return "answering";

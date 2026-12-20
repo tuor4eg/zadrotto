@@ -17,6 +17,9 @@ type MediaItemDuplicateMatch = {
 };
 
 type MediaItemDuplicateCheckProps = {
+  metadataCandidateToken: string;
+  titleSourceToken: string;
+  sourceChanged: boolean;
   aliases: string[];
   mediaItemId?: number;
   mediaType: MediaType;
@@ -27,6 +30,7 @@ type MediaItemDuplicateCheckProps = {
 };
 
 export function MediaItemDuplicateCheck({
+  metadataCandidateToken, titleSourceToken, sourceChanged,
   aliases,
   mediaItemId,
   mediaType,
@@ -37,6 +41,7 @@ export function MediaItemDuplicateCheck({
 }: MediaItemDuplicateCheckProps) {
   const input = useMemo(
     () => ({
+      metadataCandidateToken, titleSourceToken, sourceChanged,
       aliases: aliases.map((alias) => alias.trim()),
       mediaItemId,
       mediaType,
@@ -44,7 +49,7 @@ export function MediaItemDuplicateCheck({
       releaseYear: releaseYear.trim(),
       title: title.trim(),
     }),
-    [aliases, mediaItemId, mediaType, originalTitle, releaseYear, title],
+    [metadataCandidateToken, titleSourceToken, sourceChanged, aliases, mediaItemId, mediaType, originalTitle, releaseYear, title],
   );
   const key = useMemo(() => JSON.stringify(input), [input]);
   const canSearch = input.mediaType.trim().length > 0 && input.title.length >= 2;

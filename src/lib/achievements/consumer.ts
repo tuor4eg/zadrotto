@@ -17,6 +17,7 @@ export const achievementDomainEventConsumer: DomainEventConsumer = {
     "media-franchise.published",
     "franchise.parent.changed",
     "quiz.completed",
+    "quiz.answer.found",
     "bug-report.confirmed",
   ],
   async handle(tx, event) {
@@ -26,6 +27,7 @@ export const achievementDomainEventConsumer: DomainEventConsumer = {
       || event.type === "rating.created"
       || event.type === "review.published"
       || event.type === "quiz.completed"
+      || event.type === "quiz.answer.found"
       || event.type === "bug-report.confirmed"
     ) {
       authorIds = [(event.payload as { authorId: number }).authorId];

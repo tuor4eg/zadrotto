@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RETIRED_JOB_TYPES } from "../src/lib/jobs/retired";
 
-test("live registry keeps nineteen periodic types and exposes only valid general operations", async () => {
+test("live registry keeps twenty-one periodic types and exposes only valid general operations", async () => {
   const { jobHandlerRegistry } = await import("../src/lib/jobs/handlers");
   const handlers = jobHandlerRegistry.list();
-  assert.equal(handlers.filter(h => h.schedulable !== false).length, 19);
+  assert.equal(handlers.filter(h => h.schedulable !== false).length, 21);
+  assert.notEqual(jobHandlerRegistry.get("quiz.finalize-guess-all").schedulable, false);
   assert.deepEqual(handlers.filter(h => h.manualPlacement === "migration").map(h => h.type), ["reviews.body-length-backfill"]);
   for (const handler of handlers.filter(h => h.manualPlacement === "general")) assert.doesNotThrow(() => handler.parsePayload({}), handler.type);
   for (const type of RETIRED_JOB_TYPES) assert.ok(!handlers.some(h => h.type === type));

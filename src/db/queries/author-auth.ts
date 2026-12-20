@@ -346,3 +346,28 @@ export async function revokeAuthorSessionByTokenHash(tokenHash: string, now = ne
     .set({ revokedAt: now })
     .where(and(eq(authorSessions.tokenHash, tokenHash), isNull(authorSessions.revokedAt)));
 }
+
+// Diagnostics only. Never use this result to authorize a session.
+export async function findRejectedLoginAccount(identity: string) {
+  const fields = {
+    authorId: authorAccounts.authorId,
+    status: authorAccounts.status,
+    blockedAt: authors.blockedAt,
+    mergedIntoAuthorId: authors.mergedIntoAuthorId,
+    isSystem: authors.isSystem,
+  };
+  const [login] = await db.select(fields).from(authorAccounts)
+    .innerJoin(authors, eq(authors.id, authorAccounts.authorId))
+    .where(eq(authorAccounts.normalizedLogin, identity)).limit(1);
+  if (login || !identity.includes("@")) return login ?? null;
+
+  const [email] = await db.select({
+    ...fields,
+    verifiedAt: authorEmails.verifiedAt,
+    isPrimary: authorEmails.isPrimary,
+  }).from(authorEmails)
+    .innerJoin(authorAccounts, eq(authorAccounts.authorId, authorEmails.authorId))
+    .innerJoin(authors, eq(authors.id, authorAccounts.authorId))
+    .where(eq(authorEmails.normalizedEmail, identity)).limit(1);
+  return email ?? null;
+}

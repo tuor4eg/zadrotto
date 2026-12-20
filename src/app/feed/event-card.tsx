@@ -66,6 +66,7 @@ export function FeedEventCard({ item, tile, currentAuthorId, ratingAuthor = null
         <div className="flex min-w-0 flex-col gap-1.5">
           {tile ? <EditorialEntryGroupTile
             {...tile}
+            href={item.href}
             currentAuthor={currentAuthorId !== undefined}
             ratingAuthor={ratingAuthor}
             horizontalScroll={horizontalScroll}

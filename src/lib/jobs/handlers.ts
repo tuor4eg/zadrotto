@@ -58,6 +58,7 @@ import { createJobHandlerRegistry } from "./registry";
 import { processAutomoderationCheck } from "@/lib/automoderation/process";
 import { MEDIA_AUTOMODERATION_JOB_TYPE } from "@/lib/automoderation/model";
 import { JobError, type JobHandlerDefinition } from "./types";
+import { finalizeGuessAllBatch } from "@/lib/quizzes/finalize";
 import { promoteEligibleTrustedAuthors } from "@/lib/reputation/service";
 import { collectionImportHandler } from "@/lib/collection-import/background-job";
 import { refreshWikidataExternalIds } from "@/lib/wikidata/refresh";
@@ -546,6 +547,22 @@ const achievementBackfillHandler: JobHandlerDefinition<AchievementBackfillPayloa
   },
 };
 
+const finalizeGuessAllHandler: JobHandlerDefinition<Record<string, never>> = {
+  type: "quiz.finalize-guess-all",
+  label: "Подведение итогов квизов «Угадай все»",
+  defaultMaxAttempts: 3,
+  defaultTimeoutSeconds: 300,
+  parsePayload: parseEmptyPayload,
+  async execute({ runId, lockToken, signal }) {
+    const guard = jobGuard(runId, lockToken);
+    while (!signal.aborted) {
+      const ids = await finalizeGuessAllBatch(guard);
+      await Promise.all(ids.map(id => enqueueDomainEventDispatch(id, guard)));
+      if (ids.length < 100) break;
+    }
+  },
+};
+
 const reputationPromoteTrustedHandler: JobHandlerDefinition<Record<string, never>> = {
   type: "reputation.promote-trusted",
   label: "Автоматическое назначение Trusted",
@@ -675,5 +692,6 @@ export const jobHandlerRegistry = createJobHandlerRegistry([
   automoderationHandler,
   achievementBackfillHandler,
   reputationInitializeHandler,
+  finalizeGuessAllHandler,
   reputationPromoteTrustedHandler,
 ]);

@@ -4,14 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { QuizLivesCounter } from "./quiz-lives-counter";
 import { useExternalInterface } from "@/components/external-interface/external-interface-layer";
 import { QuizAnswerPicker, type QuizAnswerItem } from "./quiz-answer-picker";
-import { QuizGuessButton } from "./quiz-guess-button";
+import { QuizGuessButton, type QuizVictory } from "./quiz-guess-button";
 import { QuizSelectedEntry } from "./quiz-selected-entry";
 import type { ActiveQuiz, QuizParticipantState } from "@/lib/quizzes/model";
 
-export function QuizInlineAnswer({ quiz, participant, disabled = false }: {
+export function QuizInlineAnswer({ quiz, participant, onVictory, disabled = false }: {
   quiz: ActiveQuiz;
   participant: QuizParticipantState;
   disabled?: boolean;
+  onVictory?: (victory: QuizVictory) => void;
 }) {
   const [selected, setSelected] = useState<QuizAnswerItem | null>(null);
   const [pending, setPending] = useState(false);
@@ -38,6 +39,6 @@ export function QuizInlineAnswer({ quiz, participant, disabled = false }: {
     <QuizAnswerPicker allowedMediaTypes={quiz.mediaTypes} mediaTypes={[]} searchUrl={`/api/quizzes/${quiz.id}/title-search`}
       onSelect={setSelected} disabled={disabled || pending} inputName="quizAnswerMediaItemId" showSelectionSummary={false} />
     {selected ? <QuizSelectedEntry key={selected.id} quizId={quiz.id} mediaItemId={selected.id} /> : null}
-    {selected ? <div className="flex justify-center"><QuizGuessButton key={selected.id} titleId={selected.id} participantState={participant} disabled={disabled} onPendingChange={setPending} /></div> : null}
+    {selected ? <div className="flex justify-center"><QuizGuessButton key={selected.id} titleId={selected.id} participantState={participant} disabled={disabled} onVictory={onVictory} onPendingChange={setPending} /></div> : null}
   </div>;
 }

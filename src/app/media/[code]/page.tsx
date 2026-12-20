@@ -1,3 +1,6 @@
+import { randomInt } from "node:crypto";
+import { getMediaItemQuotes } from "@/db/queries/media-item-quotes";
+import { MediaItemQuotes } from "@/components/archive/media-item-quotes";
 import { getVisibleMusicDiscography } from "@/lib/media/music-discography-visibility";
 import { getFriendsWantingMediaItem } from "@/db/queries/author-media-statuses";
 import { FriendRatings } from "@/components/archive/friend-ratings";
@@ -105,8 +108,9 @@ export default async function MediaItemPage({ params, searchParams }: MediaItemP
   if (item.code !== code) permanentRedirect(`/media/${encodeURIComponent(item.code)}`);
 
   const mayManageFranchises = canManageFranchises(currentAuthor);
-  const [visibleTags, friendRatings, friendsWanting] = await Promise.all([
+  const [visibleTags, quotes, friendRatings, friendsWanting] = await Promise.all([
     getVisibleMediaItemTags(item.id, currentAuthor?.id),
+    getMediaItemQuotes(item.id),
     currentAuthor ? getFriendRatingsForMediaItem(item.id, currentAuthor.id) : Promise.resolve([]),
     currentAuthor ? getFriendsWantingMediaItem(item.id, currentAuthor.id) : Promise.resolve([]),
   ]);
@@ -266,6 +270,9 @@ export default async function MediaItemPage({ params, searchParams }: MediaItemP
           }
           partsSlot={partsUnderPoster ? null : partsSection}
           posterPartsSlot={partsUnderPoster ? partsSection : null}
+          quotesSlot={quotes.length ? (
+            <MediaItemQuotes key={item.id} quotes={quotes} initialIndex={randomInt(quotes.length)} />
+          ) : null}
           reviewsSlot={
             currentAuthor || reviews.length > 0 ? (
               <MediaItemReviews

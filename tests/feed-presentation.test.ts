@@ -1,4 +1,5 @@
 import "./fixtures/server-runtime";
+import type { EditorialCollectionGroupItem } from "../src/db/queries/editorial-collections";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FeedEventDescription } from "../src/app/feed/event-description";
@@ -158,4 +159,23 @@ test("wanted actions link to the event author's list, including grouped actions 
   }
   const anonymous = renderToStaticMarkup(createElement(FeedEventDescription, { item: { ...item, actorId: null } }));
   assert.doesNotMatch(anonymous, /\/wanted|mine=wanted/);
+});
+
+test("review tiles link to the review in both the feed and the homepage widget", () => {
+  const items = [{
+    key: "review-42", kind: "review", mediaItemId: 7, href: "/reviews/42", title: "Запись",
+    cursor: { at: "2026-11-07T08:00:00.000000Z", kind: 3, id: 42 },
+    actorName: null, actorId: null, imageUrl: null, score: null, partLabel: null, reviewTitle: "Рецензия",
+  } satisfies FeedItem];
+  const tiles = [{ mediaItemId: 7, currentAuthorStatus: null,
+    item: { code: "example", title: "Запись", mediaTypeName: "Фильм", currentAuthorScore: null },
+  } as EditorialCollectionGroupItem];
+  for (const view of [
+    createElement(FeedDayGroups, { items, tiles }),
+    createElement(ArchiveFeed, { items, tiles, currentAuthor: null }),
+  ]) {
+    const html = renderToStaticMarkup(view);
+    assert.ok(html.includes('href="/reviews/42"'));
+    assert.ok(!html.includes('href="/media/example"'));
+  }
 });

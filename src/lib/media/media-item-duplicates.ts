@@ -6,6 +6,7 @@ import { normalizeSearchText } from "@/lib/search/normalize";
 const DUPLICATE_ACKNOWLEDGEMENT_MAX_AGE_SECONDS = 30 * 60;
 
 export type MediaItemDuplicateCheckInput = {
+  platformIds?: number[];
   aliases?: string[];
   excludeMediaItemId?: number;
   mediaType: MediaType;
@@ -15,6 +16,7 @@ export type MediaItemDuplicateCheckInput = {
 };
 
 export type MediaItemDuplicateMatch = {
+  platformIds?: number[];
   aliases?: string[];
   id: number;
   code: string;
@@ -111,6 +113,9 @@ export function isExactMediaItemDuplicate(
     return false;
   }
 
+  if (input.mediaType === "game" && input.platformIds?.length && match.platformIds?.length &&
+    !input.platformIds.some((id) => match.platformIds!.includes(id))) return false;
+
   const inputTitles = getInputComparableTitles(input);
   const matchTitles = getMatchComparableTitles(match);
 
@@ -122,6 +127,7 @@ function getDuplicateAcknowledgementFingerprint(
   matches: MediaItemDuplicateMatch[],
 ) {
   return JSON.stringify({
+    platformIds: input.mediaType === "game" ? [...new Set(input.platformIds ?? [])].sort((a, b) => a - b) : [],
     mediaType: input.mediaType,
     title: normalizeMediaItemDuplicateTitle(input.title),
     originalTitle: normalizeMediaItemDuplicateTitle(input.originalTitle),

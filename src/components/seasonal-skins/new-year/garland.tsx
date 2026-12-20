@@ -42,17 +42,31 @@ export function Garland() {
   const [position, setPosition] = useState<Position | null>(null);
 
   useEffect(() => {
-    const logo = document.querySelector<HTMLElement>('[data-seasonal-anchor="logo"]');
-    const header = logo?.closest("header");
-    if (!logo || !header) return;
-    const measure = () => {
+    let logo: HTMLElement | null = null;
+    const resize = new ResizeObserver(() => {
+      const header = logo?.closest("header");
+      if (!logo || !header?.isConnected) return;
       const left = logo.getBoundingClientRect().left - header.getBoundingClientRect().left + 30;
       const width = header.clientWidth - left - bend;
       setPosition(width > 60 ? { header, left, width } : null);
+    });
+
+    // A refresh can replace the header without changing the pathname.
+    const attach = () => {
+      if (logo?.isConnected) return;
+      resize.disconnect();
+      logo = document.querySelector<HTMLElement>('[data-seasonal-anchor="logo"]');
+      const header = logo?.closest("header");
+      if (header) resize.observe(header);
+      else setPosition(null);
     };
-    const observer = new ResizeObserver(measure);
-    observer.observe(header);
-    return () => observer.disconnect();
+    const changes = new MutationObserver(attach);
+    changes.observe(document.body, { childList: true, subtree: true });
+    attach();
+    return () => {
+      changes.disconnect();
+      resize.disconnect();
+    };
   }, [pathname]);
 
   return position && createPortal(

@@ -272,6 +272,13 @@ export function MediaTitleCandidatePicker({
                     <span className="mt-1 block text-xs text-stone-500">
                       {getCandidateMeta(candidate)}
                     </span>
+                    {candidate.mediaType === "game" ? (
+                      <span className="mt-1 block whitespace-normal break-words text-xs text-stone-600">
+                        {candidate.platforms?.length
+                          ? candidate.platforms.join(" · ")
+                          : "Платформы не указаны"}
+                      </span>
+                    ) : null}
                   </span>
                 </button>
                 {candidate.provider === "google-books" ? (

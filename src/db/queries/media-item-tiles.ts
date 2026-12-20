@@ -46,6 +46,7 @@ export type MediaItemTileData = {
 export async function getMediaItemTilesByIds(
   mediaItemIds: readonly number[],
   currentAuthorId?: number,
+  executor: Pick<typeof db, "select"> = db,
 ): Promise<MediaItemTileData[]> {
   const uniqueMediaItemIds = [...new Set(mediaItemIds)];
 
@@ -53,7 +54,7 @@ export async function getMediaItemTilesByIds(
     return [];
   }
 
-  const rows = await db
+  const rows = await executor
     .select({
       averageScore: mediaItemAverageScoreSql,
       code: mediaItems.code,

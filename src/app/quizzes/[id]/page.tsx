@@ -31,8 +31,10 @@ export default async function QuizPage({ params, searchParams }: {
     getEffectiveMediaTypeOptions(author.id),
     getAdjacentQuizzes(new Date(detail.quiz.endsAt), quizId),
   ]);
+  const hideScores = detail.quiz.type === "guess-all" && !detail.quiz.config.showTotal && !detail.finished;
   const participants = await getAdminQuizParticipantPage({
     quizId,
+    hideScores,
     requestedPage: parsePage(Array.isArray(filters.page) ? filters.page[0] : filters.page),
     totalCount: statistics.totalCount,
   });
@@ -50,7 +52,7 @@ export default async function QuizPage({ params, searchParams }: {
               <span aria-hidden="true"> / </span>
               <Link href="/quizzes/archive" className="hover:text-red-950">Архив квизов</Link>
               <span aria-hidden="true"> / </span>
-              <span aria-current="page">Квиз №{quizId}</span>
+              <span aria-current="page">{detail.quiz.audioUrl ? "Угадай мелодию" : "Квиз"} №{quizId}</span>
             </nav>
             <QuizTimer endsAt={detail.quiz.endsAt} />
             </div>
@@ -64,7 +66,7 @@ export default async function QuizPage({ params, searchParams }: {
               )).map(({ name }) => name)}
             />
           </section>
-          <QuizDetailSidebar quizId={quizId} statistics={statistics} participants={participants} />
+          <QuizDetailSidebar hideScores={hideScores} quizId={quizId} statistics={statistics} participants={participants} />
         </div>
       </div>
     </main>

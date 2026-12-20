@@ -1,3 +1,5 @@
+import { previewSnowflake } from "../src/components/seasonal-skins/new-year/effects";
+import { parseEffects, chooseEffect } from "../src/lib/seasonal-skins/snowflake";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -82,4 +84,46 @@ describe("seasonal skins", () => {
       resolveSkinState(settings, startsAt),
     );
   });
+});
+
+it("validates snowflake probabilities and interval", () => {
+  const form = new FormData();
+  const valid = { fireworks: 33, postcard: 33, bonus: 34, interval: 1.2 };
+  for (const [key, value] of Object.entries(valid)) form.set(key, String(value));
+  assert.deepEqual(parseEffects(form), valid);
+  assert.equal(chooseEffect(0.33, true, valid), "postcard");
+  assert.equal(chooseEffect(0.66, true, valid), "bonus");
+  for (const interval of ["", "0.9", "1.25", "10.1"]) {
+    form.set("interval", interval);
+    assert.equal(parseEffects(form), null);
+  }
+  form.set("interval", "1");
+  for (const value of ["", "0", "35", "33.5", "-1", "101"]) {
+    form.set("bonus", value);
+    assert.equal(parseEffects(form), null);
+  }
+});
+
+it("preview only reads active participation, including first and repeated catches", async t => {
+  const effects = { fireworks: 0, postcard: 0, bonus: 100, interval: 1 };
+  let participant: object | null = null;
+  const request = t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "/api/quizzes/active/status");
+    assert.equal(init.method, "GET");
+    return Response.json({ participant });
+  });
+  const roll = () => previewSnowflake(new AbortController().signal, effects);
+  assert.equal((await roll()).effect, "fireworks");
+  const playing = { quizId: 7, type: "mosaic", completed: false, outcome: null, bonusPoints: 0 };
+  participant = playing;
+  const bonus = { effect: "bonus", quizId: 7, type: "mosaic", revived: false };
+  assert.deepEqual(await roll(), bonus);
+  assert.deepEqual(await roll(), bonus);
+  participant = { ...playing, bonusPoints: 1 };
+  assert.deepEqual(await roll(), bonus);
+  participant = { ...playing, completed: true, outcome: "exhausted" };
+  assert.deepEqual(await roll(), { ...bonus, revived: true });
+  participant = { ...playing, completed: true, outcome: "correct" };
+  assert.equal((await roll()).effect, "fireworks");
+  assert.equal(request.mock.callCount(), 6);
 });

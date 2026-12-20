@@ -178,6 +178,9 @@ async function fetchMediaTitleMetadata(
 }
 
 async function fetchLocalMediaDuplicates(input: {
+  metadataCandidateToken: string;
+  titleSourceToken: string;
+  sourceChanged: boolean;
   aliases: string[];
   mediaItemId?: number;
   mediaType: MediaType;
@@ -352,6 +355,9 @@ export function MediaItemForm({
   const selectedReleaseYear = /^\d+$/.test(releaseYear) ? Number(releaseYear) : null;
   const duplicateSearchInput = useMemo(
     () => ({
+      metadataCandidateToken,
+      titleSourceToken: selectedTitleSource?.token ?? "",
+      sourceChanged: hasSelectedNewTitleSource,
       aliases: aliases.map((alias) => alias.trim()),
       mediaItemId: values?.id,
       mediaType: selectedMediaType,
@@ -359,7 +365,7 @@ export function MediaItemForm({
       releaseYear: releaseYear.trim(),
       title: title.trim(),
     }),
-    [aliases, originalTitle, releaseYear, selectedMediaType, title, values?.id],
+    [metadataCandidateToken, selectedTitleSource?.token, hasSelectedNewTitleSource, aliases, originalTitle, releaseYear, selectedMediaType, title, values?.id],
   );
   const duplicateSearchKey = useMemo(
     () => JSON.stringify(duplicateSearchInput),

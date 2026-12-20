@@ -26,7 +26,7 @@ export function QuizDetailContent({ quiz, participant, finished, unavailableMedi
   function onTouchStart(event: TouchEvent) {
     if (event.touches.length !== 1) return;
     const target = event.target;
-    if (target instanceof Element && target.closest("input, textarea, select, button, a")) {
+    if (target instanceof Element && target.closest("input, textarea, select, button, a, [data-quiz-scroll]")) {
       swipeStart.current = null;
       return;
     }
@@ -48,11 +48,11 @@ export function QuizDetailContent({ quiz, participant, finished, unavailableMedi
     <div className="mb-5 grid shrink-0 grid-cols-[2.25rem_minmax(0,1fr)_2.25rem] items-center gap-2">
       <CarouselArrowButton direction="previous" size="default" className="disabled:invisible" aria-label="Предыдущий квиз" disabled={adjacent.previousId === null} onClick={() => openQuiz(adjacent.previousId)} />
       <div className="flex min-w-0 justify-center">
-        <div className="relative max-w-full">
-          <h1 id="quiz-title" className="media-carrier-font-pc-steam truncate text-center text-2xl sm:text-3xl">{showRules ? "Как играть" : "Квиз"}</h1>
+        <div className={quiz.audioUrl ? "relative max-w-full px-8" : "relative max-w-full"}>
+          <h1 id="quiz-title" className="media-carrier-font-pc-steam text-center text-2xl sm:text-3xl">{showRules ? "Как играть" : quiz?.hintFormat === "audio" ? "Угадай мелодию" : "Квиз"}</h1>
           <button type="button" onClick={() => setShowRules(value => !value)}
             aria-label={showRules ? "Назад к квизу" : "Открыть правила квиза"}
-            className="absolute right-full top-1/2 mr-1 grid size-9 -translate-y-1/2 place-items-center rounded-md text-stone-500 transition-colors hover:bg-stone-950/5 hover:text-stone-700">
+            className={`absolute ${quiz.audioUrl ? "left-0" : "right-full mr-1"} top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-md text-stone-500 transition-colors hover:bg-stone-950/5 hover:text-stone-700`}>
             {showRules ? <ArrowLeft className="size-5" /> : <CircleHelp className="size-5" />}
           </button>
         </div>

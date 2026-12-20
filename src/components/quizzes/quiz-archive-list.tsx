@@ -1,4 +1,4 @@
-import { Archive, CircleHelp, Trophy, Users } from "lucide-react";
+import { Archive, AudioLines, CircleHelp, Trophy, Users } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -67,7 +67,7 @@ export function QuizArchiveList({ items, showAllLink = true, breadcrumbs, fitRow
                     />
                   ) : (
                     <span className="grid h-14 w-20 shrink-0 place-items-center rounded-md border border-stone-400/30 bg-stone-300/35">
-                      {item.type === "classic" && item.question?.trim() ? (
+                      {item.audioUrl ? <AudioLines aria-hidden="true" className="size-8 text-red-950/70" /> : item.question?.trim() ? (
                         <CircleHelp className="size-9 text-stone-500" aria-hidden="true" />
                       ) : (
                         <Archive className="size-5 text-stone-500" aria-hidden="true" />
@@ -77,7 +77,7 @@ export function QuizArchiveList({ items, showAllLink = true, breadcrumbs, fitRow
 
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-2 text-sm leading-snug text-stone-950 sm:text-base">
-                      {item.question?.trim() || "Квиз без текстового вопроса"}
+                      {item.audioUrl ? ["Угадай мелодию", item.question?.trim()].filter(Boolean).join(" · ") : item.question?.trim() || "Квиз без текстового вопроса"}
                     </p>
                     {item.mediaTypes.length > 0 ? (
                       <div className="mt-1 flex flex-wrap gap-1">

@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { runInDomainEventTransaction } from "@/db/transaction";
-import { authors, mediaItems, mediaTypes, quizMediaTypes, quizParticipants, quizzes } from "@/db/schema";
+import { getQuizAnswerGroupsInput, saveQuizAnswerGroups, type QuizAnswerGroupInput } from "./quiz-answer-groups";
+import { quizAnswerGroups, authors, mediaItems, mediaTypes, quizMediaTypes, quizParticipants, quizzes } from "@/db/schema";
 import { containsNormalizedSearchSql } from "@/db/search";
 import { mediaItemSearchCondition } from "@/db/queries/media-item-search";
 import { mediaItemDisplayAliasesSql } from "@/db/queries/media-item-display-titles";
@@ -9,6 +10,7 @@ import { resolveMediaItemDisplayTitles } from "@/lib/media/display-titles";
 import { getMediaItemTilesByIds } from "@/db/queries/media-item-tiles";
 import { getAuthorMediaStatus } from "@/db/queries/author-media-statuses";
 import { PUBLISHED_PUBLICATION_STATUS } from "@/lib/media/publication-status";
+import { quizAudioFields, isQuizAudioObjectKey } from "@/lib/quizzes/audio";
 import { resolveQuizImageUrl } from "@/lib/quizzes/images";
 import { resolveCoverUrl } from "@/lib/services/minio";
 import { getEnabledMediaTypeCodes } from "@/db/queries/media-types";
@@ -17,9 +19,9 @@ import { ADMIN_QUIZ_PARTICIPANT_PAGE_SIZE, calculateUsedQuizAttempts, getAdminQu
 import { calculateQuizPoints, calculateAuthorQuizStatistics, hasAnsweredQuiz, getQuizState, isQuizMediaTypeAllowed, type ActiveQuiz, type QuizParticipantOutcome, type QuizParticipantState } from "@/lib/quizzes/model";
 
 import { transitionMosaic, type MosaicState } from "@/lib/quizzes/mosaic";
-import { QUIZ_MECHANICS, type QuizType } from "@/lib/quizzes/mechanics";
+import { QUIZ_MECHANICS, type QuizType, type GuessAllState } from "@/lib/quizzes/mechanics";
 
-export type QuizWriteInput = { type?: "classic" | "mosaic"; configVersion?: number; config?: { seed: number } | null; question: string | null; comment: string | null; imageObjectKey: string | null; answerMediaItemId: number; mediaTypes: string[]; startsAt: Date; endsAt: Date; attemptLimit: number; enabled: boolean };
+export type QuizWriteInput = { type?: QuizType; configVersion?: number; config?: { seed: number } | { showTotal: boolean } | null; answerGroups?: QuizAnswerGroupInput[]; question: string | null; comment: string | null; imageObjectKey: string | null; answerMediaItemId: number; mediaTypes: string[]; startsAt: Date; endsAt: Date; attemptLimit: number; enabled: boolean };
 
 async function mediaTypesForQuizIds(ids: number[]) {
   if (!ids.length) return new Map<number, string[]>();
@@ -42,7 +44,7 @@ async function answeredQuizIds(ids: number[]) {
   if (!ids.length) return new Set<number>();
   const rows = await db.selectDistinct({ quizId: quizParticipants.quizId }).from(quizParticipants).innerJoin(quizzes, eq(quizzes.id, quizParticipants.quizId)).where(and(
     inArray(quizParticipants.quizId, ids),
-    or(isNotNull(quizParticipants.outcome), lt(quizParticipants.attemptsRemaining, quizzes.attemptLimit)),
+    or(isNotNull(quizParticipants.outcome), lt(quizParticipants.attemptsRemaining, sql`${quizzes.attemptLimit} + ${quizParticipants.bonusPoints}`)),
   ));
   return new Set(rows.map((row) => row.quizId));
 }
@@ -61,9 +63,12 @@ export async function getAdminQuizzes(input: {
   const searchQuery = input.searchQuery?.trim() ?? "";
   const filters: SQL[] = [];
   if (input.type) filters.push(eq(quizzes.type, input.type));
+  const answerSearch = searchQuery ? mediaItemSearchCondition(searchQuery) : undefined;
   if (searchQuery) filters.push(or(
     containsNormalizedSearchSql(quizzes.question, searchQuery),
-    mediaItemSearchCondition(searchQuery),
+    answerSearch,
+    answerSearch && sql`${quizzes.id} in (select options.quiz_id from quiz_answer_options options
+      join media_items on media_items.id = options.media_item_id where ${answerSearch})`,
   )!);
   if (input.state === "disabled") filters.push(eq(quizzes.enabled, false));
   if (input.state === "scheduled") filters.push(and(eq(quizzes.enabled, true), gt(quizzes.startsAt, now))!);
@@ -75,7 +80,7 @@ export async function getAdminQuizzes(input: {
   const [{ totalCount }] = await db
     .select({ totalCount: sql<number>`count(*)::int` })
     .from(quizzes)
-    .innerJoin(mediaItems, eq(mediaItems.id, quizzes.answerMediaItemId))
+    .leftJoin(mediaItems, eq(mediaItems.id, quizzes.answerMediaItemId))
     .where(where);
   const totalPages = getTotalPages(totalCount, ADMIN_QUIZZES_PAGE_SIZE);
   const page = clampPage(input.page ?? 1, totalPages);
@@ -95,14 +100,14 @@ export async function getAdminQuizzes(input: {
       )`,
     })
     .from(quizzes)
-    .innerJoin(mediaItems, eq(mediaItems.id, quizzes.answerMediaItemId))
+    .leftJoin(mediaItems, eq(mediaItems.id, quizzes.answerMediaItemId))
     .where(where)
     .orderBy(desc(quizzes.startsAt), desc(quizzes.id))
     .limit(ADMIN_QUIZZES_PAGE_SIZE)
     .offset(getOffset(page, ADMIN_QUIZZES_PAGE_SIZE));
   const ids = rows.map(({ quiz }) => quiz.id); const [types, participantIds, answeredIds] = await Promise.all([mediaTypesForQuizIds(ids), participantQuizIds(ids), answeredQuizIds(ids)]);
   return {
-    items: rows.map(({ quiz, ...rest }) => ({ ...quiz, ...rest, mediaTypes: types.get(quiz.id) ?? [], hasAnswers: answeredIds.has(quiz.id), hasParticipants: participantIds.has(quiz.id), imageUrl: quiz.type === "mosaic" ? `/api/quizzes/${quiz.id}/image` : resolveQuizImageUrl(quiz.imageObjectKey), state: getQuizState(quiz, now) })),
+    items: rows.map(({ quiz, ...rest }) => ({ ...quiz, ...rest, answerMediaItemId: quiz.answerMediaItemId ?? 0, answerTitle: rest.answerTitle ?? "Несколько ответов", answerMediaType: rest.answerMediaType ?? "", mediaTypes: types.get(quiz.id) ?? [], hasAnswers: answeredIds.has(quiz.id), hasParticipants: participantIds.has(quiz.id), ...quizAudioFields(quiz.imageObjectKey), imageUrl: quiz.type === "mosaic" ? `/api/quizzes/${quiz.id}/image` : resolveQuizImageUrl(quiz.imageObjectKey), state: getQuizState(quiz, now) })),
     page,
     pageSize: ADMIN_QUIZZES_PAGE_SIZE,
     totalCount,
@@ -110,10 +115,10 @@ export async function getAdminQuizzes(input: {
   };
 }
 export async function getAdminQuizById(id: number) {
-  const [row] = await db.select({ quiz: quizzes, answerTitle: mediaItems.title, answerMediaType: mediaItems.mediaType }).from(quizzes).innerJoin(mediaItems, eq(mediaItems.id, quizzes.answerMediaItemId)).where(eq(quizzes.id, id)).limit(1);
+  const [row] = await db.select({ quiz: quizzes, answerTitle: mediaItems.title, answerMediaType: mediaItems.mediaType }).from(quizzes).leftJoin(mediaItems, eq(mediaItems.id, quizzes.answerMediaItemId)).where(eq(quizzes.id, id)).limit(1);
   if (!row) return null;
   const [types, participantIds, answeredIds] = await Promise.all([mediaTypesForQuizIds([id]), participantQuizIds([id]), answeredQuizIds([id])]);
-  return { ...row.quiz, answerTitle: row.answerTitle, answerMediaType: row.answerMediaType, mediaTypes: types.get(id) ?? [], hasAnswers: answeredIds.has(id), hasParticipants: participantIds.has(id), imageUrl: row.quiz.type === "mosaic" ? `/api/quizzes/${id}/image` : resolveQuizImageUrl(row.quiz.imageObjectKey) };
+  return { ...row.quiz, answerMediaItemId: row.quiz.answerMediaItemId ?? 0, answerTitle: row.answerTitle ?? "Несколько ответов", answerMediaType: row.answerMediaType ?? "", mediaTypes: types.get(id) ?? [], hasAnswers: answeredIds.has(id), hasParticipants: participantIds.has(id), ...quizAudioFields(row.quiz.imageObjectKey), imageUrl: row.quiz.type === "mosaic" ? `/api/quizzes/${id}/image` : resolveQuizImageUrl(row.quiz.imageObjectKey) };
 }
 
 export async function getAdminQuizContext(quizId: number) {
@@ -131,7 +136,7 @@ export async function getAdminQuizContext(quizId: number) {
       startsAt: quizzes.startsAt,
     })
     .from(quizzes)
-    .innerJoin(mediaItems, eq(mediaItems.id, quizzes.answerMediaItemId))
+    .leftJoin(mediaItems, eq(mediaItems.id, quizzes.answerMediaItemId))
     .where(eq(quizzes.id, quizId))
     .limit(1);
 
@@ -140,6 +145,9 @@ export async function getAdminQuizContext(quizId: number) {
   const { imageObjectKey, ...context } = row;
   return {
     ...context,
+    ...quizAudioFields(imageObjectKey),
+    answerTitle: context.answerTitle ?? "Несколько ответов",
+    answerCode: context.answerCode ?? "",
     imageUrl: row.type === "mosaic" ? `/api/quizzes/${quizId}/image` : resolveQuizImageUrl(imageObjectKey),
     state: getQuizState(row),
   };
@@ -147,13 +155,14 @@ export async function getAdminQuizContext(quizId: number) {
 
 export async function getAdminQuizAggregates(quizId: number) {
   const hasAnswered = sql<boolean>`(${quizParticipants.outcome} = 'correct' or case
+    when ${quizzes.type} = 'guess-all' then ((${quizParticipants.mechanicState}->>'points')::int + (${quizParticipants.mechanicState}->>'wrongAnswers')::int) > 0
     when ${quizzes.type} = 'mosaic' then coalesce((${quizParticipants.mechanicState}->>'wrongAnswers')::int, 0) > 0
-    else ${quizParticipants.attemptsRemaining} < ${quizzes.attemptLimit}
+    else ${quizParticipants.attemptsRemaining} < ${quizzes.attemptLimit} + ${quizParticipants.bonusPoints}
   end)`;
   const [row] = await db
     .select({
       averagePoints: sql<number | null>`(avg(coalesce(${quizParticipants.awardedPoints},
-        case when ${quizParticipants.outcome} = 'correct' then ${quizParticipants.attemptsRemaining} else 0 end))
+        case when ${quizzes.type} = 'guess-all' then (${quizParticipants.mechanicState}->>'points')::int + ${quizParticipants.bonusPoints} when ${quizParticipants.outcome} = 'correct' then ${quizParticipants.attemptsRemaining} else 0 end))
         filter (where ${hasAnswered}))::float`,
       answeredCount: sql<number>`count(*) filter (where ${hasAnswered})::int`,
       averageCorrectAnswerSeconds: sql<number | null>`(
@@ -161,6 +170,7 @@ export async function getAdminQuizAggregates(quizId: number) {
         filter (where ${quizParticipants.outcome} = 'correct')
       )::float`,
       correctCount: sql<number>`count(*) filter (where ${quizParticipants.outcome} = 'correct')::int`,
+      partialCount: sql<number>`count(*) filter (where ${quizParticipants.outcome} = 'partial')::int`,
       exhaustedCount: sql<number>`count(*) filter (where ${quizParticipants.outcome} = 'exhausted')::int`,
       inProgressCount: sql<number>`count(*) filter (where ${quizParticipants.outcome} is null)::int`,
       totalCount: sql<number>`count(*)::int`,
@@ -174,6 +184,7 @@ export async function getAdminQuizAggregates(quizId: number) {
     answeredCount: 0,
     averageCorrectAnswerSeconds: null,
     correctCount: 0,
+    partialCount: 0,
     exhaustedCount: 0,
     inProgressCount: 0,
     totalCount: 0,
@@ -182,6 +193,7 @@ export async function getAdminQuizAggregates(quizId: number) {
 
 export async function getAdminQuizParticipantPage(input: {
   quizId: number;
+  hideScores?: boolean;
   requestedPage: number;
   totalCount: number;
 }) {
@@ -196,6 +208,7 @@ export async function getAdminQuizParticipantPage(input: {
       mechanicState: quizParticipants.mechanicState,
       attemptLimit: quizzes.attemptLimit,
       attemptsRemaining: quizParticipants.attemptsRemaining,
+      bonusPoints: quizParticipants.bonusPoints,
       awardedPoints: quizParticipants.awardedPoints,
       completedAt: quizParticipants.completedAt,
       joinedAt: quizParticipants.joinedAt,
@@ -208,13 +221,13 @@ export async function getAdminQuizParticipantPage(input: {
     .innerJoin(quizzes, eq(quizzes.id, quizParticipants.quizId))
     .where(eq(quizParticipants.quizId, input.quizId))
     .orderBy(
-      sql`case
+      ...(input.hideScores ? [] : [sql`case
         when ${quizParticipants.outcome} = 'correct' then 1
         when ${quizParticipants.outcome} = 'exhausted' then 2
         else 3
       end`,
-      desc(sql`coalesce(${quizParticipants.awardedPoints}, 0)`),
-      asc(quizParticipants.completedAt),
+      desc(sql`coalesce(${quizParticipants.awardedPoints}, (${quizParticipants.mechanicState}->>'points')::int + ${quizParticipants.bonusPoints}, 0)`),
+      asc(quizParticipants.completedAt)]),
       asc(quizParticipants.joinedAt),
       asc(quizParticipants.authorId),
     )
@@ -224,15 +237,15 @@ export async function getAdminQuizParticipantPage(input: {
   return {
     items: rows.map((row) => {
       const outcome = row.outcome as QuizParticipantOutcome | null;
-      const participantState = { ...row, outcome };
+      const participantState = { ...row, attemptLimit: personalLimit(row), outcome };
 
       return {
         ...participantState,
-        points: hasAnsweredQuiz({ ...participantState, wrongAnswers: row.mechanicState?.wrongAnswers })
+        points: row.mechanicState && "points" in row.mechanicState ? row.mechanicState.points + row.bonusPoints : hasAnsweredQuiz({ ...participantState, wrongAnswers: row.mechanicState?.wrongAnswers })
           ? calculateQuizPoints(participantState) : null,
-        status: getAdminQuizParticipantStatus(participantState),
-        usedAttempts: row.type === "mosaic" ? row.mechanicState?.wrongAnswers ?? 0 : calculateUsedQuizAttempts(participantState),
-        openedCells: row.type === "mosaic" ? (row.mechanicState?.openedMask ?? 0).toString(2).replaceAll("0", "").length : 0,
+        status: row.type === "guess-all" && row.mechanicState && "points" in row.mechanicState && !row.mechanicState.points && !row.mechanicState.wrongAnswers && !outcome ? "not-started" as const : getAdminQuizParticipantStatus(participantState),
+        usedAttempts: row.type !== "classic" ? row.mechanicState?.wrongAnswers ?? 0 : calculateUsedQuizAttempts(participantState),
+        openedCells: row.type === "mosaic" && row.mechanicState && "openedMask" in row.mechanicState ? row.mechanicState.openedMask.toString(2).replaceAll("0", "").length : 0,
       };
     }),
     page,
@@ -242,16 +255,36 @@ export async function getAdminQuizParticipantPage(input: {
   };
 }
 async function assertInput(executor: Pick<typeof db, "select">, input: QuizWriteInput) {
+  if (isQuizAudioObjectKey(input.imageObjectKey) && (input.type ?? "classic") !== "classic") throw new Error("invalid-quiz");
   if (!QUIZ_MECHANICS[input.type ?? "classic"].validateConfig(input.config)) throw new Error("invalid-quiz");
-  if ((input.type ?? "classic") === "mosaic" && (!input.imageObjectKey || !input.config || !Number.isInteger(input.config.seed) || input.config.seed < 0 || input.config.seed > 4294967295)) throw new Error("invalid-quiz");
+  if ((input.type ?? "classic") === "mosaic" && (!input.imageObjectKey || !input.config || !("seed" in input.config) || !Number.isInteger(input.config.seed) || input.config.seed < 0 || input.config.seed > 4294967295)) throw new Error("invalid-quiz");
   if ((input.type ?? "classic") === "classic" && input.config != null) throw new Error("invalid-quiz");
   if (input.configVersion !== undefined && input.configVersion !== 1) throw new Error("invalid-quiz");
-  if ((!input.question?.trim() && !input.imageObjectKey) || input.mediaTypes.length === 0 || (input.comment?.length ?? 0) > 2000 || input.startsAt >= input.endsAt || !Number.isSafeInteger(input.attemptLimit) || input.attemptLimit < 1 || input.attemptLimit > 10) throw new Error("invalid-quiz");
+  if ((!input.question?.trim() && !input.imageObjectKey) || input.mediaTypes.length === 0 || (input.comment?.length ?? 0) > 2000 || input.startsAt >= input.endsAt || !Number.isSafeInteger(input.attemptLimit) || (input.type === "guess-all" ? input.attemptLimit < 2 : input.attemptLimit < 1 || input.attemptLimit > 10)) throw new Error("invalid-quiz");
+  if (input.type === "guess-all") {
+    if (input.answerGroups && input.answerGroups.length !== input.attemptLimit) throw new Error("invalid-quiz");
+    return;
+  }
   const [answer] = await executor.select({ mediaType: mediaItems.mediaType }).from(mediaItems).innerJoin(mediaTypes, eq(mediaTypes.code, mediaItems.mediaType)).where(and(eq(mediaItems.id, input.answerMediaItemId), eq(mediaItems.publicationStatus, PUBLISHED_PUBLICATION_STATUS), eq(mediaTypes.isPubliclyAvailable, true))).limit(1);
   if (!answer || !isQuizMediaTypeAllowed(input.mediaTypes, answer.mediaType)) throw new Error("invalid-answer");
 }
 export async function createQuiz(input: QuizWriteInput) {
-  return db.transaction(async (tx) => { await assertInput(tx, input); const [row] = await tx.insert(quizzes).values({ type: input.type ?? "classic", configVersion: 1, config: input.config ?? null, publishedAt: input.type === "mosaic" && input.enabled ? new Date() : null, question: input.question, comment: input.comment, imageObjectKey: input.imageObjectKey, answerMediaItemId: input.answerMediaItemId, startsAt: input.startsAt, endsAt: input.endsAt, attemptLimit: input.attemptLimit, enabled: input.enabled }).returning(); if (input.mediaTypes.length > 0) await tx.insert(quizMediaTypes).values(input.mediaTypes.map((mediaType) => ({ quizId: row!.id, mediaType }))); return row!; });
+  return db.transaction(async (tx) => {
+    await assertInput(tx, input);
+    const [row] = await tx.insert(quizzes).values({
+      type: input.type ?? "classic", configVersion: 1, config: input.config ?? null,
+      publishedAt: input.type === "mosaic" && input.enabled ? new Date() : null,
+      question: input.question, comment: input.comment, imageObjectKey: input.imageObjectKey,
+      answerMediaItemId: input.type === "guess-all" ? null : input.answerMediaItemId,
+      startsAt: input.startsAt, endsAt: input.endsAt, attemptLimit: input.attemptLimit, enabled: input.enabled,
+    }).returning();
+    if (input.type === "guess-all") {
+      if (!input.answerGroups) throw new Error("invalid-quiz");
+      await saveQuizAnswerGroups(tx, row!.id, input.answerGroups, input.mediaTypes);
+    }
+    if (input.mediaTypes.length > 0) await tx.insert(quizMediaTypes).values(input.mediaTypes.map((mediaType) => ({ quizId: row!.id, mediaType })));
+    return row!;
+  });
 }
 export async function updateQuiz(id: number, input: QuizWriteInput) {
   return db.transaction(async (tx) => {
@@ -263,22 +296,39 @@ export async function updateQuiz(id: number, input: QuizWriteInput) {
       || currentMediaTypes.some(({ mediaType }) => !input.mediaTypes.includes(mediaType));
     if (current.type === "mosaic" && current.publishedAt && (current.type !== (input.type ?? "classic") || current.answerMediaItemId !== input.answerMediaItemId || mediaTypesChanged || JSON.stringify(current.config) !== JSON.stringify(input.config ?? null) || current.imageObjectKey !== input.imageObjectKey)) throw new Error("answer-configuration-locked");
     if (current.type !== (input.type ?? "classic")) {
+      if (current.type === "guess-all" && current.publishedAt) throw new Error("answer-configuration-locked");
       const [participant] = await tx.select({ authorId: quizParticipants.authorId }).from(quizParticipants).where(eq(quizParticipants.quizId, id)).limit(1);
       if (participant) throw new Error("answer-configuration-locked");
     }
-    const answerConfigurationChanged = current.answerMediaItemId !== input.answerMediaItemId || mediaTypesChanged;
+    if (input.type === "guess-all") {
+      const [joined] = await tx.select({ id: quizParticipants.authorId }).from(quizParticipants).where(eq(quizParticipants.quizId, id)).limit(1);
+      if ((joined || current.publishedAt) && (input.answerGroups || mediaTypesChanged || input.question !== current.question ||
+          input.imageObjectKey !== current.imageObjectKey || JSON.stringify(current.config) !== JSON.stringify(input.config))) {
+        throw new Error("answer-configuration-locked");
+      }
+      if (!input.answerGroups && (current.type !== "guess-all" || mediaTypesChanged || current.attemptLimit !== input.attemptLimit)) throw new Error("invalid-quiz");
+      if (input.answerGroups) {
+        await saveQuizAnswerGroups(tx, id, input.answerGroups, input.mediaTypes);
+      } else if (input.enabled && !current.enabled && !current.publishedAt) {
+        await saveQuizAnswerGroups(tx, id, await getQuizAnswerGroupsInput(tx, id), input.mediaTypes);
+      }
+    } else if (current.type === "guess-all") {
+      await tx.delete(quizAnswerGroups).where(eq(quizAnswerGroups.quizId, id));
+    }
+    const answerConfigurationChanged = current.answerMediaItemId !== (input.type === "guess-all" ? null : input.answerMediaItemId) || mediaTypesChanged;
     if (current.attemptLimit !== input.attemptLimit) {
+      if (current.type === "guess-all" && current.publishedAt) throw new Error("answer-configuration-locked");
       const [participant] = await tx.select({ authorId: quizParticipants.authorId }).from(quizParticipants).where(eq(quizParticipants.quizId, id)).limit(1);
       if (participant) throw new Error("attempt-limit-locked");
     }
     if (answerConfigurationChanged) {
       const [answer] = await tx.select({ authorId: quizParticipants.authorId }).from(quizParticipants).where(and(
         eq(quizParticipants.quizId, id),
-        or(isNotNull(quizParticipants.outcome), lt(quizParticipants.attemptsRemaining, current.attemptLimit)),
+        or(isNotNull(quizParticipants.outcome), lt(quizParticipants.attemptsRemaining, sql`${current.attemptLimit} + ${quizParticipants.bonusPoints}`)),
       )).limit(1);
       if (answer) throw new Error("answer-configuration-locked");
     }
-    const [row] = await tx.update(quizzes).set({ type: input.type ?? "classic", configVersion: 1, config: input.config ?? null, publishedAt: (input.type ?? "classic") === "mosaic" ? current.publishedAt ?? (input.enabled ? new Date() : null) : null, question: input.question, comment: input.comment, imageObjectKey: input.imageObjectKey, answerMediaItemId: input.answerMediaItemId, startsAt: input.startsAt, endsAt: input.endsAt, attemptLimit: input.attemptLimit, enabled: input.enabled, updatedAt: new Date() }).where(eq(quizzes.id, id)).returning();
+    const [row] = await tx.update(quizzes).set({ type: input.type ?? "classic", configVersion: 1, config: input.config ?? null, publishedAt: input.type === "guess-all" ? current.publishedAt : (input.type ?? "classic") === "mosaic" ? current.publishedAt ?? (input.enabled ? new Date() : null) : null, question: input.question, comment: input.comment, imageObjectKey: input.imageObjectKey, answerMediaItemId: input.type === "guess-all" ? null : input.answerMediaItemId, startsAt: input.startsAt, endsAt: input.endsAt, attemptLimit: input.attemptLimit, enabled: input.enabled, updatedAt: new Date() }).where(eq(quizzes.id, id)).returning();
     await tx.delete(quizMediaTypes).where(eq(quizMediaTypes.quizId, id));
     if (input.mediaTypes.length > 0) await tx.insert(quizMediaTypes).values(input.mediaTypes.map((mediaType) => ({ quizId: id, mediaType })));
     return row!;
@@ -289,10 +339,24 @@ export async function setQuizEnabled(id: number, enabled: boolean) {
   return db.transaction(async (tx) => {
     const [current] = await tx.select().from(quizzes).where(eq(quizzes.id, id)).limit(1).for("update");
     if (!current) return null;
-    const [row] = await tx.update(quizzes).set({ enabled, publishedAt: current.type === "mosaic" ? current.publishedAt ?? (enabled ? new Date() : null) : null, updatedAt: new Date() }).where(eq(quizzes.id, id)).returning();
+    if (enabled && !current.enabled && current.type === "guess-all" && !current.publishedAt) {
+      const types = await tx.select().from(quizMediaTypes).where(eq(quizMediaTypes.quizId, id));
+      await saveQuizAnswerGroups(tx, id, await getQuizAnswerGroupsInput(tx, id), types.map(t => t.mediaType));
+    }
+    const [row] = await tx.update(quizzes).set({ enabled, publishedAt: current.type === "guess-all" ? current.publishedAt : current.type === "mosaic" ? current.publishedAt ?? (enabled ? new Date() : null) : null, updatedAt: new Date() }).where(eq(quizzes.id, id)).returning();
     return row ?? null;
   });
 }
+function publicQuizSettings(row: Pick<typeof quizzes.$inferSelect, "type" | "config" | "configVersion" | "attemptLimit">, joined: boolean) {
+  const { configVersion, attemptLimit, config } = row;
+  if (row.type === "guess-all") {
+    const showTotal = !!config && "showTotal" in config && config.showTotal;
+    return { type: row.type, configVersion, config: { showTotal }, attemptLimit: showTotal ? attemptLimit : 0 } as const;
+  }
+  if (row.type === "mosaic") return { type: row.type, configVersion, config: joined && config && "seed" in config ? config : null, attemptLimit } as const;
+  return { type: row.type, configVersion, config: null, attemptLimit } as const;
+}
+
 export async function getActiveQuiz(now?: Date): Promise<ActiveQuiz | null> {
   const currentTime = now ?? sql`now()`;
   const [quiz] = await db.select().from(quizzes).where(and(eq(quizzes.enabled, true), lte(quizzes.startsAt, currentTime), gt(quizzes.endsAt, currentTime))).orderBy(asc(quizzes.endsAt), asc(quizzes.id)).limit(1);
@@ -300,16 +364,14 @@ export async function getActiveQuiz(now?: Date): Promise<ActiveQuiz | null> {
   const types = await mediaTypeOptionsForQuiz(quiz.id);
   return {
     id: quiz.id,
-    type: quiz.type,
-    configVersion: quiz.configVersion,
-    config: null,
+    ...publicQuizSettings(quiz, false),
+    ...quizAudioFields(quiz.imageObjectKey),
     question: quiz.question,
     imageUrl: quiz.type === "mosaic" ? null : resolveQuizImageUrl(quiz.imageObjectKey),
     mediaTypes: types.map(({ code }) => code),
     mediaTypeOptions: types,
     startsAt: quiz.startsAt.toISOString(),
     endsAt: quiz.endsAt.toISOString(),
-    attemptLimit: quiz.attemptLimit,
   };
 }
 export async function isQuizParticipant(quizId: number, authorId: number) {
@@ -335,7 +397,7 @@ export async function joinActiveQuiz(authorId: number, now?: Date) {
   const enabledMediaTypeCodes = new Set(await getEnabledMediaTypeCodes(authorId));
   const joined = await db.transaction(async (tx) => {
     const currentTime = now ?? sql`now()`;
-    const [active] = await tx.select({ id: quizzes.id, type: quizzes.type, attemptLimit: quizzes.attemptLimit }).from(quizzes).where(and(eq(quizzes.enabled, true), lte(quizzes.startsAt, currentTime), gt(quizzes.endsAt, currentTime))).orderBy(asc(quizzes.endsAt), asc(quizzes.id)).limit(1).for("update");
+    const [active] = await tx.select({ id: quizzes.id, type: quizzes.type, publishedAt: quizzes.publishedAt, attemptLimit: quizzes.attemptLimit }).from(quizzes).where(and(eq(quizzes.enabled, true), lte(quizzes.startsAt, currentTime), gt(quizzes.endsAt, currentTime))).orderBy(asc(quizzes.endsAt), asc(quizzes.id)).limit(1).for("update");
     if (!active) return "missing" as const;
     const allowedTypes = await tx
       .select({ mediaType: quizMediaTypes.mediaType })
@@ -344,7 +406,10 @@ export async function joinActiveQuiz(authorId: number, now?: Date) {
     if (allowedTypes.length === 0 || allowedTypes.some(({ mediaType }) => !enabledMediaTypeCodes.has(mediaType))) {
       return "ineligible" as const;
     }
-    await tx.insert(quizParticipants).values({ quizId: active.id, authorId, attemptsRemaining: active.attemptLimit, mechanicState: QUIZ_MECHANICS[active.type].createState(active.attemptLimit) }).onConflictDoNothing();
+    if (active.type === "guess-all" && !active.publishedAt) {
+      await tx.update(quizzes).set({ publishedAt: sql`coalesce(${quizzes.publishedAt},now())` }).where(eq(quizzes.id,active.id));
+    }
+    await tx.insert(quizParticipants).values({ quizId: active.id, authorId, attemptsRemaining: active.type === "guess-all" ? 0 : active.attemptLimit, mechanicState: QUIZ_MECHANICS[active.type].createState(active.attemptLimit) }).onConflictDoNothing();
     return "joined" as const;
   });
   if (joined !== "joined") return { kind: joined };
@@ -365,18 +430,39 @@ export async function resetQuizParticipant(quizId: number, authorId: number) {
   });
 }
 
-function mapParticipantState(row: { quizId: number; attemptLimit: number; attemptsRemaining: number; outcome: string | null; type?: "classic" | "mosaic"; mechanicState?: MosaicState | null; revision?: number; awardedPoints?: number | null }): QuizParticipantState {
-  return { type: row.type ?? "classic", mosaic: row.mechanicState ?? null, revision: row.revision ?? 0, awardedPoints: row.awardedPoints ?? null, quizId: row.quizId, attemptLimit: row.attemptLimit, attemptsRemaining: row.attemptsRemaining, completed: row.outcome !== null, outcome: row.outcome as QuizParticipantState["outcome"], points: calculateQuizPoints({ ...row, outcome: row.outcome as QuizParticipantOutcome | null }) };
+function personalLimit(row: { type?: QuizType; attemptLimit: number; bonusPoints?: number }) {
+  // Guess-all counts answer groups, including the hidden-total sentinel of zero.
+  return row.type === "guess-all" ? row.attemptLimit : row.attemptLimit + (row.bonusPoints ?? 0);
+}
+
+export function mapParticipantState(row: {
+  bonusPoints?: number;
+  quizId: number; attemptLimit: number; attemptsRemaining: number; outcome: string | null;
+  type?: QuizType; mechanicState?: MosaicState | GuessAllState | null; revision?: number; awardedPoints?: number | null;
+}): QuizParticipantState {
+  const state = row.mechanicState;
+  const outcome = row.outcome as QuizParticipantOutcome | null;
+  const progress = state && "points" in state ? state : null;
+  return {
+    type: row.type ?? "classic", quizId: row.quizId, revision: row.revision ?? 0,
+    bonusPoints: row.bonusPoints ?? 0, attemptLimit: personalLimit(row), attemptsRemaining: row.attemptsRemaining,
+    mosaic: state && "openedMask" in state ? state : null,
+    ...(progress ? { lockedUntil: progress.lockedUntil } : {}),
+    completed: outcome !== null, outcome, awardedPoints: row.awardedPoints ?? null,
+    points: progress?.points ?? calculateQuizPoints({ ...row, outcome }),
+  };
 }
 
 export async function getActiveQuizParticipantState(authorId: number, now?: Date): Promise<QuizParticipantState | null> {
   const currentTime = now ?? sql`now()`;
-  const [row] = await db.select({ type: quizzes.type, mechanicState: quizParticipants.mechanicState, revision: quizParticipants.revision, awardedPoints: quizParticipants.awardedPoints, quizId: quizzes.id, attemptLimit: quizzes.attemptLimit, attemptsRemaining: quizParticipants.attemptsRemaining, outcome: quizParticipants.outcome }).from(quizzes).innerJoin(quizParticipants, and(eq(quizParticipants.quizId, quizzes.id), eq(quizParticipants.authorId, authorId))).where(and(eq(quizzes.enabled, true), lte(quizzes.startsAt, currentTime), gt(quizzes.endsAt, currentTime))).orderBy(asc(quizzes.endsAt), asc(quizzes.id)).limit(1);
-  return row ? mapParticipantState(row) : null;
+  const [row] = await db.select({ type: quizzes.type, config: quizzes.config, configVersion: quizzes.configVersion, mechanicState: quizParticipants.mechanicState, revision: quizParticipants.revision, bonusPoints: quizParticipants.bonusPoints, awardedPoints: quizParticipants.awardedPoints, quizId: quizzes.id, attemptLimit: quizzes.attemptLimit, attemptsRemaining: quizParticipants.attemptsRemaining, outcome: quizParticipants.outcome }).from(quizzes).innerJoin(quizParticipants, and(eq(quizParticipants.quizId, quizzes.id), eq(quizParticipants.authorId, authorId))).where(and(eq(quizzes.enabled, true), lte(quizzes.startsAt, currentTime), gt(quizzes.endsAt, currentTime))).orderBy(asc(quizzes.endsAt), asc(quizzes.id)).limit(1);
+  return row ? mapParticipantState({ ...row, ...publicQuizSettings(row, true) }) : null;
 }
+const publishedScores = sql`(${quizzes.type} <> 'guess-all' or ${quizzes.endsAt} <= now() or ${quizzes.config}->>'showTotal' = 'true')`;
+
 export async function getAuthorQuizStatistics(authorId: number) {
-  const rows = await db.select({ type: quizzes.type, mechanicState: quizParticipants.mechanicState, awardedPoints: quizParticipants.awardedPoints, outcome: quizParticipants.outcome, attemptsRemaining: quizParticipants.attemptsRemaining, attemptLimit: quizzes.attemptLimit, durationSeconds: sql<number>`extract(epoch from (${quizParticipants.completedAt} - ${quizzes.startsAt}))::float` }).from(quizParticipants).innerJoin(quizzes, eq(quizzes.id, quizParticipants.quizId)).where(and(eq(quizParticipants.authorId, authorId), isNotNull(quizParticipants.completedAt), isNotNull(quizParticipants.outcome))).orderBy(asc(quizParticipants.completedAt), asc(quizParticipants.quizId));
-  return calculateAuthorQuizStatistics(rows.map((row) => ({ ...row, wrongAnswers: row.mechanicState?.wrongAnswers, outcome: row.outcome as QuizParticipantOutcome })));
+  const rows = await db.select({ type: quizzes.type, mechanicState: quizParticipants.mechanicState, bonusPoints: quizParticipants.bonusPoints, awardedPoints: quizParticipants.awardedPoints, outcome: quizParticipants.outcome, attemptsRemaining: quizParticipants.attemptsRemaining, attemptLimit: quizzes.attemptLimit, durationSeconds: sql<number>`extract(epoch from (${quizParticipants.completedAt} - ${quizzes.startsAt}))::float` }).from(quizParticipants).innerJoin(quizzes, eq(quizzes.id, quizParticipants.quizId)).where(and(eq(quizParticipants.authorId, authorId), isNotNull(quizParticipants.completedAt), isNotNull(quizParticipants.outcome), publishedScores)).orderBy(asc(quizParticipants.completedAt), asc(quizParticipants.quizId));
+  return calculateAuthorQuizStatistics(rows.map((row) => ({ ...row, attemptLimit: personalLimit(row), wrongAnswers: row.mechanicState?.wrongAnswers, outcome: row.outcome as QuizParticipantOutcome })));
 }
 export async function getQuizLeaderboard(limit = 5, offset = 0) {
   return db
@@ -384,13 +470,13 @@ export async function getQuizLeaderboard(limit = 5, offset = 0) {
       authorAvatarObjectKey: authors.avatarObjectKey,
       authorId: authors.id,
       authorName: authors.name,
-      totalPoints: sql<number>`sum(coalesce(${quizParticipants.awardedPoints}, 0))::int`,
+      totalPoints: sql<number>`sum(coalesce(${quizParticipants.awardedPoints}, 0))::float`,
       totalTimeSeconds: sql<number>`sum(extract(epoch from (${quizParticipants.completedAt} - ${quizParticipants.joinedAt}))) filter (where ${quizParticipants.outcome} = 'correct')::float`,
     })
     .from(quizParticipants)
     .innerJoin(authors, eq(authors.id, quizParticipants.authorId))
     .innerJoin(quizzes, eq(quizzes.id, quizParticipants.quizId))
-    .where(and(isNotNull(quizParticipants.completedAt), isNotNull(quizParticipants.outcome)))
+    .where(and(isNotNull(quizParticipants.completedAt), isNotNull(quizParticipants.outcome), publishedScores))
     .groupBy(authors.id, authors.name, authors.avatarObjectKey)
     .having(sql`sum(coalesce(${quizParticipants.awardedPoints}, 0)) > 0`)
     .orderBy(
@@ -411,7 +497,7 @@ export async function getQuizLeaderboardPage(requestedPage = 1) {
     .from(quizParticipants)
     .innerJoin(authors, eq(authors.id, quizParticipants.authorId))
     .innerJoin(quizzes, eq(quizzes.id, quizParticipants.quizId))
-    .where(and(isNotNull(quizParticipants.completedAt), isNotNull(quizParticipants.outcome)))
+    .where(and(isNotNull(quizParticipants.completedAt), isNotNull(quizParticipants.outcome), publishedScores))
     .groupBy(authors.id)
     .having(sql`sum(coalesce(${quizParticipants.awardedPoints}, 0)) > 0`)
     .as("leaderboard_authors");
@@ -474,6 +560,7 @@ export async function getQuizById(id: number, authorId: number) {
     db.select({
       mechanicState: quizParticipants.mechanicState,
       revision: quizParticipants.revision,
+      bonusPoints: quizParticipants.bonusPoints,
       awardedPoints: quizParticipants.awardedPoints,
       quizId: quizParticipants.quizId,
       attemptsRemaining: quizParticipants.attemptsRemaining,
@@ -484,19 +571,19 @@ export async function getQuizById(id: number, authorId: number) {
   ]);
   const quiz: ActiveQuiz = {
     id: row.id,
-    ...(row.type === "mosaic" ? { type: "mosaic" as const, configVersion: row.configVersion, config: participantRow ? row.config : null } : { type: "classic" as const, configVersion: row.configVersion, config: null }),
+    ...publicQuizSettings(row, !!participantRow),
+    ...quizAudioFields(row.imageObjectKey),
     question: row.question,
     imageUrl: row.type === "mosaic" ? (participantRow || row.endsAt.getTime() <= Date.now() ? `/api/quizzes/${row.id}/image` : null) : resolveQuizImageUrl(row.imageObjectKey),
     startsAt: row.startsAt.toISOString(),
     endsAt: row.endsAt.toISOString(),
-    attemptLimit: row.attemptLimit,
     mediaTypes: types.map(({ code }) => code),
     mediaTypeOptions: types,
   };
   return {
     quiz,
     finished: row.endsAt.getTime() <= Date.now(),
-    participant: participantRow ? mapParticipantState({ ...participantRow, type: row.type, attemptLimit: row.attemptLimit }) : null,
+    participant: participantRow ? mapParticipantState({ ...participantRow, type: row.type, attemptLimit: quiz.attemptLimit }) : null,
   };
 }
 
@@ -578,6 +665,7 @@ export async function getQuizArchive(limit = 5, now?: Date, offset = 0) {
 
   return quizRows.map(({ imageObjectKey, ...quiz }) => ({
     ...quiz,
+    ...quizAudioFields(imageObjectKey),
     imageUrl: quiz.type === "mosaic" ? null : resolveQuizImageUrl(imageObjectKey),
     mediaTypes: mediaTypesByQuizId.get(quiz.id) ?? [],
     participantCount: participantsByQuizId.get(quiz.id)?.participantCount ?? 0,
@@ -597,7 +685,7 @@ export async function checkQuizGuess(titleId: number, authorId: number, now?: Da
     const correct = quiz.answerMediaItemId === titleId;
     const attemptsRemaining = correct ? participant.attemptsRemaining : participant.attemptsRemaining - 1;
     const outcome = correct ? "correct" as const : attemptsRemaining === 0 ? "exhausted" as const : null;
-    const [updated] = await tx.update(quizParticipants).set({ attemptsRemaining, awardedPoints: outcome ? (correct ? attemptsRemaining : 0) : null, outcome, completedAt: outcome ? new Date() : null }).where(and(eq(quizParticipants.quizId, quiz.id), eq(quizParticipants.authorId, authorId))).returning();
+    const [updated] = await tx.update(quizParticipants).set({ revision: participant.revision + 1, attemptsRemaining, awardedPoints: outcome ? (correct ? attemptsRemaining : 0) : null, outcome, completedAt: outcome ? new Date() : null }).where(and(eq(quizParticipants.quizId, quiz.id), eq(quizParticipants.authorId, authorId))).returning();
     if (outcome) {
       await appendEvent({
         actorAuthorId: authorId,
@@ -661,14 +749,14 @@ export async function getQuizAnswerEntry(mediaItemId: number, mediaTypeFilter: r
   ]);
   return items[0] ? { mediaItemId: visible.id, item: items[0], currentAuthorStatus } : null;
 }
-export async function isAssignedQuizImageObjectKey(key: string) { const [row] = await db.select({ id: quizzes.id }).from(quizzes).where(and(eq(quizzes.imageObjectKey, key), eq(quizzes.type, "classic"))).limit(1); return Boolean(row); }
+export async function isAssignedQuizImageObjectKey(key: string) { const [row] = await db.select({ id: quizzes.id }).from(quizzes).where(and(eq(quizzes.imageObjectKey, key), inArray(quizzes.type, ["classic", "guess-all"]))).limit(1); return Boolean(row); }
 export async function isActiveQuizImageObjectKey(key: string) {
   const [row] = await db
     .select({ id: quizzes.id })
     .from(quizzes)
     .where(and(
       eq(quizzes.imageObjectKey, key),
-      eq(quizzes.type, "classic"),
+      inArray(quizzes.type, ["classic", "guess-all"]),
       eq(quizzes.enabled, true),
       lte(quizzes.startsAt, sql`now()`),
       gt(quizzes.endsAt, sql`now()`),
@@ -693,7 +781,7 @@ export async function performMosaicQuizAction(quizId: number, authorId: number, 
     if (!participant) return { kind: "not-participant" as const };
     const publicState = () => mapParticipantState({ ...participant, type: "mosaic", attemptLimit: quiz.attemptLimit });
     const state = participant.mechanicState;
-    if (!state) throw new Error("missing-mosaic-state");
+    if (!state || !("openedMask" in state)) throw new Error("missing-mosaic-state");
     if (state.processedActions.includes(command.actionId)) return { kind: "result" as const, correct: participant.outcome === "correct", participant: publicState() };
     if (participant.revision !== command.revision) return { kind: "conflict" as const, participant: publicState() };
     if (participant.outcome) return { kind: "completed" as const, participant: publicState() };

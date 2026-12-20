@@ -820,6 +820,9 @@ export function AdminMediaForm({
 
         {shouldCheckDuplicates ? <div className="md:col-span-2">
           <MediaItemDuplicateCheck
+            metadataCandidateToken={metadataCandidateToken}
+            titleSourceToken={selectedTitleSource?.token ?? ""}
+            sourceChanged={hasSelectedNewTitleSource}
             mediaItemId={values?.id}
             mediaType={selectedMediaType}
             title={title}

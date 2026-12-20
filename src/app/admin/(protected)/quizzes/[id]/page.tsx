@@ -52,6 +52,7 @@ const QUIZ_STATE_VARIANTS: Record<QuizState, "default" | "outline" | "positive" 
 const PARTICIPANT_STATUS_LABELS: Record<AdminQuizParticipantStatus, string> = {
   answering: "Отвечает",
   correct: "Ответил правильно",
+  partial: "Завершил частично",
   exhausted: "Попытки исчерпаны",
   "not-started": "Ещё не отвечал",
 };
@@ -62,6 +63,7 @@ const PARTICIPANT_STATUS_VARIANTS: Record<
 > = {
   answering: "warning",
   correct: "positive",
+  partial: "outline",
   exhausted: "destructive",
   "not-started": "outline",
 };
@@ -112,7 +114,7 @@ export default async function AdminQuizResultsPage({
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Результаты квиза"
-        description={quiz.question ?? "Квиз с изображением"}
+        description={quiz.audioUrl ? "Угадай мелодию" : quiz.question ?? "Квиз с изображением"}
         aside={(
           <Link className={buttonVariants({ variant: "outline" })} href="/admin/quizzes">
             <ArrowLeft />
@@ -129,8 +131,9 @@ export default async function AdminQuizResultsPage({
           </div>
           <h3 className="mt-4 text-xs font-medium uppercase tracking-[0.12em] text-stone-500">Вопрос</h3>
           <p className="mt-2 whitespace-pre-wrap text-lg font-medium leading-7 text-stone-950">
-            {quiz.question ?? "Только изображение"}
+            {quiz.question ?? (quiz.audioUrl ? "Только аудио" : "Только изображение")}
           </p>
+          {quiz.audioUrl ? <audio controls preload="metadata" src={quiz.audioUrl} className="max-w-full" /> : null}
           {quiz.imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -142,11 +145,11 @@ export default async function AdminQuizResultsPage({
         </div>
         <dl className="grid content-start gap-4 border-t border-stone-100 pt-4 text-sm lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
           <div>
-            <dt className="text-xs font-medium uppercase tracking-[0.12em] text-stone-500">Правильный ответ</dt>
+            <dt className="text-xs font-medium uppercase tracking-[0.12em] text-stone-500">{quiz.type === "guess-all" ? "Правильные ответы" : "Правильный ответ"}</dt>
             <dd className="mt-1">
-              <Link className="font-medium underline underline-offset-2" href={`/media/${quiz.answerCode}`}>
+              {quiz.type === "guess-all" ? <Link className="font-medium underline underline-offset-2" href={`/admin/quizzes/${quizId}/edit`}>Посмотреть все ({quiz.attemptLimit})</Link> : <Link className="font-medium underline underline-offset-2" href={`/media/${quiz.answerCode}`}>
                 {quiz.answerTitle}
-              </Link>
+              </Link>}
             </dd>
           </div>
           <div>
@@ -156,7 +159,7 @@ export default async function AdminQuizResultsPage({
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium uppercase tracking-[0.12em] text-stone-500">{quiz.type === "mosaic" ? "Бюджет очков" : "Лимит попыток"}</dt>
+            <dt className="text-xs font-medium uppercase tracking-[0.12em] text-stone-500">{quiz.type === "guess-all" ? "Максимум очков" : quiz.type === "mosaic" ? "Бюджет очков" : "Лимит попыток"}</dt>
             <dd className="mt-1 tabular-nums text-stone-700">{quiz.attemptLimit}</dd>
           </div>
         </dl>
@@ -167,7 +170,7 @@ export default async function AdminQuizResultsPage({
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <StatisticCard label="Участники" value={aggregates.totalCount} />
           <StatisticCard label="Ответили правильно" value={aggregates.correctCount} />
-          <StatisticCard label="Исчерпали попытки" value={aggregates.exhaustedCount} />
+          {quiz.type === "guess-all" ? <StatisticCard label="Завершили частично" value={aggregates.partialCount} /> : <StatisticCard label="Исчерпали попытки" value={aggregates.exhaustedCount} />}
           <StatisticCard label="Продолжают отвечать" value={aggregates.inProgressCount} />
           <StatisticCard
             label="Среднее время правильного ответа"
@@ -209,11 +212,11 @@ export default async function AdminQuizResultsPage({
                   </div>
 
                   <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-                    <div><dt className="text-xs text-stone-500">Очки</dt><dd className="mt-0.5 tabular-nums text-stone-800">{participant.points ?? "—"}</dd></div>
+                    <div><dt className="text-xs text-stone-500">Очки</dt><dd className="mt-0.5 tabular-nums text-stone-800">{participant.points ?? "—"}{participant.bonusPoints > 0 && <span className="ml-1 text-xs font-medium text-amber-800" title="Получен бонус снежинки">❄ +1</span>}</dd></div>
                     <div>
-                      <dt className="text-xs text-stone-500">{quiz.type === "mosaic" ? "Открытия / ошибки" : "Попытки"}</dt>
+                      <dt className="text-xs text-stone-500">{quiz.type === "guess-all" ? "Ошибки" : quiz.type === "mosaic" ? "Открытия / ошибки" : "Попытки"}</dt>
                       <dd className="mt-0.5 tabular-nums text-stone-800">
-                        {quiz.type === "mosaic" ? `${participant.openedCells} / ${participant.usedAttempts}` : `${participant.usedAttempts} из ${participant.attemptLimit}`}
+                        {quiz.type === "guess-all" ? participant.usedAttempts : quiz.type === "mosaic" ? `${participant.openedCells} / ${participant.usedAttempts}` : `${participant.usedAttempts} из ${participant.attemptLimit}`}
                       </dd>
                     </div>
                     <div>
@@ -255,7 +258,7 @@ export default async function AdminQuizResultsPage({
                     <TH className="w-[14%]">Автор</TH>
                     <TH className="w-[14%]">Статус</TH>
                     <TH className="w-[6%]">Очки</TH>
-                    <TH className="w-[8%]">{quiz.type === "mosaic" ? "Открытия / ошибки" : "Попытки"}</TH>
+                    <TH className="w-[8%]">{quiz.type === "guess-all" ? "Ошибки" : quiz.type === "mosaic" ? "Открытия / ошибки" : "Попытки"}</TH>
                     <TH className="w-[15%]">Вошёл</TH>
                     <TH className="w-[15%]">Завершил</TH>
                     <TH className="w-[15%]">От старта</TH>
@@ -284,9 +287,9 @@ export default async function AdminQuizResultsPage({
                           {participant.type === "mosaic" && participant.status === "exhausted" ? "Очки закончились" : PARTICIPANT_STATUS_LABELS[participant.status]}
                         </Badge>
                       </TD>
-                      <TD className="tabular-nums">{participant.points ?? "—"}</TD>
+                      <TD className="tabular-nums">{participant.points ?? "—"}{participant.bonusPoints > 0 && <span className="ml-1 text-xs font-medium text-amber-800" title="Получен бонус снежинки">❄ +1</span>}</TD>
                       <TD className="tabular-nums">
-                        {quiz.type === "mosaic" ? `${participant.openedCells} / ${participant.usedAttempts}` : `${participant.usedAttempts} из ${participant.attemptLimit}`}
+                        {quiz.type === "guess-all" ? participant.usedAttempts : quiz.type === "mosaic" ? `${participant.openedCells} / ${participant.usedAttempts}` : `${participant.usedAttempts} из ${participant.attemptLimit}`}
                       </TD>
                       <TD className="text-xs tabular-nums text-stone-600">
                         {formatDateTime(participant.joinedAt)}

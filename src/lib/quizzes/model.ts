@@ -8,16 +8,19 @@ export type QuizState = "scheduled" | "active" | "finished" | "disabled";
 export type ActiveQuiz = {
   id: number;
   question: string | null;
+  hintFormat?: "image" | "audio";
+  audioUrl?: string | null;
   imageUrl: string | null;
   mediaTypes: MediaType[];
   mediaTypeOptions?: { code: MediaType; name: string }[];
   startsAt: string;
   endsAt: string;
   attemptLimit: number;
-} & ({ type?: "classic"; config?: null; configVersion?: number } | { type: "mosaic"; config: { seed: number } | null; configVersion: number });
+} & ({ type: "guess-all"; config: {showTotal: boolean}; configVersion: number } | { type?: "classic"; config?: null; configVersion?: number } | { type: "mosaic"; config: { seed: number } | null; configVersion: number });
 export type ActiveQuizContext = Pick<ActiveQuiz, "id" | "mediaTypes">;
-export type QuizParticipantOutcome = "correct" | "exhausted";
+export type QuizParticipantOutcome = "correct" | "exhausted" | "partial";
 export type QuizParticipantState = {
+  bonusPoints: number;
   quizId: number;
   attemptLimit: number;
   attemptsRemaining: number;
@@ -26,6 +29,7 @@ export type QuizParticipantState = {
   points: number;
   type?: QuizType;
   revision?: number;
+  lockedUntil?: string | null;
   mosaic?: MosaicState | null;
   awardedPoints?: number | null;
 };
@@ -91,7 +95,7 @@ export function hasAnsweredQuiz(input: {
   wrongAnswers?: number;
 }) {
   if (input.outcome === "correct") return true;
-  return input.type === "mosaic"
+  return input.type === "mosaic" || input.type === "guess-all"
     ? (input.wrongAnswers ?? 0) > 0
     : input.attemptsRemaining < input.attemptLimit;
 }
@@ -120,6 +124,8 @@ export function calculateAuthorQuizStatistics(rows: readonly {
       bestCorrectStreak = Math.max(bestCorrectStreak, currentCorrectStreak);
       if (QUIZ_MECHANICS[row.type ?? "classic"].isFirstAnswer(row)) firstTryCorrectCount += 1;
       totalPoints += calculateQuizPoints(row);
+    } else if (row.outcome === "partial") {
+      totalPoints += row.awardedPoints ?? 0;
     } else {
       currentCorrectStreak = 0;
     }

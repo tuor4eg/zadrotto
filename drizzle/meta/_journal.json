@@ -295,6 +295,41 @@
       "when": 1797163866091,
       "tag": "0041_seasonal_skin_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797229397217,
+      "tag": "0042_guess_all_quizzes",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797357553677,
+      "tag": "0043_media_item_quotes",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797360151938,
+      "tag": "0044_new_year_quote_tags",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797366567865,
+      "tag": "0045_quiz_bonus",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797367173796,
+      "tag": "0046_snowflake_effects",
+      "breakpoints": true
     }
   ]
 }

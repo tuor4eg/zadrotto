@@ -87,3 +87,88 @@ body:has(> .snowfall) [data-seasonal-brand]::after {
   from { opacity: 0.55; }
   to { opacity: 0.95; }
 }
+
+.snowflake {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 75;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  filter: drop-shadow(0 1px 2px #367abb) drop-shadow(0 0 4px #80deff);
+}
+
+.snowflake:is(:hover, :focus-visible) {
+  background: #64ceff55;
+}
+
+.snowflake:focus-visible {
+  outline: 2px solid white;
+}
+
+body:has(> .snowfall) [data-seasonal-event="new-year"] {
+  display: contents;
+}
+
+body:has(> .snowfall) [data-ornament] {
+  position: absolute;
+  inset: -10px 0 0;
+  background: url("./ornament.svg") center / contain no-repeat;
+  filter: drop-shadow(0 2px 4px #ffb13c55);
+  transform-origin: center top;
+  pointer-events: none;
+}
+
+body:has(> .snowfall) [data-ornament]::after {
+  content: "";
+  position: absolute;
+  inset: 14px 3px 2px;
+  border-radius: 50%;
+  background: linear-gradient(115deg, transparent 40%, #fff9da99 50%, transparent 60%) 100% 0 / 300% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body:has(> .snowfall) [data-ornament]::after {
+    animation: glint 6s ease-in-out infinite;
+  }
+
+  body:has(> .snowfall) a:is(:hover, :focus-visible) [data-ornament] {
+    animation: swing .85s ease-in-out;
+    filter: drop-shadow(0 1px 6px #ffc459aa);
+  }
+
+  body:has(> .snowfall) [data-gold-sparks] {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    color: #ffe599;
+    box-shadow: 0 -21px, 13px -13px, 22px 0, 15px 16px, 0 19px, -14px 15px, -23px 0, -16px -16px;
+    pointer-events: none;
+    animation: sparks .48s ease-out both;
+  }
+}
+
+@keyframes glint {
+  0%, 78% { background-position: 100% 0; }
+  100% { background-position: 0 0; }
+}
+
+@keyframes swing {
+  20% { transform: rotate(12deg); }
+  45% { transform: rotate(-9deg); }
+  70% { transform: rotate(5deg); }
+  90% { transform: rotate(-2deg); }
+}
+
+@keyframes sparks {
+  from { transform: scale(.65); }
+  to { transform: scale(1.65); opacity: 0; }
+}

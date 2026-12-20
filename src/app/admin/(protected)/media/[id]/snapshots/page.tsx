@@ -1,3 +1,4 @@
+import { musicBrainzSnapshotSource } from "@/lib/providers/musicbrainz-adapter";
 import { getSavedMangaUpdatesBundle } from "@/lib/providers/mangaupdates-service";
 import { getSavedAniListMetadataBundle, getAniListMetadataComparison } from "@/lib/providers/anilist-metadata-service";
 import { getSavedComicVineBundle, isComicVineSnapshotSupported } from "@/lib/providers/comic-vine-service";
@@ -12,7 +13,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdminUser } from "@/lib/auth/admin-auth";
 import { Alert } from "@/components/ui/alert";
-import { getEntitySnapshotHeaders } from "@/db/queries/provider-snapshots";
+import { getEntitySnapshotHeaders, getProviderSnapshot } from "@/db/queries/provider-snapshots";
 import { getBookSnapshotRun } from "@/db/queries/provider-snapshot-run";
 import { getCurrentBookPrimarySnapshot, getRawEntitySnapshot, getSavedBookBundle, isBookSnapshotProvider } from "@/lib/providers/book-service";
 import { getSavedTmdbFilmBundle, getTmdbFilmMigrationComparison, isTmdbFilmSnapshotSupported } from "@/lib/providers/tmdb-film-service";
@@ -84,7 +85,10 @@ export default async function SnapshotPage({ params, searchParams }: {
     try { mangaBundle = await getSavedMangaUpdatesBundle(id, metadata.sourceExternalId); }
     catch { /* A missing snapshot can be obtained with the existing controls. */ }
   }
-  const primary = manga ? mangaBundle?.primary ?? null : roblox ? robloxBundle?.primary ?? null : comic ? comicBundle?.primary ?? null : boardgame ? bggBundle?.primary ?? null : game ? gameBundle?.primary ?? null : animeMetadataSource ? animeMetadataBundle?.primary ?? null : anime ? animeSnapshot : savedPrimary;
+  const music = item.mediaType === "music";
+  const musicSource = music && musicBrainzSnapshotSource(metadata?.sourceProvider, metadata?.sourceExternalId, metadata?.facts.musicBrainzWork === true);
+  const musicSnapshot = musicSource ? await getProviderSnapshot(musicSource) : null;
+  const primary = music ? musicSnapshot : manga ? mangaBundle?.primary ?? null : roblox ? robloxBundle?.primary ?? null : comic ? comicBundle?.primary ?? null : boardgame ? bggBundle?.primary ?? null : game ? gameBundle?.primary ?? null : animeMetadataSource ? animeMetadataBundle?.primary ?? null : anime ? animeSnapshot : savedPrimary;
   if (query.snapshot && (!Number.isSafeInteger(Number(query.snapshot)) || Number(query.snapshot) <= 0)) notFound();
   const selected = query.snapshot ? primary?.id === Number(query.snapshot) ? primary : await getRawEntitySnapshot(Number(query.snapshot), id) : null;
   if (query.snapshot && !selected) notFound();
@@ -151,6 +155,14 @@ export default async function SnapshotPage({ params, searchParams }: {
       <p>Связи записи сохранены. Проверьте данные перед включением применения изменений.</p>
       <ul className="list-disc space-y-1 pl-5">{run.payload.checkpoint!.diagnostics!.filter(item => item.id === id).flatMap(item => item.codes).map(code => <li key={code}>{run.payload.mediaType === "boardgame" ? bggSnapshotDiagnosticMessage(code) : gameSnapshotDiagnosticMessage(code)}</li>)}</ul>
     </section>}
+    {music ? (
+      <Alert variant={primary ? "success" : musicSource ? "default" : "warning"}>
+        {primary ? <><strong>Данные MusicBrainz сохранены.</strong> {primary.resourceType === "artist" ? "Исполнитель" : "Группа релизов"} · получены {formatTime(primary.fetchedAt)}.</>
+          : musicSource ? "Для выбранного источника MusicBrainz пока нет сохранённых данных."
+          : "Выберите исполнителя или произведение MusicBrainz в редакторе."}
+        {" "}<Link className="underline" href={`/admin/media/${id}/edit`}>Открыть редактор</Link>
+      </Alert>
+    ) : <>
     <Alert variant={primary ? "success" : "default"}>
       {primary ? <><strong>Данные провайдера сохранены.</strong> {primary.providerCode === "anilist" ? COVER_PROVIDER_LABELS.anilist : isBookSnapshotProvider(primary.providerCode) ? COVER_PROVIDER_LABELS[primary.providerCode] : primary.providerCode} · получены {formatTime(primary.fetchedAt)}.</>
         : outcome?.active ? <><strong>Данные ещё не сохранены.</strong> Получение уже запущено — дождитесь результата.</>
@@ -160,6 +172,7 @@ export default async function SnapshotPage({ params, searchParams }: {
     {comicBundle && !comicBundle.issue && <Alert variant="warning">Данные первого выпуска отсутствуют. Существующие создатели выпуска сохранятся; повторите получение данных.</Alert>}
     <ProviderSnapshotControls mediaItemId={id} provider={manga ? "mangaupdates" : roblox ? "roblox" : comic ? "comic-vine" : boardgame ? "bgg" : game ? metadata?.sourceProvider as "igdb" | "rawg" : anime ? "anilist" : tmdbFilm || tmdbSeries ? "tmdb" : undefined} mediaType={manga ? "manga" : roblox ? "roblox" : comic ? "comic" : boardgame ? "boardgame" : game ? "game" : anime ? "anime" : tmdbSeries ? "series" : tmdbFilm ? "film" : "book"} animeSnapshot={animeMetadataSource ? "metadata" : "creators"} showActions canProcess={canProcess} busy={Boolean(outcome?.active) || !supported} />
     {comparisonWarning && <Alert variant="warning">{comparisonWarning}</Alert>}
+    </>}
     {supported && primary && !canProcess && !outcome?.active && <Alert variant="warning">
       Основной ответ сохранён, но полный комплект не удалось подготовить. Получите данные повторно.
     </Alert>}
@@ -217,8 +230,10 @@ export default async function SnapshotPage({ params, searchParams }: {
       </div>
       <p className="text-sm text-stone-600">{selected
         ? "Полные сохранённые данные провайдера без сокращений. Просмотр не меняет запись."
+        : music ? "Краткая сводка по источнику MusicBrainz."
         : animeMetadataSource || boardgame || game || tmdbFilm || tmdbSeries ? "Краткая сводка: текущие и предлагаемые характеристики записи и расхождения." : "Краткая сводка: текущие участники записи, участники из данных провайдера и расхождения."}</p>
-      {selected || comparison || metadataComparison || animeComparison ? <SnapshotJsonViewer key={selected ? `${selected.id}:${selected.payloadHash}` : "summary"} value={selected ? selected.payload : metadataComparison ?? animeComparison ?? comparison} />
+      {!selected && musicSnapshot ? <SnapshotJsonViewer value={{ resourceType: musicSnapshot.resourceType, externalId: musicSnapshot.externalId, apiMethod: musicSnapshot.apiMethod }} />
+        : selected || comparison || metadataComparison || animeComparison ? <SnapshotJsonViewer key={selected ? `${selected.id}:${selected.payloadHash}` : "summary"} value={selected ? selected.payload : metadataComparison ?? animeComparison ?? comparison} />
         : <p className="text-sm text-stone-500">Краткие данные пока недоступны.</p>}
       {headers.length > 0 && <div className="space-y-2 text-sm">
         <p className="font-medium">Сохранённые данные по отдельным ресурсам</p>

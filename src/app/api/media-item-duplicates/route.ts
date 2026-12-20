@@ -1,3 +1,4 @@
+import { resolveDuplicatePlatformIds } from "@/lib/media/duplicate-platforms";
 import { NextResponse } from "next/server";
 
 import { findPublishedMediaItemDuplicateCandidates } from "@/db/queries/media-items";
@@ -13,6 +14,9 @@ import { normalizeMediaItemTitleAliases } from "@/lib/media/title-aliases";
 import { isMediaTypeCode } from "@/lib/media/types";
 
 type MediaItemDuplicatesRequestBody = {
+  metadataCandidateToken?: unknown;
+  titleSourceToken?: unknown;
+  sourceChanged?: unknown;
   aliases?: unknown;
   mediaItemId?: unknown;
   mediaType?: unknown;
@@ -93,13 +97,21 @@ export async function POST(request: Request) {
     mediaType,
     releaseYear: normalizeOptionalReleaseYear(body.releaseYear),
   };
+  const platformIds = await resolveDuplicatePlatformIds({
+    mediaType,
+    mediaItemId: input.excludeMediaItemId,
+    metadataCandidateToken: normalizeOptionalString(body.metadataCandidateToken),
+    titleSourceToken: normalizeOptionalString(body.titleSourceToken),
+    sourceChanged: body.sourceChanged === true,
+  });
+  const checkedInput = { ...input, platformIds };
   const matches = await findPublishedMediaItemDuplicateCandidates(input);
-  const exactMatches = matches.filter((match) => isExactMediaItemDuplicate(input, match));
+  const exactMatches = matches.filter((match) => isExactMediaItemDuplicate(checkedInput, match));
   const possibleMatches = matches.filter((match) => !exactMatches.includes(match));
   const acknowledgementToken =
     possibleMatches.length > 0
       ? createMediaItemDuplicateAcknowledgementToken({
-          form: input,
+          form: checkedInput,
           matches: possibleMatches,
         })
       : "";

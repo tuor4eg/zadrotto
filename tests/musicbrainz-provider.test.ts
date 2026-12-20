@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeMusicBrainzSource, describeMusicBrainzReleaseSource, normalizeMusicBrainzArtist, normalizeMusicBrainzAlbum, type MusicBrainzArtist, type MusicBrainzAlbum } from "@/lib/providers/musicbrainz-adapter";
+import { musicBrainzSnapshotSource, describeMusicBrainzSource, describeMusicBrainzReleaseSource, normalizeMusicBrainzArtist, normalizeMusicBrainzAlbum, type MusicBrainzArtist, type MusicBrainzAlbum } from "@/lib/providers/musicbrainz-adapter";
 const artistId = "83d91898-7763-47d7-b03b-b92132375c47";
 const releaseId = "00000000-0000-0000-0000-000000000001";
 const coverId = "00000000-0000-0000-0000-000000000002";
@@ -42,4 +42,12 @@ test("only distinct Russian aliases enrich artist names", () => {
         { id: artistId, name: "The Pink Floyd", locale: "en" },
     ] });
     assert.deepEqual(result.fields?.aliases, ["Пинк Флойд"]);
+});
+
+test("music snapshot lookup uses the current artist or work anchor only", () => {
+    assert.deepEqual(musicBrainzSnapshotSource("musicbrainz", artistId.toUpperCase(), false), describeMusicBrainzSource(artistId));
+    assert.deepEqual(musicBrainzSnapshotSource("musicbrainz", releaseId, true), describeMusicBrainzSource(releaseId, "release-group"));
+    assert.equal(musicBrainzSnapshotSource("tmdb", artistId, false), null);
+    assert.equal(musicBrainzSnapshotSource("musicbrainz", null, true), null);
+    assert.equal(musicBrainzSnapshotSource("musicbrainz", "invalid", false), null);
 });

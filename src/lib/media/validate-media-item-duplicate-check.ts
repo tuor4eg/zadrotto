@@ -1,3 +1,4 @@
+import { resolveDuplicatePlatformIds } from "./duplicate-platforms";
 import { findPublishedMediaItemDuplicateCandidates } from "@/db/queries/media-items";
 import {
   isExactMediaItemDuplicate,
@@ -15,6 +16,13 @@ export async function validateMediaItemDuplicateCheck(
   formData: FormData,
   input: MediaItemDuplicateCheckInput,
 ) {
+  input = { ...input, platformIds: await resolveDuplicatePlatformIds({
+    mediaType: input.mediaType,
+    mediaItemId: input.excludeMediaItemId,
+    metadataCandidateToken: getFormString(formData, "metadataCandidateToken"),
+    titleSourceToken: getFormString(formData, "metadataTitleSourceToken"),
+    sourceChanged: getFormString(formData, "metadataSourceChanged") === "1",
+  }) };
   const matches = await findPublishedMediaItemDuplicateCandidates(input);
   const exactMatches = matches.filter((match) => isExactMediaItemDuplicate(input, match));
 

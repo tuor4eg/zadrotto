@@ -9,7 +9,8 @@ import type { EditorialCollectionGroupItem } from "@/db/queries/editorial-collec
 import { useDemoMediaOverlay } from "@/lib/user-state/use-demo-media-overlay";
 import { useUserStateMode } from "@/lib/user-state/use-demo-profile";
 
-export function EditorialEntryGroupTile({ item, currentAuthorStatus, currentAuthor, ratingAuthor, horizontalScroll = true, showMetadata = true, showDemoRating = true }: Omit<EditorialCollectionGroupItem, "mediaItemId"> & {
+export function EditorialEntryGroupTile({ item, href = `/media/${item.code}`, currentAuthorStatus, currentAuthor, ratingAuthor, horizontalScroll = true, showMetadata = true, showDemoRating = true }: Omit<EditorialCollectionGroupItem, "mediaItemId"> & {
+  href?: string;
   currentAuthor: boolean;
   ratingAuthor: { name: string; code: string } | null;
   horizontalScroll?: boolean;
@@ -21,7 +22,7 @@ export function EditorialEntryGroupTile({ item, currentAuthorStatus, currentAuth
   const demoOverlay = useDemoMediaOverlay(item.code, item.currentAuthorScore, currentAuthorStatus);
   const score = mode === "demo" ? (showDemoRating ? demoOverlay.score : null) : item.currentAuthorScore;
   const status = mode === "demo" ? demoOverlay.status : currentAuthorStatus;
-  const tileProps = { item, href: `/media/${item.code}`, currentAuthorScore: score, onRatingClick: () => setRatingRequest((request) => request + 1) };
+  const tileProps = { item, href, currentAuthorScore: score, onRatingClick: () => setRatingRequest((request) => request + 1) };
 
   return <div className="grid gap-2">
     {mode === "plain"

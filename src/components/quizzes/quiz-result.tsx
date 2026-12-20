@@ -3,6 +3,7 @@ import { Trophy } from "lucide-react";
 import type { QuizParticipantState } from "@/lib/quizzes/model";
 
 export function QuizResult({ participant }: { participant: QuizParticipantState }) {
+  const score = participant.awardedPoints ?? participant.points + (participant.type === "guess-all" ? participant.bonusPoints : 0);
   const correct = participant.outcome === "correct";
 
   return (
@@ -28,11 +29,16 @@ export function QuizResult({ participant }: { participant: QuizParticipantState 
       <div className="min-w-0">
         <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-amber-950/55">Ваш результат</p>
         <p className="mt-0.5 break-words text-lg leading-tight text-stone-950 sm:text-2xl">
-          {correct ? "Вы ответили правильно!" : participant.type === "mosaic" ? "Очки закончились" : "Вы исчерпали попытки"}
+          {participant.type === "guess-all" ? (correct ? "Вы угадали все ответы!" : "Время вышло") : correct ? "Вы ответили правильно!" : participant.type === "mosaic" ? "Очки закончились" : "Вы исчерпали попытки"}
         </p>
         <p className="mt-1 break-words text-sm leading-snug text-stone-800 sm:text-lg">
-          {correct ? `Очков: ${participant.points}` : "Повезёт в следующий раз"}
+          {correct || participant.type === "guess-all" ? `Очков: ${score}` : "Повезёт в следующий раз"}
         </p>
+        {participant.bonusPoints > 0 && (
+          <p className="text-sm font-semibold text-amber-800">
+            {participant.type === "guess-all" ? "В том числе +1 за снежинку" : "Использован бонус снежинки"}
+          </p>
+        )}
       </div>
     </div>
   );

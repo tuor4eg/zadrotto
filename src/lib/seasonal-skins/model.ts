@@ -1,7 +1,10 @@
+import type { SnowflakeSettings } from "./snowflake";
+
 export const SKIN_NAMES = { "new-year": "Новый год" } as const;
 export type SeasonalSkinId = keyof typeof SKIN_NAMES;
 
 export type SeasonalSkinSettings = {
+  snowflakeEffects?: SnowflakeSettings | null;
   enabled: boolean;
   skinId: string | null;
   startsAt: Date | null;
@@ -9,6 +12,7 @@ export type SeasonalSkinSettings = {
 };
 
 export type SeasonalSkinState = {
+  snowflakeEffects?: SnowflakeSettings;
   activeSkinId: SeasonalSkinId | null;
   nextTransitionAt: string | null;
   serverTime: string;

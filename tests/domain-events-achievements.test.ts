@@ -131,8 +131,8 @@ describe("achievement consumer", () => {
     assert.throws(() => quizCorrect?.parseParams({ seriesId: 42 }));
     assert.throws(() => quizWin?.parseParams(null));
     assert.throws(() => confirmedBugReports?.parseParams({ unsupported: true }));
-    assert.deepEqual(quizCorrect?.eventTypes, ["quiz.completed"]);
-    assert.deepEqual(quizWin?.eventTypes, ["quiz.completed"]);
+    assert.deepEqual(quizCorrect?.eventTypes, ["quiz.completed", "quiz.answer.found"]);
+    assert.deepEqual(quizWin?.eventTypes, ["quiz.completed", "quiz.answer.found"]);
     assert.deepEqual(confirmedBugReports?.eventTypes, ["bug-report.confirmed"]);
   });
 
@@ -154,7 +154,7 @@ describe("achievement consumer", () => {
     const legacyWinMechanic = catalogSource.slice(catalogSource.indexOf('code: "quiz.win.count"'));
     assert.match(legacyWinMechanic, /evaluateBatch: \(input\) => evaluateQuizCount\(/);
     assert.doesNotMatch(legacyWinMechanic, /Количество побед в квизах/);
-    assert.match(catalogSource, /inner join \$\{mediaItems\} on \$\{mediaItems\.id\} = \$\{quizzes\.answerMediaItemId\}/);
+    assert.match(catalogSource, /left join \$\{mediaItems\} on \$\{mediaItems\.id\} = \$\{quizzes\.answerMediaItemId\}/);
     assert.match(catalogSource, /mediaItems\.mediaType} = \$\{instance\.mediaType}/);
     assert.match(catalogSource, /group by \$\{quizParticipants\.authorId\}/);
     assert.doesNotMatch(catalogSource, /for \(const authorId of input\.authorIds\)/);

@@ -1078,8 +1078,13 @@ export async function findPublishedMediaItemDuplicateCandidates(
   const condition = mediaItemDuplicateSearchCondition(input);
   if (!condition) return [];
   const matches = await publishedDuplicateCandidatesQuery(condition, 0, input.mediaType, input.excludeMediaItemId);
+  const links = input.mediaType === "game" && matches.length
+    ? await db.select({ mediaItemId: mediaItemPlatforms.mediaItemId, platformId: mediaItemPlatforms.platformId })
+      .from(mediaItemPlatforms).where(inArray(mediaItemPlatforms.mediaItemId, matches.map((match) => match.id)))
+    : [];
   return matches.map(({ id, code, title, originalTitle, aliases, mediaType, releaseYear }) =>
-    ({ id, code, title, originalTitle, aliases, mediaType, releaseYear }));
+    ({ id, code, title, originalTitle, aliases, mediaType, releaseYear,
+      platformIds: links.filter((link) => link.mediaItemId === id).map((link) => link.platformId) }));
 }
 
 const DUPLICATE_BATCH_SIZE = 10;

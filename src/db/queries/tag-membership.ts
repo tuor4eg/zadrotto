@@ -37,8 +37,9 @@ export function publicTagMembershipSql(mediaItemId: SQLWrapper, tagId: SQLWrappe
 }
 
 /** All public pairs, aggregated once for dictionary lists and navigation visibility. */
-export function publicTagPairsSql() {
+export function publicTagPairsSql(tagIds?: readonly number[]) {
   return sql`select assignment.media_item_id, assignment.tag_id from media_item_tags assignment
     inner join authors tag_author on tag_author.id = assignment.author_id
+    ${tagIds ? sql`where assignment.tag_id = any(${sql.param([...tagIds])}::int[])` : sql.empty()}
     group by assignment.media_item_id, assignment.tag_id having ${publicTagThresholdSql()}`;
 }

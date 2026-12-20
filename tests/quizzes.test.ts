@@ -36,18 +36,18 @@ describe("quizzes", () => {
       "24 авг. 2026 г., 12:00",
     );
   });
-  it("defaults a new quiz to consecutive Moscow noons", () => {
+  it("defaults a new quiz to 22:00 today through 22:00 tomorrow in Moscow", () => {
     assert.deepEqual(getDefaultQuizPeriod(new Date("2026-08-24T08:59:59.000Z")), {
-      startsAt: new Date("2026-08-24T09:00:00.000Z"),
-      endsAt: new Date("2026-08-25T09:00:00.000Z"),
+      startsAt: new Date("2026-08-24T19:00:00.000Z"),
+      endsAt: new Date("2026-08-25T19:00:00.000Z"),
     });
-    assert.deepEqual(getDefaultQuizPeriod(new Date("2026-08-24T09:00:00.000Z")), {
-      startsAt: new Date("2026-08-25T09:00:00.000Z"),
-      endsAt: new Date("2026-08-26T09:00:00.000Z"),
+    assert.deepEqual(getDefaultQuizPeriod(new Date("2026-08-24T20:59:59.000Z")), {
+      startsAt: new Date("2026-08-24T19:00:00.000Z"),
+      endsAt: new Date("2026-08-25T19:00:00.000Z"),
     });
-    assert.deepEqual(getDefaultQuizPeriod(new Date("2026-08-31T20:00:00.000Z")), {
-      startsAt: new Date("2026-09-01T09:00:00.000Z"),
-      endsAt: new Date("2026-09-02T09:00:00.000Z"),
+    assert.deepEqual(getDefaultQuizPeriod(new Date("2026-08-31T21:00:00.000Z")), {
+      startsAt: new Date("2026-09-01T19:00:00.000Z"),
+      endsAt: new Date("2026-09-02T19:00:00.000Z"),
     });
   });
   it("uses the shared date and time picker in the admin quiz form", () => {
@@ -165,7 +165,7 @@ describe("quizzes", () => {
     assert.match(filters, /name="q"[\s\S]*name="state"[\s\S]*name="type"[\s\S]*name="hasCorrect"/);
     assert.doesNotMatch(filters, /Применить/);
     assert.match(page, /<TH>Ответили правильно<\/TH>/);
-    assert.match(page, /Ответ уже встречался/);
+    assert.match(page, /item.type === "guess-all" \? "Максимум очков"/);
     assert.match(page, /<PaginationNav[\s\S]*basePath="\/admin\/quizzes"/);
     assert.match(page, /className="grid gap-3 md:hidden"/);
     assert.match(page, /<TableWrap className="hidden md:block">/);
@@ -285,7 +285,8 @@ describe("quizzes", () => {
     assert.match(activeQuizPanel, /participant\?\.completed[\s\S]*<QuizResult participant=\{participant\}/);
     const result = readFileSync("src/components/quizzes/quiz-result.tsx", "utf8");
     assert.match(result, /Вы ответили правильно!/);
-    assert.match(result, /Очков: \$\{participant.points\}/);
+    assert.match(result, /participant\.awardedPoints \?\? participant\.points[\s\S]*participant\.bonusPoints/);
+    assert.match(result, /Очков: \$\{score\}/);
     assert.match(result, /Вы исчерпали попытки/);
     assert.match(publicHeader, /participant=\{currentQuizParticipant\}/);
     assert.doesNotMatch(publicHeader, /visibleQuiz|isQuizCompleted/);
@@ -325,14 +326,14 @@ describe("quizzes", () => {
     const newPage = readFileSync("src/app/admin/(protected)/quizzes/new/page.tsx", "utf8");
     const editPage = readFileSync("src/app/admin/(protected)/quizzes/[id]/edit/page.tsx", "utf8");
 
-    assert.match(actions, /attemptLimit < 1 \|\| attemptLimit > 10/);
+    assert.match(actions, /attemptLimit < 1 \|\| \(type !== "guess-all" && attemptLimit > 10/);
     assert.match(query, /attempt-limit-locked/);
     assert.match(query, /answer-configuration-locked/);
-    assert.match(query, /isNotNull\(quizParticipants\.outcome\)[\s\S]*lt\(quizParticipants\.attemptsRemaining, current\.attemptLimit\)/);
+    assert.match(query, /isNotNull\(quizParticipants\.outcome\)[\s\S]*lt\(quizParticipants\.attemptsRemaining, sql`\$\{current\.attemptLimit\} \+ \$\{quizParticipants\.bonusPoints\}`\)/);
     assert.match(form, /item\?\.hasAnswers[\s\S]*name="answerMediaItemId"/);
     assert.match(form, /Правильная запись и допустимые типы заблокированы после первого ответа участника/);
     assert.match(actions, /answer-configuration-locked/);
-    assert.match(query, /attemptsRemaining: active\.attemptLimit/);
+    assert.match(query, /attemptsRemaining: active\.type === "guess-all" \? 0 : active\.attemptLimit/);
     assert.match(query, /\.for\("update"\)/);
     assert.match(query, /participant\.attemptsRemaining - 1/);
     assert.match(query, /attemptsRemaining === 0 \? "exhausted"/);
@@ -404,7 +405,7 @@ describe("quizzes", () => {
     assert.match(archiveRiddle, /if \(!authenticated\)[\s\S]*setLoginOpen\(true\)/);
     assert.match(archiveRiddle, /onClick=\{openQuiz\}/);
     assert.match(archiveRiddle, /<AuthorLoginModal[\s\S]*router\.refresh\(\)/);
-    assert.match(archiveRiddle, /onKeyDown=\{handleCardKeyDown\}/);
+    assert.match(archiveRiddle, /onKeyDown=\{quiz\?\.audioUrl \? undefined : handleCardKeyDown\}/);
     assert.doesNotMatch(archiveRiddle, /ImageViewer|stopPropagation|cursor-zoom-in/);
     assert.match(
       archiveRiddle,

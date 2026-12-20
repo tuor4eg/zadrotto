@@ -1,0 +1,1 @@
+ALTER TABLE "seasonal_skin_settings" ADD COLUMN "snowflake_effects" jsonb;

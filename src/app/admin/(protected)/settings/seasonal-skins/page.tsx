@@ -2,7 +2,7 @@ import { Palette } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/form";
-import { getSeasonalSkinSettings } from "@/db/queries/seasonal-skins";
+import { getNewYearQuoteTags, getSeasonalSkinSettings } from "@/db/queries/seasonal-skins";
 import { formatMoscowDateTimeLocal } from "@/lib/common/moscow-time";
 import { getSkinStatus } from "@/lib/seasonal-skins/model";
 
@@ -22,10 +22,14 @@ const STATUS_LABELS = {
 type Props = { searchParams: Promise<{ error?: string; updated?: string }> };
 
 export default async function SeasonalSkinSettingsPage({ searchParams }: Props) {
-  const [settings, params] = await Promise.all([getSeasonalSkinSettings(), searchParams]);
+  const [settings, params, tags] = await Promise.all([getSeasonalSkinSettings(), searchParams, getNewYearQuoteTags()]);
   const messages: AdminToast[] = [];
   if (params.error === "skin") {
     messages.push({ id: "skin", tone: "error", text: "Выберите доступное оформление." });
+  } else if (params.error === "effects") {
+    messages.push({ id: "effects", tone: "error", text: "Укажите целые проценты с суммой 100% и множитель от 1 до 10 с шагом 0,1." });
+  } else if (params.error === "tags") {
+    messages.push({ id: "tags", tone: "error", text: "Один из тегов недоступен. Проверьте выбор." });
   } else if (params.error === "period") {
     messages.push({ id: "period", tone: "error", text: "Проверьте даты. Окончание должно быть позже начала." });
   } else if (params.updated === "1") {
@@ -47,7 +51,7 @@ export default async function SeasonalSkinSettingsPage({ searchParams }: Props) 
         <p className="text-sm text-stone-600">
           Текущее состояние · <strong>{STATUS_LABELS[getSkinStatus(settings)]}</strong>
         </p>
-        <SkinSelect initialId={settings.skinId} />
+        <SkinSelect initialEffects={settings.snowflakeEffects ?? undefined} initialId={settings.skinId} initialTags={tags} />
         <label className="flex items-center gap-2 text-sm font-medium">
           <input type="checkbox" name="enabled" defaultChecked={settings.enabled} className="size-4 accent-stone-900" />
           Включить оформление

@@ -97,11 +97,11 @@ export default async function QuizzesPage({
             {result.items.map((item) => (
               <article className="rounded-lg border border-stone-200 bg-white p-4 shadow-sm" key={item.id}>
                 <div className="flex items-start justify-between gap-3"><StateToggle item={item} /><span className="text-xs text-stone-500">#{item.id}</span></div>
-                <h2 className="mt-3 font-medium">{item.question ?? "Только изображение"}</h2>
+                <h2 className="mt-3 font-medium">{item.question ?? (item.audioUrl ? "Только аудио" : "Только изображение")}</h2>
                 <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-stone-100 pt-3 text-sm">
-                  <div><dt className="text-xs text-stone-500">Тип квиза</dt><dd>{QUIZ_MECHANICS[item.type].label}</dd></div>
+                  <div><dt className="text-xs text-stone-500">Тип квиза</dt><dd>{item.audioUrl ? "Угадай мелодию" : QUIZ_MECHANICS[item.type].label}</dd></div>
                   <div><dt className="text-xs text-stone-500">Ответили правильно</dt><dd>{item.correctCount}</dd></div>
-                  <div><dt className="text-xs text-stone-500">Попытки</dt><dd>{item.attemptLimit}</dd></div>
+                  <div><dt className="text-xs text-stone-500">{item.type === "guess-all" ? "Максимум очков" : "Попытки"}</dt><dd>{item.attemptLimit}</dd></div>
                   <div className="col-span-2"><dt className="text-xs text-stone-500">Период</dt><dd>{formatAdminQuizDateTime(item.startsAt)} — {formatAdminQuizDateTime(item.endsAt)}</dd></div>
                 </dl>
                 <div className="mt-3"><QuizActions item={item} /></div>
@@ -110,10 +110,10 @@ export default async function QuizzesPage({
           </div>
           <TableWrap className="hidden md:block">
             <Table>
-              <THead><tr><TH>Вопрос</TH><TH>Тип квиза</TH><TH>Ответили правильно</TH><TH>Попытки</TH><TH>Период</TH><TH>Состояние</TH><TH className="text-right">Действия</TH></tr></THead>
+              <THead><tr><TH>Вопрос</TH><TH>Тип квиза</TH><TH>Ответили правильно</TH><TH>Попытки / очки</TH><TH>Период</TH><TH>Состояние</TH><TH className="text-right">Действия</TH></tr></THead>
               <TBody>{result.items.map((item) => (
                 <TR key={item.id}>
-                  <TD>{item.question ?? "Только изображение"}</TD><TD>{QUIZ_MECHANICS[item.type].label}</TD><TD>{item.correctCount}</TD><TD>{item.attemptLimit}</TD>
+                  <TD>{item.question ?? (item.audioUrl ? "Только аудио" : "Только изображение")}</TD><TD>{item.audioUrl ? "Угадай мелодию" : QUIZ_MECHANICS[item.type].label}</TD><TD>{item.correctCount}</TD><TD>{item.type === "guess-all" ? `до ${item.attemptLimit} очк.` : item.attemptLimit}</TD>
                   <TD className="whitespace-nowrap text-xs">{formatAdminQuizDateTime(item.startsAt)} — {formatAdminQuizDateTime(item.endsAt)}</TD>
                   <TD><StateToggle item={item} /></TD><TD><QuizActions item={item} /></TD>
                 </TR>

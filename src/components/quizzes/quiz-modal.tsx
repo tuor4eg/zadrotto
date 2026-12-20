@@ -137,7 +137,7 @@ export function QuizModal({
         </div>
         <div className={`pointer-events-none mb-5 px-12 text-center sm:px-32 ${quiz && view === "quiz" ? "pt-8 sm:pt-0" : ""}`}>
           <h2 id="active-quiz-title" className="whitespace-nowrap media-carrier-font-pc-steam text-2xl sm:text-3xl">
-            {view === "rules" ? "Как играть" : "Квиз"}
+            {view === "rules" ? "Как играть" : quiz?.hintFormat === "audio" ? <span className="whitespace-normal">Угадай мелодию</span> : "Квиз"}
           </h2>
         </div>
         {!quiz ? (

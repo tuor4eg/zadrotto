@@ -52,6 +52,15 @@ export function validateMusicBrainzId(id: string) {
         throw new Error("INVALID_MUSICBRAINZ_ID");
     return id.toLowerCase();
 }
+export function musicBrainzSnapshotSource(provider: string | null | undefined, id: string | null | undefined, isWork: boolean) {
+    if (provider !== "musicbrainz" || !id) return null;
+    try {
+        return describeMusicBrainzSource(id, isWork ? "release-group" : "artist");
+    } catch (error) {
+        if (error instanceof Error && error.message === "INVALID_MUSICBRAINZ_ID") return null;
+        throw error;
+    }
+}
 export function describeMusicBrainzSource(id: string, type: "artist" | "release-group" = "artist"): SnapshotDescriptor {
     return { providerCode: "musicbrainz", externalId: validateMusicBrainzId(id), resourceType: type, apiMethod: `sql.${type}.details`, requestParams: { version: 1 } };
 }

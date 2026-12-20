@@ -44,18 +44,22 @@ export function QuizSelectedEntry({ quizId, mediaItemId }: { quizId: number; med
   }, [quizId, mediaItemId, retry]);
 
   return <div className="grid min-w-0 gap-2">
-    {preview ? <div className="mx-auto w-32 min-w-0 sm:w-36 [&>div>p]:text-center">
-      <EditorialEntryGroupTile
-        item={{ ...preview.entry.item, title: resolveMediaItemDisplayTitles(preview.entry.item).displayTitle }}
-        currentAuthorStatus={preview.entry.currentAuthorStatus}
-        currentAuthor
-        ratingAuthor={preview.ratingAuthor}
-        horizontalScroll={false}
-      />
-    </div> : !error ? <p role="status" className="text-sm text-stone-500">Загружаем запись…</p> : null}
+    {preview ? <QuizEntryTile preview={preview} /> : !error ? <p role="status" className="text-sm text-stone-500">Загружаем запись…</p> : null}
     {error ? <div role="alert" className="grid justify-items-start gap-2 text-sm text-red-800">
       <p>Не удалось загрузить запись.</p>
       <Button type="button" size="sm" variant="outline" onClick={() => setRetry((value) => value + 1)}>Повторить</Button>
     </div> : null}
   </div>;
+}
+
+export function QuizEntryTile({ preview, horizontalScroll = false }: { preview: SelectedEntry; horizontalScroll?: boolean }) {
+  return <div className="mx-auto w-32 shrink-0 min-w-0 sm:w-36 [&>div>p]:text-center">
+      <EditorialEntryGroupTile
+        item={{ ...preview.entry.item, title: resolveMediaItemDisplayTitles(preview.entry.item).displayTitle }}
+        currentAuthorStatus={preview.entry.currentAuthorStatus}
+        currentAuthor
+        ratingAuthor={preview.ratingAuthor}
+        horizontalScroll={horizontalScroll}
+      />
+    </div>;
 }

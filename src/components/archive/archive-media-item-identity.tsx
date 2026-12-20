@@ -102,15 +102,14 @@ export function ArchiveMediaItemIdentity({
         <dl className="text-sm sm:mt-7 leading-6 text-stone-800">
           <div>
             <dt className="flex items-center gap-2 text-xs font-semibold uppercase leading-6 text-stone-600">
-              <span className={MEDIA_IDENTITY_FONT_CLASS_NAME}>Серия</span>
-              {item.franchises.length === 0 ? franchiseActions : null}
+              <span className={MEDIA_IDENTITY_FONT_CLASS_NAME}>Серии</span>
+              {franchiseActions}
             </dt>
             <dd className="mt-1">
               <MediaItemFranchiseLinks
                 franchises={item.franchises}
                 containerClassName="flex flex-wrap gap-1.5"
                 className="rounded-full bg-[var(--archive-bg-end)] px-2.5 py-1 text-xs font-medium lowercase leading-5 text-stone-100 transition-colors hover:bg-[var(--archive-bg-start)] hover:text-white"
-                trailingAction={item.franchises.length > 0 ? franchiseActions : null}
               />
             </dd>
           </div>

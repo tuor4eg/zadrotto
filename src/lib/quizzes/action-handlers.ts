@@ -1,9 +1,10 @@
 import "server-only";
 
+import { performGuessAllAction } from "@/db/queries/guess-all-actions";
 import { performMosaicQuizAction } from "@/db/queries/quizzes";
 import { MOSAIC_CELLS, type MosaicCommand } from "./mosaic";
 
-function parseMosaicCommand(value: Record<string, unknown>): MosaicCommand | null {
+function parseQuizCommand(value: Record<string, unknown>): MosaicCommand | null {
   if (typeof value.actionId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.actionId)
     || !Number.isSafeInteger(value.revision) || Number(value.revision) < 0) return null;
   if (value.type === "openCell" && Number.isInteger(value.cellIndex) && Number(value.cellIndex) >= 0 && Number(value.cellIndex) < MOSAIC_CELLS) return value as MosaicCommand;
@@ -13,9 +14,17 @@ function parseMosaicCommand(value: Record<string, unknown>): MosaicCommand | nul
 
 /** Classic keeps its existing adapter; new interactive mechanics register their own command parser/service here. */
 export const QUIZ_ACTION_HANDLERS = {
+  "guess-all": {
+    async execute(quizId: number, authorId: number, value: Record<string, unknown>) {
+      const command = parseQuizCommand(value);
+      return command?.type === "submitAnswer"
+        ? performGuessAllAction(quizId, authorId, command)
+        : { kind: "invalid-action" as const };
+    },
+  },
   mosaic: {
     async execute(quizId: number, authorId: number, value: Record<string, unknown>) {
-      const command = parseMosaicCommand(value);
+      const command = parseQuizCommand(value);
       return command ? performMosaicQuizAction(quizId, authorId, command) : { kind: "invalid-action" as const };
     },
   },

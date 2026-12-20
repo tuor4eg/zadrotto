@@ -73,6 +73,24 @@ describe("media item duplicate checks", () => {
     );
   });
 
+  it("allows game platform differences only when both platform sets are known and disjoint", () => {
+    const game = { ...form, mediaType: "game" as const, platformIds: [1] };
+    const other = { ...match, mediaType: "game", platformIds: [2] };
+    assert.equal(isExactMediaItemDuplicate(game, other), false);
+    assert.equal(isExactMediaItemDuplicate(game, { ...other, platformIds: [2, 1] }), true);
+    assert.equal(isExactMediaItemDuplicate(game, { ...other, platformIds: [] }), true);
+    assert.equal(isExactMediaItemDuplicate({ ...game, platformIds: undefined }, other), true);
+    assert.equal(isExactMediaItemDuplicate({ ...form, platformIds: [1] }, { ...match, platformIds: [2] }), true);
+  });
+
+  it("binds game acknowledgement to platforms", () => {
+    process.env.MEDIA_ITEM_DUPLICATE_SECRET = "test-duplicate-secret";
+    const game = { ...form, mediaType: "game" as const, platformIds: [1, 2] };
+    const token = createMediaItemDuplicateAcknowledgementToken({ form: game, matches: [match] });
+    assert.equal(verifyMediaItemDuplicateAcknowledgementToken(token, { form: { ...game, platformIds: [2, 1] }, matches: [match] }), true);
+    assert.equal(verifyMediaItemDuplicateAcknowledgementToken(token, { form: { ...game, platformIds: [3] }, matches: [match] }), false);
+  });
+
   it("signs duplicate acknowledgement for the current form and matches", () => {
     process.env.MEDIA_ITEM_DUPLICATE_SECRET = "test-duplicate-secret";
 

@@ -7,13 +7,14 @@ import { PageHeader } from "../admin-ui";
 export function MediaEditorHeader({ id, title, active }: {
   id: number;
   title: string;
-  active: "info" | "sources" | "tags" | "data";
+  active: "info" | "sources" | "tags" | "quotes" | "data";
 }) {
   const base = `/admin/media/${id}`;
   const tabs = [
     { key: "info", label: "Информация", href: `${base}/edit` },
     { key: "sources", label: "Первоисточники", href: `${base}/edit?tab=sources` },
     { key: "tags", label: "Теги", href: `${base}/edit?tab=tags` },
+    { key: "quotes", label: "Цитаты", href: `${base}/edit?tab=quotes` },
     { key: "data", label: "Данные", href: `${base}/snapshots` },
   ];
 

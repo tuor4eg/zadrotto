@@ -239,6 +239,7 @@ function buildS3AuthorizationHeader(input: {
 
 export async function fetchS3Object(input: {
   objectKey: string;
+  range?: string;
   env?: S3StorageEnv;
   signal?: AbortSignal;
 }) {
@@ -256,6 +257,7 @@ export async function fetchS3Object(input: {
     redirect: "error",
     signal: AbortSignal.any([AbortSignal.timeout(15_000), ...(input.signal ? [input.signal] : [])]),
     headers: {
+      ...(input.range ? { Range: input.range } : {}),
       Authorization: buildS3AuthorizationHeader({
         config,
         method: "GET",
@@ -268,6 +270,7 @@ export async function fetchS3Object(input: {
     },
   });
 
+  if (input.range && response.status === 416) return response;
   if (!response.ok) {
     return null;
   }

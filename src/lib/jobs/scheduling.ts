@@ -47,6 +47,7 @@ export const JOB_SCHEDULING_POLICY: Readonly<Record<string, Policy>> = {
   "admin.export-cleanup": backgroundNormal,
   "tier-lists.preview-cleanup": backgroundNormal,
   "media.rating-stats-reconcile": backgroundNormal,
+  "quiz.finalize-guess-all": backgroundNormal,
   "reputation.promote-trusted": backgroundNormal,
   "media.musicbrainz-tracklists": background,
   "media.tmdb-season-episodes": background,

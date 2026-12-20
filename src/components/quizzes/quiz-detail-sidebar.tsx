@@ -6,7 +6,8 @@ import { Avatar } from "@/components/ui/avatar";
 import type { getAdminQuizAggregates, getAdminQuizParticipantPage } from "@/db/queries/quizzes";
 import { formatQuizDuration } from "@/lib/quizzes/model";
 
-export function QuizDetailSidebar({ quizId, statistics, participants }: {
+export function QuizDetailSidebar({ quizId, statistics, participants, hideScores }: {
+  hideScores?: boolean;
   quizId: number;
   statistics: Awaited<ReturnType<typeof getAdminQuizAggregates>>;
   participants: Awaited<ReturnType<typeof getAdminQuizParticipantPage>>;
@@ -24,8 +25,8 @@ export function QuizDetailSidebar({ quizId, statistics, participants }: {
           <ChartNoAxesColumnIncreasing aria-hidden="true" className="size-5 shrink-0 text-red-950/70" />
           Статистика квиза
         </h2>
-        <dl className="grid grid-cols-3 divide-x divide-dashed divide-stone-400/25 py-4">
-          {metrics.map(({ Icon, label, value }) => (
+        <dl className={hideScores ? "grid py-4" : "grid grid-cols-3 divide-x divide-dashed divide-stone-400/25 py-4"}>
+          {metrics.slice(0, hideScores ? 1 : 3).map(({ Icon, label, value }) => (
             <div key={label} className="flex min-w-0 flex-col items-center px-2 text-center">
               <Icon aria-hidden="true" className="mb-2 size-6 text-red-950/65" />
               <dt className="order-2 mt-1 text-xs leading-snug text-stone-600 sm:text-sm">{label}</dt>
@@ -39,12 +40,13 @@ export function QuizDetailSidebar({ quizId, statistics, participants }: {
           <Trophy aria-hidden="true" className="size-5 shrink-0 text-red-950/70" />
           Таблица участников
         </h2>
+        {hideScores && <p className="py-2 text-sm text-stone-600">Очки и время станут видны после окончания квиза.</p>}
         {participants.items.length ? (
           <>
             <div className="min-w-0">
               <table className="mt-3 w-full table-fixed text-left">
                 <thead className="text-[9px] uppercase tracking-wider text-stone-500">
-                  <tr><th className="w-6 pb-2 font-normal">#</th><th className="pb-2 font-normal">Пользователь</th><th className="w-12 pb-2 text-center font-normal">Очки</th><th className="w-24 pb-2 text-right font-normal">Время</th></tr>
+                  <tr><th className="w-6 pb-2 font-normal">#</th><th className="pb-2 font-normal">Пользователь</th>{!hideScores && <><th className="w-12 pb-2 text-center font-normal">Очки</th><th className="w-24 pb-2 text-right font-normal">Время</th></>}</tr>
                 </thead>
                 <tbody className="divide-y divide-dashed divide-stone-400/30">
                   {participants.items.map((item, index) => (
@@ -56,8 +58,8 @@ export function QuizDetailSidebar({ quizId, statistics, participants }: {
                           <span className="truncate text-sm">{item.authorName}</span>
                         </Link>
                       </td>
-                      <td className="py-2 text-center font-semibold tabular-nums">{item.points ?? "—"}</td>
-                      <td className="py-2 text-right text-[10px] tabular-nums text-stone-600">{formatQuizDuration(item.outcome === "correct" ? item.secondsSinceJoined : null)}</td>
+                      {!hideScores && <><td className="py-2 text-center font-semibold tabular-nums">{item.points ?? "—"}</td>
+                      <td className="py-2 text-right text-[10px] tabular-nums text-stone-600">{formatQuizDuration(item.outcome === "correct" ? item.secondsSinceJoined : null)}</td></>}
                     </tr>
                   ))}
                 </tbody>

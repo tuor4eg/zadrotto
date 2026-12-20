@@ -49,7 +49,7 @@ export async function readQuizPoster(mediaItemId: number) {
 
 export async function snapshotQuizPoster(mediaItemId: number) {
   const body = await readQuizPoster(mediaItemId);
-  const objectKey = `quizzes/${randomUUID()}.webp`;
+  const objectKey = `quizzes/images/${randomUUID()}.webp`;
   await uploadS3Object({ objectKey, body, contentType: "image/webp" });
   return objectKey;
 }

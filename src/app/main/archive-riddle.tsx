@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { AuthorLoginModal } from "@/app/author/login/author-login-modal";
+import { QuizAudioPlayer } from "@/components/quizzes/quiz-audio-player";
 import { QuizNoActiveState } from "@/components/quizzes/quiz-no-active-state";
 import { MosaicCanvas } from "@/components/quizzes/mosaic-canvas";
 import { useExternalInterface } from "@/components/external-interface/external-interface-layer";
@@ -33,8 +34,9 @@ export function ArchiveRiddle({
   const [loginOpen, setLoginOpen] = useState(false);
   const [now, setNow] = useState<Date | null>(null);
 
-  function openQuiz() {
+  function openQuiz(event?: React.MouseEvent<HTMLElement>) {
     if (!quiz) return;
+    if (event?.target instanceof Element && event.target.closest("[data-quiz-player]")) return;
     if (!authenticated) {
       setLoginOpen(true);
       return;
@@ -72,14 +74,18 @@ export function ArchiveRiddle({
       className={`archive-paper archive-panel relative flex min-h-[280px] cursor-pointer flex-col overflow-hidden p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-stone-950 sm:p-4 lg:min-h-0 ${size === "large" ? "lg:h-[360px]" : "lg:h-[280px]"}`}
       data-seasonal-surface="quiz" aria-labelledby="main-archive-riddle"
       onClick={openQuiz}
-      onKeyDown={handleCardKeyDown}
-      role={quiz ? "link" : undefined}
-      tabIndex={quiz ? 0 : undefined}
+      onKeyDown={quiz?.audioUrl ? undefined : handleCardKeyDown}
+      role={quiz && !quiz.audioUrl ? "link" : undefined}
+      tabIndex={quiz && !quiz.audioUrl ? 0 : undefined}
     >
       <div className="flex flex-wrap shrink-0 items-baseline gap-x-2 gap-y-1 md:h-8 sm:flex-nowrap">
           <CircleHelp aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-red-950/70" />
           <h2 id="main-archive-riddle" className="media-carrier-font-pc-steam text-2xl leading-none text-stone-950">
-            Загадка архива
+            {quiz?.audioUrl ? (
+              <button type="button" className="cursor-pointer text-left hover:text-red-950 focus-visible:outline-2">
+                Угадай мелодию
+              </button>
+            ) : "Загадка архива"}
           </h2>
           {timeRemaining ? (
             <span className="archive-riddle-timer ml-auto shrink-0 whitespace-nowrap text-right text-xs text-stone-600">
@@ -90,10 +96,14 @@ export function ArchiveRiddle({
 
       {quiz ? (
           <>
-            <p className="media-carrier-font-pc-steam mt-1 shrink-0 text-center whitespace-pre-wrap text-xl leading-7 text-stone-900">
-              {quiz.question?.trim() || (quiz.type === "mosaic" ? "Угадай по мозаике" : "Ответ спрятан среди записей архива.")}
+            <p className={`media-carrier-font-pc-steam mt-1 shrink-0 text-center whitespace-pre-wrap text-xl leading-7 text-stone-900 ${quiz.audioUrl ? "line-clamp-2" : ""}`}>
+              {quiz.question?.trim() || (quiz.audioUrl ? "Послушайте фрагмент и найдите запись в архиве." : quiz.type === "mosaic" ? "Угадай по мозаике" : quiz.type === "guess-all" ? "Угадай все" : "Ответ спрятан среди записей архива.")}
             </p>
-            <div className="relative mt-4 flex min-h-0 flex-1 items-center justify-center py-2">
+            {quiz.audioUrl ? (
+              <div data-quiz-player className="mx-auto my-auto w-full max-w-xl cursor-default">
+                <QuizAudioPlayer src={quiz.audioUrl} />
+              </div>
+            ) : <div className="relative mt-4 flex min-h-0 flex-1 items-center justify-center py-2">
               {quiz.type === "mosaic" && !completed ? (
                 <div className={`pointer-events-none max-w-[90%] ${size === "large" ? "w-[150px]" : "w-[96px]"}`}>
                   <MosaicCanvas key={quiz.id} readOnly imageUrl={quiz.imageUrl} seed={quiz.config?.seed ?? 0} openedMask={currentParticipant?.mosaic?.openedMask ?? 0} />
@@ -110,7 +120,7 @@ export function ArchiveRiddle({
                     />
                 </div>
               ) : null}
-            </div>
+            </div>}
           </>
         ) : (
           <QuizNoActiveState compact={size === "default"} />

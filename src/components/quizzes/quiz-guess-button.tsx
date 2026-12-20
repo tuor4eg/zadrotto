@@ -16,9 +16,10 @@ import {
 } from "@/components/external-interface/external-interface-layer";
 import { AUTHOR_RATING_TONE_CLASS_NAMES } from "@/lib/ratings/tone";
 
-type QuizGuessResult = "correct" | "exhausted";
+type QuizGuessResult = "correct" | "exhausted" | "guess-all";
+export type QuizVictory = { comment: string | null; points: number };
 
-function QuizGuessResultModal({
+export function QuizGuessResultModal({
   comment,
   onClose,
   result,
@@ -103,7 +104,7 @@ function QuizGuessResultModal({
           />
         )}
         <h2 id="quiz-guess-result-title" className="font-serif text-3xl">
-          {isCorrect ? "Верно!" : mosaicQuizId ? "Жизни закончились" : "Попытки закончились"}
+          {result === "guess-all" ? "Вы угадали все ответы!" : isCorrect ? "Верно!" : mosaicQuizId ? "Жизни закончились" : "Попытки закончились"}
         </h2>
         <p id="quiz-guess-result-description" className="mt-3 text-sm leading-6 text-stone-600">
           {isCorrect
@@ -126,17 +127,21 @@ export function QuizGuessButton({
   participantState,
   disabled = false,
   onPendingChange,
+  onVictory,
 }: {
   titleId: number;
   variant?: "detail" | "preview";
   participantState?: QuizParticipantHudState;
   disabled?: boolean;
+  onVictory?: (victory: QuizVictory) => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [lifeLoss, setLifeLoss] = useState<number | null>(null);
-  const [cooldown, setCooldown] = useState(false);
+  const [coolingDown, setCooldown] = useState(false);
+  const [gain, setGain] = useState(false);
+  const [secondsLeft, setRemaining] = useState(0);
   const [feedback, setFeedback] = useState<ArchiveToast | null>(null);
   const [result, setResult] = useState<QuizGuessResult | null>(null);
   const [resultPoints, setResultPoints] = useState(0);
@@ -147,6 +152,21 @@ export function QuizGuessButton({
   const cooldownTimeoutRef = useRef<number | null>(null);
   const { quizParticipant: hudParticipant, setQuizParticipant } = useExternalInterface();
   const quizParticipant = participantState ?? hudParticipant;
+  const lockedUntil = quizParticipant?.lockedUntil;
+  const remaining = lockedUntil ? secondsLeft : 0;
+  const cooldown = remaining > 0 || (quizParticipant?.type !== "guess-all" && coolingDown);
+
+  useEffect(() => {
+    if (!lockedUntil) return;
+    function tick() {
+      const seconds = lockedUntil ? Math.max(0, Math.ceil((Date.parse(lockedUntil) - Date.now()) / 1000)) : 0;
+      setRemaining(seconds);
+      if (!seconds) window.clearInterval(timer);
+    }
+    const timer = window.setInterval(tick, 1000);
+    const initial = window.setTimeout(tick, 0);
+    return () => { window.clearInterval(timer); window.clearTimeout(initial); };
+  }, [lockedUntil]);
 
   useEffect(() => {
     if (lifeLoss === null) return;
@@ -161,15 +181,18 @@ export function QuizGuessButton({
   }, []);
 
   async function guess() {
-    if (requestInFlight.current || disabled) return;
+    if (requestInFlight.current || disabled || cooldown) return;
     requestInFlight.current = true;
     setPending(true);
     onPendingChange?.(true);
-    setCooldown(true);
-    cooldownTimeoutRef.current = window.setTimeout(() => {
-      setCooldown(false);
-      cooldownTimeoutRef.current = null;
-    }, 3_000);
+    setGain(false);
+    if (quizParticipant?.type !== "guess-all") {
+      setCooldown(true);
+      cooldownTimeoutRef.current = window.setTimeout(() => {
+        setCooldown(false);
+        cooldownTimeoutRef.current = null;
+      }, 3_000);
+    }
     setFeedback(null);
     setResultComment(null);
     try {
@@ -179,9 +202,9 @@ export function QuizGuessButton({
         if (!status.ok) throw new Error("quiz-state-unavailable");
         participant = (await status.json()).participant ?? null;
       }
-      const request = retryRequest.current ?? (participant?.type === "mosaic" ? {
+      const request = retryRequest.current ?? (participant?.type === "mosaic" || participant?.type === "guess-all" ? {
         url: `/api/quizzes/${participant.quizId}/actions`,
-        body: JSON.stringify({ mechanic: "mosaic", type: "submitAnswer", titleId, actionId: crypto.randomUUID(), revision: participant.revision ?? 0 }),
+        body: JSON.stringify({ mechanic: participant.type, type: "submitAnswer", titleId, actionId: crypto.randomUUID(), revision: participant.revision ?? 0 }),
       } : { url: "/quiz/guess", body: JSON.stringify({ titleId, quizId: participant?.quizId }) });
       // Keep the same action ID after an uncertain network response.
       retryRequest.current = request;
@@ -192,6 +215,33 @@ export function QuizGuessButton({
       });
       const data = await response.json();
       retryRequest.current = null;
+      if (response.ok && data.participant?.type === "guess-all") {
+        const next: QuizParticipantHudState = data.participant;
+        if (data.feedback === "found") {
+          setGain(true);
+          if (!next.completed) setQuizParticipant(next);
+          // Keep the button mounted until the heart has finished rising.
+          await new Promise(resolve => window.setTimeout(resolve, 1_000));
+          setGain(false);
+        }
+        if (next.completed || data.feedback !== "found") setQuizParticipant(next);
+        if (next.completed && next.outcome === "correct") {
+          const comment = typeof data.comment === "string" ? data.comment : null;
+          if (onVictory) {
+            onVictory({ points: next.awardedPoints ?? next.points, comment });
+            router.refresh();
+          } else {
+            setResultPoints(next.awardedPoints ?? next.points);
+            setResultComment(comment);
+            setResult("guess-all");
+          }
+        } else if (data.feedback === "duplicate") {
+          setFeedback({ id: `quiz-duplicate-${Date.now()}`, tone: "success", text: "Этот ответ уже угадан." });
+        } else if (data.feedback === "wrong" || data.feedback === "locked") {
+          setFeedback({ id: `quiz-wrong-${Date.now()}`, tone: "error", text: data.feedback === "locked" ? "Подождите до конца паузы." : "Неверно" });
+        }
+        return;
+      }
       if (data.participant !== undefined) {
         setQuizParticipant(data.participant as QuizParticipantHudState | null);
         router.refresh();
@@ -236,7 +286,7 @@ export function QuizGuessButton({
       disabled={disabled || pending || cooldown}
       onClick={guess}
     >
-      {pending ? "Проверяем…" : "Проверить догадку"}
+      {pending ? "Проверяем…" : remaining > 0 ? `Пауза · ${remaining} с` : "Проверить догадку"}
       {pending ? <LoaderCircle className="animate-spin" /> : <CircleHelp />}
     </Button>
   );
@@ -252,13 +302,13 @@ export function QuizGuessButton({
           mosaicQuizId={resultMosaicQuizId}
           result={result}
           points={resultPoints}
-          onClose={() => setResult(null)}
+          onClose={() => { setResult(null); if (result === "guess-all") router.refresh(); }}
         />
       ) : null}
       {isQuizCompleted ? null : (
         <div className={variant === "preview" ? "relative w-full" : "relative flex items-center"}>
           {button}
-          {lifeLoss !== null ? <LifeLossToast key={lifeLoss} /> : null}
+          {gain ? <LifeLossToast gain /> : lifeLoss !== null ? <LifeLossToast key={lifeLoss} /> : null}
         </div>
       )}
     </>

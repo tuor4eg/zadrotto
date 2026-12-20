@@ -215,6 +215,16 @@ function ActivityLogDetails({
       ) : item.message ? (
         <div className="text-stone-600">{item.message}</div>
       ) : null}
+      {item.action === "author.login.failed" && typeof item.metadata?.login === "string" ? (
+        <div className="break-all">
+          Логин или email: <bdi>{item.metadata.login || "—"}</bdi>
+          {item.metadata.accountFound === true ? " · Аккаунт найден" : null}
+          {item.metadata.accountFound === false ? " · Аккаунт не найден" : null}
+          {showPrimaryEntity && item.entityId ? (
+            <> · <ActivityEntityLabel item={item} className="text-stone-700" /></>
+          ) : null}
+        </div>
+      ) : null}
       {coverDiagnostic ? (
         <div className="break-words font-mono text-[11px] text-stone-600">
           {[

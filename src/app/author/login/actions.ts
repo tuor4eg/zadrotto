@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 
 import {
+  findRejectedLoginAccount,
   getActiveAuthorAccountByLoginOrEmail,
   getAuthorAccountByAuthorId,
 } from "@/db/queries/author-auth";
@@ -26,6 +27,7 @@ import {
   recordAuthorLoginFailure,
 } from "@/lib/auth/login-turnstile-challenge";
 import { getTurnstileSiteKey, verifyTurnstileToken } from "@/lib/auth/turnstile";
+import { authorLoginFailure, rejectedAccountReason } from "@/lib/activity-logs/author-login";
 import { logActivity } from "@/lib/activity-logs/server";
 
 function getFormString(formData: FormData, key: string) {
@@ -75,6 +77,19 @@ async function checkAuthorLoginRateLimit(
   });
 }
 
+async function logPasswordFailure(identity: string, hasPassword: boolean, activeAuthorId?: number) {
+  try {
+    const rejected = !activeAuthorId && identity ? await findRejectedLoginAccount(identity) : null;
+    const reason = !identity ? "empty_identity"
+      : !hasPassword ? "empty_password"
+      : activeAuthorId ? "mismatch"
+      : rejectedAccountReason(rejected);
+    await logActivity(authorLoginFailure(identity, reason, activeAuthorId ?? rejected?.authorId));
+  } catch {
+    await logActivity(authorLoginFailure(identity, "lookup_failed"));
+  }
+}
+
 export async function loginAuthorWithPasswordInline(
   _previousState: AuthorPasswordLoginState,
   formData: FormData,
@@ -108,17 +123,7 @@ export async function loginAuthorWithPasswordInline(
       expectedAction: "author_login",
     });
     if (!turnstile.ok) {
-      await logActivity({
-        action: "author.login.failed",
-        actorType: "author",
-        status: "failure",
-        message: "Неудачная попытка входа автора.",
-        metadata: {
-          authMethod: "password",
-          challengeRequired: true,
-          credentialProvided: Boolean(identity && password),
-        },
-      });
+      await logActivity(authorLoginFailure(identity, "turnstile"));
       return {
         ok: false,
         error: "turnstile",
@@ -132,13 +137,7 @@ export async function loginAuthorWithPasswordInline(
   const passwordMatches = await verifyPasswordOrDummy(password, account?.passwordHash);
 
   if (!account || !passwordMatches) {
-    await logActivity({
-      action: "author.login.failed",
-      actorType: "author",
-      status: "failure",
-      message: "Неудачная попытка входа автора.",
-      metadata: { authMethod: "password", credentialProvided: Boolean(identity && password) },
-    });
+    await logPasswordFailure(identity, Boolean(password), account?.authorId);
     const nextChallengeState = await recordAuthorLoginFailure(challengeSubject);
     if (!nextChallengeState.ok) return { ok: false, error: "rate-limit-unavailable" };
 
