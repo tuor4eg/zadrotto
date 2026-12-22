@@ -57,7 +57,7 @@ export function FeedEventCard({ item, tile, currentAuthorId, ratingAuthor = null
 
   const metadata = [item.mediaTypeName ?? tile?.item.mediaTypeName, item.releaseYear ?? tile?.item.releaseYear].filter(value => value !== null && value !== undefined && value !== "").join(" · ");
   const isTierList = item.kind === "tier-list";
-  if (tile || item.kind === "series" || isTierList || hideAction) {
+  if (tile || item.kind === "series" || item.kind === "collection" || isTierList || hideAction) {
     return (
       <div className="flex w-[var(--feed-card-width,8rem)] max-w-full min-w-0 flex-col gap-1.5 sm:w-[var(--feed-card-width,9rem)]">
         {!hideAction && <p className="wrap-anywhere pl-[11px] text-sm leading-5 text-stone-700">

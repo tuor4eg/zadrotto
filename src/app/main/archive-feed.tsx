@@ -22,7 +22,7 @@ export function ArchiveFeed({ items, tiles, currentAuthor }: {
     </div>
     <div className="@container media-carrier-font-pc-steam [&_*]:[font-family:inherit]">
       {items.length > 0 ? <ol className={`archive-scrollbar grid auto-cols-max grid-flow-col grid-rows-[auto_auto] snap-x snap-proximity items-end gap-x-4 gap-y-1.5 overflow-x-auto pb-2 md:overflow-visible ${HOME_CARD_SIZE}`}>
-        {items.slice(0, homeCardVisibility.length).map((item, index) => <li key={item.key} className={`row-span-2 w-(--feed-card-width) min-w-0 snap-start ${homeCardVisibility[index]} ${item.groupedMedia || item.kind === "series" || item.kind === "tier-list" || item.kind === "achievement" || (item.mediaItemId && tileById.has(item.mediaItemId)) ? "grid grid-rows-subgrid self-stretch [&>div]:row-span-2 [&>div]:grid [&>div]:grid-rows-subgrid [&>div>:last-child]:self-end" : ""}`}>
+        {items.slice(0, homeCardVisibility.length).map((item, index) => <li key={item.key} className={`row-span-2 w-(--feed-card-width) min-w-0 snap-start ${homeCardVisibility[index]} ${item.groupedMedia || item.kind === "series" || item.kind === "collection" || item.kind === "tier-list" || item.kind === "achievement" || (item.mediaItemId && tileById.has(item.mediaItemId)) ? "grid grid-rows-subgrid self-stretch [&>div]:row-span-2 [&>div]:grid [&>div]:grid-rows-subgrid [&>div>:last-child]:self-end" : ""}`}>
           <FeedEventCard item={item} tile={item.mediaItemId ? tileById.get(item.mediaItemId) : undefined} tilesById={tileById} currentAuthorId={currentAuthor?.id} ratingAuthor={currentAuthor} horizontalScroll />
         </li>)}
       </ol>

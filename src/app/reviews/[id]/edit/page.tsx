@@ -82,7 +82,7 @@ export default async function EditReviewPage({
                   Рецензия
                 </h1>
                 <p className="mt-2 text-sm text-stone-600">
-                  {author.canPublishMediaWithoutReview
+                  {author.canPublishReviewsWithoutReview
                     ? "Изменения можно сразу опубликовать в архиве."
                     : "После отправки текст попадет на проверку."}
                 </p>
@@ -112,7 +112,7 @@ export default async function EditReviewPage({
               {isEditable ? (
                 <PublicReviewForm
                   authorId={author.id}
-                  canPublishWithoutReview={author.canPublishMediaWithoutReview}
+                  canPublishWithoutReview={author.canPublishReviewsWithoutReview}
                   contributionId={review.id}
                   partId={review.partId}
                   partLabel={review.partLabel}
@@ -123,7 +123,7 @@ export default async function EditReviewPage({
                 />
               ) : (
                 <Alert>
-                  {author.canPublishMediaWithoutReview
+                  {author.canPublishReviewsWithoutReview
                     ? "Рецензия сейчас недоступна для редактирования."
                     : "Рецензия уже на проверке. Редактирование откроется после решения админа."}
                 </Alert>

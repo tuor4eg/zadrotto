@@ -21,7 +21,7 @@ function Actions({ id, isPublished, slug }: { id: number; isPublished: boolean; 
 export default async function CollectionsAdminPage() {
   const items = await getAdminEditorialCollections();
   return <div className="flex flex-col gap-5">
-    <PageHeader title="Подборки" description="Редакционные списки записей архива." aside={<Link className={buttonVariants()} href="/admin/collections/new"><Plus />Создать</Link>} />
+    <PageHeader title="Подборки" description="Редакционные списки записей архива." aside={<div className="flex flex-wrap gap-2"><Link className={buttonVariants({ variant: "outline" })} href="/admin/collections/review">На проверке</Link><Link className={buttonVariants()} href="/admin/collections/new"><Plus />Создать</Link></div>} />
     {items.length === 0 ? <p className="rounded-md border bg-white p-6 text-sm text-stone-500">Подборок пока нет.</p> : null}
     <div className="grid gap-3 md:hidden">{items.map((item) => <article key={item.id} className="grid grid-cols-[96px_1fr] gap-3 rounded-md border bg-white p-3">
       <div className="relative aspect-video overflow-hidden rounded bg-stone-100">{item.coverUrl ? <Image fill unoptimized className="object-cover" alt="" src={item.coverUrl} /> : null}</div>

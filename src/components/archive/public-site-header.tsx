@@ -48,7 +48,7 @@ const BASE_MENU_ITEMS = [
 ] as const;
 
 const COLLECTIONS_MENU_ITEMS = [
-  { href: "/collections", label: "От редакции" },
+  { href: "/collections", label: "Подборки" },
   { href: "/tier-lists", label: "Тир-листы" },
 ] as const;
 

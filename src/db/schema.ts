@@ -127,6 +127,12 @@ export const authorAccessProfiles = pgTable("author_access_profiles", {
   canPublishFranchisesWithoutReview: boolean("can_publish_franchises_without_review")
     .default(false)
     .notNull(),
+  canPublishCollectionsWithoutReview: boolean("can_publish_collections_without_review")
+    .default(false)
+    .notNull(),
+  canPublishReviewsWithoutReview: boolean("can_publish_reviews_without_review")
+    .default(false)
+    .notNull(),
   maxDraftMediaItems: integer("max_draft_media_items"),
   maxDraftMediaItemsPerDay: integer("max_draft_media_items_per_day"),
   maxUploadBytes: integer("max_upload_bytes"),
@@ -549,6 +555,10 @@ export const editorialCollections = pgTable(
   "editorial_collections",
   {
     id: serial("id").primaryKey(),
+    authorId: integer("author_id").references(() => authors.id, { onDelete: "restrict" }),
+    reviewStatus: text("review_status").$type<"draft" | "pending" | "rejected" | "approved">().notNull().default("draft"),
+    reviewReason: text("review_reason"),
+    version: integer("version").notNull().default(1),
     documentId: integer("document_id")
       .notNull()
       .unique()
@@ -569,6 +579,12 @@ export const editorialCollections = pgTable(
     ...timestamps(),
   },
   (table) => [
+    index("collections_author_created_idx").on(table.authorId, table.createdAt.desc(), table.id.desc()),
+    index("collections_queue_idx").on(table.reviewStatus, table.updatedAt, table.id),
+    index("collections_cover_idx").on(table.coverObjectKey),
+    index("collections_title_search_idx").using("gin", normalizedSearchIndexSql(table.title)),
+    check("collections_workflow_check", sql`${table.version} > 0 AND ${table.reviewStatus} in ('draft','pending','rejected','approved')
+      AND (${table.authorId} IS NULL OR (${table.publicationStatus} = 'published') = (${table.reviewStatus} = 'approved'))`),
     index("editorial_collections_feed_created_idx").on(sql`${table.createdAt} desc`, sql`${table.id} desc`).where(sql`${table.publicationStatus}='published'`),
     index("editorial_collections_publication_updated_idx").on(
       table.publicationStatus,

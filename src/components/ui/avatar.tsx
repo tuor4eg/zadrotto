@@ -1,6 +1,6 @@
 import { cn } from "@/lib/common/utils";
 
-function getInitials(name: string) {
+export function getInitials(name: string) {
   return name
     .trim()
     .split(/\s+/)
@@ -11,7 +11,7 @@ function getInitials(name: string) {
     .toUpperCase() || "?";
 }
 
-function getAvatarSrc(objectKey: string) {
+export function getAvatarSrc(objectKey: string) {
   return `/${objectKey
     .split("/")
     .map((segment) => encodeURIComponent(segment))

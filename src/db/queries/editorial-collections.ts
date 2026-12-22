@@ -1,3 +1,6 @@
+import { getAccessibleMediaTypeCodes } from "./media-types";
+import { publicCollectionCondition, collectionContainsMedia } from "./collection-catalog";
+import { authors as collectionAuthors } from "@/db/schema";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { getCollectionSettings } from "@/db/queries/collection-settings";
@@ -56,7 +59,7 @@ export type HydratedEditorialCollectionBlock =
       items: EditorialCollectionGroupItem[];
     };
 
-async function assertCollectionInput(input: EditorialCollectionWriteInput) {
+export async function assertCollectionInput(input: EditorialCollectionWriteInput) {
   if (!input.title.trim()) throw new Error("title");
   if (input.description && input.description.length > MAX_COLLECTION_DESCRIPTION_LENGTH) {
     throw new Error("description-length");
@@ -109,7 +112,7 @@ export async function updateEditorialCollection(
   await assertCollectionInput(input);
   return db.transaction(async (tx) => {
     const [existing] = await tx.select().from(editorialCollections)
-      .where(eq(editorialCollections.id, id)).limit(1).for("update");
+      .where(and(eq(editorialCollections.id, id), sql`${editorialCollections.authorId} is null`)).limit(1).for("update");
     if (!existing) return null;
     await replaceEditorialDocumentBlocks(tx, existing.documentId, input.blocks);
     const [updated] = await tx.update(editorialCollections).set({
@@ -133,7 +136,7 @@ export async function setEditorialCollectionPublicationStatus(
       id: editorialCollections.id,
       documentId: editorialCollections.documentId,
     })
-      .from(editorialCollections).where(eq(editorialCollections.id, id)).limit(1).for("update");
+      .from(editorialCollections).where(and(eq(editorialCollections.id, id), sql`${editorialCollections.authorId} is null`)).limit(1).for("update");
     if (!collection) return null;
     if (status === "published") {
       const references = editorialDocumentMediaReferencesSql(sql`${collection.documentId}`);
@@ -159,7 +162,7 @@ export async function setEditorialCollectionPublicationStatus(
 export async function deleteEditorialCollection(id: number) {
   return db.transaction(async (tx) => {
     const [collection] = await tx.select().from(editorialCollections)
-      .where(eq(editorialCollections.id, id)).limit(1).for("update");
+      .where(and(eq(editorialCollections.id, id), sql`${editorialCollections.authorId} is null`)).limit(1).for("update");
     if (!collection) return null;
     await tx.delete(editorialDocuments).where(eq(editorialDocuments.id, collection.documentId));
     return collection;
@@ -176,6 +179,7 @@ export async function getAdminEditorialCollections() {
     updatedAt: editorialCollections.updatedAt,
     itemsCount: editorialDocumentItemsCountSql(editorialCollections.documentId),
   }).from(editorialCollections)
+    .where(sql`${editorialCollections.authorId} is null`)
     .orderBy(desc(editorialCollections.createdAt), asc(editorialCollections.title))
     .then((rows) => rows.map((row) => ({ ...row, coverUrl: resolveCollectionImageUrl(row.coverObjectKey) })));
 }
@@ -184,20 +188,33 @@ export async function getEditorialCollectionById(id: number) {
   const [collection] = await db.select().from(editorialCollections)
     .where(eq(editorialCollections.id, id)).limit(1);
   if (!collection) return null;
-  return hydrateCollection(collection);
+  return hydrateCollection(collection, undefined, true);
 }
 
 export async function getPublishedEditorialCollectionBySlug(slug: string, currentAuthorId?: number) {
-  const [collection] = await db.select().from(editorialCollections)
-    .where(and(eq(editorialCollections.slug, slug), eq(editorialCollections.publicationStatus, "published")))
+  const [row] = await db.select({
+    collection: editorialCollections,
+    authorName: collectionAuthors.name,
+    authorAvatarObjectKey: collectionAuthors.avatarObjectKey,
+  }).from(editorialCollections)
+    .leftJoin(collectionAuthors, eq(collectionAuthors.id, editorialCollections.authorId))
+    .where(and(eq(editorialCollections.slug, slug), publicCollectionCondition))
     .limit(1);
-  if (!collection) return null;
-  return hydrateCollection(collection, currentAuthorId);
+  if (!row) return null;
+  const hydrated = await hydrateCollection(row.collection, currentAuthorId);
+  // Blocks are read separately. Never serve a draft saved during this request.
+  if (row.collection.authorId !== null) {
+    const [current] = await db.select({ id: editorialCollections.id }).from(editorialCollections)
+      .where(and(eq(editorialCollections.id, row.collection.id), eq(editorialCollections.version, row.collection.version), publicCollectionCondition));
+    if (!current) return null;
+  }
+  return { ...hydrated, authorName: row.authorName, authorAvatarObjectKey: row.authorAvatarObjectKey };
 }
 
-async function hydrateCollection(
+export async function hydrateCollection(
   collection: typeof editorialCollections.$inferSelect,
   currentAuthorId?: number,
+  adminPreview = false,
 ) {
   const rows = await getEditorialDocumentBlocks(collection.documentId);
   const ids = rows.flatMap((block) => block.type === "media" && block.mediaItemId
@@ -210,7 +227,8 @@ async function hydrateCollection(
           .where(and(eq(authorMediaStatuses.authorId, currentAuthorId), inArray(authorMediaStatuses.mediaItemId, ids)))
       : Promise.resolve([] as Array<{ mediaItemId: number; status: AuthorMediaStatus }>),
   ]);
-  const tileById = new Map(tiles.map((tile) => [tile.id, tile]));
+  const allowed = collection.authorId && !adminPreview ? await getAccessibleMediaTypeCodes(currentAuthorId) : null;
+  const tileById = new Map(tiles.filter(tile => !allowed || allowed.includes(tile.mediaType)).map(tile => [tile.id, tile]));
   const statusById = new Map(statuses.map((item) => [item.mediaItemId, item.status]));
   const blocks: HydratedEditorialCollectionBlock[] = [];
   for (const block of rows) {
@@ -245,9 +263,11 @@ async function hydrateCollection(
   };
 }
 
-export async function getPublishedEditorialCollections() {
+export async function getPublishedEditorialCollections(limit = 12) {
   return db.select({
     id: editorialCollections.id,
+    authorName: collectionAuthors.name,
+    authorId: editorialCollections.authorId,
     title: editorialCollections.title,
     slug: editorialCollections.slug,
     description: editorialCollections.description,
@@ -255,23 +275,26 @@ export async function getPublishedEditorialCollections() {
     updatedAt: editorialCollections.updatedAt,
     itemsCount: editorialDocumentItemsCountSql(editorialCollections.documentId),
   }).from(editorialCollections)
-    .where(eq(editorialCollections.publicationStatus, "published"))
-    .orderBy(desc(editorialCollections.createdAt), asc(editorialCollections.title))
+    .leftJoin(collectionAuthors, eq(collectionAuthors.id, editorialCollections.authorId))
+    .where(publicCollectionCondition)
+    .orderBy(desc(editorialCollections.createdAt), desc(editorialCollections.id))
+    .limit(limit)
     .then((rows) => rows.map((row) => ({ ...row, coverUrl: resolveCollectionImageUrl(row.coverObjectKey) })));
 }
 
 export async function getMediaItemCollectionReferences(mediaItemId: number) {
-  return db.select({ id: editorialCollections.id, title: editorialCollections.title })
-    .from(editorialCollections)
-    .where(sql`exists (
-      select 1 from (${editorialDocumentMediaReferencesSql(editorialCollections.documentId)}) as document_entries
-      where document_entries.media_item_id = ${mediaItemId}
-    )`)
+  return db.select({
+    id: editorialCollections.id, title: editorialCollections.title,
+    authorId: editorialCollections.authorId, version: editorialCollections.version,
+  }).from(editorialCollections)
+    .where(collectionContainsMedia(mediaItemId))
     .orderBy(desc(editorialCollections.createdAt), asc(editorialCollections.title));
 }
 
-export async function getCollectionImagePublicationStatus(key: string) {
-  const [row] = await db.select({ publicationStatus: editorialCollections.publicationStatus }).from(editorialCollections)
-    .where(eq(editorialCollections.coverObjectKey, key)).limit(1);
-  return row?.publicationStatus ?? null;
+export async function getCollectionImageAccess(key: string) {
+  const [row] = await db.select({
+    authorId: editorialCollections.authorId,
+    visible: publicCollectionCondition.mapWith(Boolean),
+  }).from(editorialCollections).where(eq(editorialCollections.coverObjectKey, key)).limit(1);
+  return row;
 }

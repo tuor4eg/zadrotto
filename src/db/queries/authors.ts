@@ -198,6 +198,8 @@ export async function getAuthorById(id: number) {
       accessProfileName: authorAccessProfiles.name,
       canPublishMediaWithoutReview: authorAccessProfiles.canPublishMediaWithoutReview,
       canPublishFranchisesWithoutReview: authorAccessProfiles.canPublishFranchisesWithoutReview,
+      canPublishCollectionsWithoutReview: authorAccessProfiles.canPublishCollectionsWithoutReview,
+      canPublishReviewsWithoutReview: authorAccessProfiles.canPublishReviewsWithoutReview,
       maxDraftMediaItems: authorAccessProfiles.maxDraftMediaItems,
       maxDraftMediaItemsPerDay: authorAccessProfiles.maxDraftMediaItemsPerDay,
       maxUploadBytes: authorAccessProfiles.maxUploadBytes,

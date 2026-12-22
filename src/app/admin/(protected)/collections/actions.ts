@@ -10,11 +10,14 @@ import {
   setEditorialCollectionPublicationStatus,
   updateEditorialCollection,
 } from "@/db/queries/editorial-collections";
+import { detachCollectionEntry, reviewUserCollection } from "@/db/queries/user-collections";
 import { getCollectionSettings } from "@/db/queries/collection-settings";
 import { parseEditorialDocumentBlocks } from "@/lib/editorial-documents/model";
 import { logActivity } from "@/lib/activity-logs/server";
 import { requireAdminUser } from "@/lib/auth/admin-auth";
-import { deleteCollectionImageBestEffort, uploadCollectionImage } from "@/lib/collections/images";
+import { deleteCollectionImageBestEffort } from "@/lib/collections/images";
+
+import { getErrorMessage, readUpload } from "@/lib/collections/form";
 
 export type CollectionFormState = { error: string | null; submissionId: number };
 
@@ -25,36 +28,6 @@ function errorState(message: string): CollectionFormState {
 function parseId(value: FormDataEntryValue | null) {
   const id = Number(value);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
-}
-
-function getErrorMessage(error: unknown) {
-  const code = error instanceof Error ? error.message : "save";
-  if (code === "title") return "Укажите название подборки.";
-  if (code === "description-length") return "Описание должно быть не длиннее 10 000 символов.";
-  if (code === "comment-length") return "Комментарий к записи должен быть не длиннее 1 000 символов.";
-  if (code.startsWith("blocks-limit:")) return `В подборке может быть не больше ${code.split(":")[1]} блоков.`;
-  if (code.startsWith("media-blocks-limit:")) return `В подборке может быть не больше ${code.split(":")[1]} записей.`;
-  if (code === "blocks-invalid") return "Содержимое подборки повреждено. Обновите страницу и попробуйте снова.";
-  if (code === "group-empty") return "Добавьте хотя бы одну запись в набор или удалите пустой набор.";
-  if (code === "group-title-length") return "Заголовок набора должен быть не длиннее 200 символов.";
-  if (code === "group-description-length") return "Описание набора должно быть не длиннее 5 000 символов.";
-  if (code === "heading-empty") return "Заполните пустой заголовок.";
-  if (code === "text-empty") return "Заполните пустой текстовый блок.";
-  if (code === "heading-length") return "Заголовок раздела должен быть не длиннее 200 символов.";
-  if (code === "text-length") return "Текстовый блок должен быть не длиннее 5 000 символов.";
-  if (code.startsWith("items-unpublished:")) return `Некоторые записи больше не опубликованы: ${code.slice(18) || "неизвестные записи"}.`;
-  if (code === "image-too-large") return "Обложка должна быть не больше 5 МБ.";
-  if (code === "image-invalid") return "Нужен корректный файл JPG, PNG или WebP.";
-  return "Не удалось сохранить подборку. Подробности записаны в журнал сервера.";
-}
-
-async function readUpload(form: FormData, currentKey: string | null) {
-  if (form.get("removeImage") === "1") return { key: null, uploaded: null };
-  const file = form.get("imageFile");
-  if (!(file instanceof File) || file.size === 0) return { key: currentKey, uploaded: null };
-  const result = await uploadCollectionImage(file);
-  if (!result.ok) throw new Error(result.error);
-  return { key: result.objectKey, uploaded: result.objectKey };
 }
 
 function revalidateCollection(slug?: string) {
@@ -92,7 +65,7 @@ export async function updateCollectionAction(_state: CollectionFormState, form: 
   const id = parseId(form.get("collectionId"));
   if (!id) return errorState("Некорректная подборка.");
   const current = await getEditorialCollectionById(id);
-  if (!current) return errorState("Подборка не найдена.");
+  if (!current || current.authorId !== null) return errorState("Подборка не найдена.");
   let uploaded: string | null = null;
   try {
     const image = await readUpload(form, current.coverObjectKey);
@@ -149,4 +122,50 @@ export async function deleteCollectionAction(form: FormData) {
   revalidateCollection(collection.slug);
   await logActivity({ action: "collection.deleted", actorType: "admin", adminUserId: admin.id, entityType: "collection", entityId: collection.id, entityLabel: collection.title, message: "Подборка удалена." });
   redirect("/admin/collections?deleted=1");
+}
+
+export async function reviewCollectionAction(form: FormData) {
+  const admin = await requireAdminUser();
+  const id = parseId(form.get("collectionId"));
+  const version = parseId(form.get("version"));
+  const decision = form.get("decision");
+  const reason = form.get("reason")
+  const requestedPage = Number(form.get("page"))
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 1 && requestedPage <= 1_000_000 ? requestedPage : 1
+  const queue = page > 1 ? `/admin/collections/review?page=${page}` : "/admin/collections/review"
+  const withParam = (key: string, value = "1") => `${queue}${queue.includes("?") ? "&" : "?"}${key}=${value}`
+  if (!id || !version || (decision !== "approve" && decision !== "reject")) redirect(withParam("error", "invalid"))
+  let rejectReason: string | null = null
+  if (decision === "reject") {
+    if (reason == null) rejectReason = "Подборка возвращена на доработку."
+    else if (typeof reason !== "string" || !reason.trim() || reason.length > 1000) {
+      redirect(`/admin/collections/${id}/preview?error=reason`)
+    } else rejectReason = reason.trim()
+  }
+  try {
+    await reviewUserCollection(id, version, admin.id, rejectReason)
+  } catch (error) {
+    console.error("reviewUserCollection", error)
+    redirect(withParam("error", "review"))
+  }
+  revalidateCollection()
+  revalidatePath("/admin/collections/review")
+  revalidatePath("/admin", "layout")
+  revalidatePath("/collections/[slug]", "page")
+  redirect(withParam(decision === "approve" ? "published" : "rejected"))
+}
+
+export async function detachCollectionEntryAction(form: FormData) {
+  const admin = await requireAdminUser();
+  const id = parseId(form.get("collectionId"));
+  const version = parseId(form.get("version"));
+  const mediaId = parseId(form.get("mediaItemId"));
+  if (!id || !version || !mediaId) redirect("/admin/collections?error=invalid");
+  try {
+    const slug = await detachCollectionEntry({ id, version }, mediaId, admin.id);
+    revalidateCollection(slug);
+  } catch (error) {
+    if (!(error instanceof Error && error.message === "conflict")) throw error;
+  }
+  revalidatePath(`/admin/media/${mediaId}/edit`);
 }

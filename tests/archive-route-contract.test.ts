@@ -34,7 +34,7 @@ describe("archive route split", () => {
   it("serves the new journal at root, the catalog at /archive, and removes temporary routes", () => {
     assert.match(mainPage, /PublicSiteHeader/);
     assert.match(mainPage, /export const dynamic = "force-dynamic"/);
-    assert.match(publicHeader, /<Link href="\/" aria-label="Главная"/);
+    assert.match(publicHeader, /<Link\b[^>]*\bhref="\/" aria-label="Главная"/);
     assert.equal(existsSync(path.join("src", "app", "test", "page.tsx")), false);
     assert.equal(existsSync(path.join("src", "app", "main", "page.tsx")), false);
 
@@ -47,6 +47,13 @@ describe("archive route split", () => {
   it("keeps the public series catalog as wide as the archive catalog", () => {
     assert.match(archivePage, /max-w-\[1480px\]/);
     assert.match(seriesCatalogPage, /max-w-\[1480px\]/);
+  });
+
+  it("stretches the collection editor to the footer without clipping the insert menu", () => {
+    const editor = readFileSync("src/app/collections/editor.tsx", "utf8");
+    assert.match(editor, /archive-page flex min-h-0 flex-1 flex-col/);
+    assert.match(editor, /max-w-\[1480px\] flex-1 flex-col/);
+    assert.match(editor, /archive-paper archive-panel archive-panel-overflow-visible[^"]*flex-1/);
   });
 
   it("stretches a short media dossier card to the footer", () => {

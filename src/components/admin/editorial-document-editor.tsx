@@ -29,7 +29,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { AutoResizeTextarea } from "@/components/ui/auto-resize-textarea";
 import { Badge } from "@/components/ui/badge";
@@ -74,6 +74,8 @@ export type EditorialDocumentBlock =
   | EditorialDocumentTextBlock;
 
 export type EditorialDocumentEditorProps = {
+  commentLabel?: string;
+  insertLabel?: string;
   blocks: EditorialDocumentBlock[];
   onChange: (blocks: EditorialDocumentBlock[]) => void;
   onRequestMediaInsert: (index: number) => void;
@@ -81,6 +83,7 @@ export type EditorialDocumentEditorProps = {
 };
 
 type SortableBlockProps = {
+  commentLabel: string;
   block: EditorialDocumentBlock;
   index: number;
   onChange: (block: EditorialDocumentBlock) => void;
@@ -159,9 +162,11 @@ function BlockControls({
 }
 
 function MediaBlockEditor({
+  commentLabel,
   block,
   onChange,
 }: {
+  commentLabel: string;
   block: EditorialDocumentMediaBlock;
   onChange: (block: EditorialDocumentMediaBlock) => void;
 }) {
@@ -197,7 +202,7 @@ function MediaBlockEditor({
         </div>
 
         <div className="mt-4 grid gap-2">
-          <Label htmlFor={`editorial-comment-${block.clientId}`}>Редакционный комментарий</Label>
+          <Label htmlFor={`editorial-comment-${block.clientId}`}>{commentLabel}</Label>
           <AutoResizeTextarea
             id={`editorial-comment-${block.clientId}`}
             maxLength={1000}
@@ -249,6 +254,7 @@ function EntryGroupEditor({ block, onChange, onRequestMediaInsert }: {
 }
 
 function SortableBlock({
+  commentLabel,
   block,
   index,
   onChange,
@@ -291,7 +297,7 @@ function SortableBlock({
       </div>
 
       {block.type === "media" ? (
-        <MediaBlockEditor block={block} onChange={onChange} />
+        <MediaBlockEditor commentLabel={commentLabel} block={block} onChange={onChange} />
       ) : block.type === "entry_group" ? (
         <EntryGroupEditor block={block} onChange={onChange} onRequestMediaInsert={() => onRequestGroupMediaInsert(block.clientId)} />
       ) : block.type === "heading" ? (
@@ -333,12 +339,14 @@ function SortableBlock({
 
 function InsertBlockControl({
   index,
+  insertLabel,
   onInsertContent,
   onRequestMediaInsert,
   open,
   setOpen,
 }: {
   index: number;
+  insertLabel?: string;
   onInsertContent: (index: number, type: "heading" | "text" | "entry_group") => void;
   onRequestMediaInsert: (index: number) => void;
   open: boolean;
@@ -362,19 +370,20 @@ function InsertBlockControl({
   }
 
   return (
-    <div ref={triggerRef} className="relative flex h-8 items-center justify-center" data-insert-index={index}>
+    <div ref={triggerRef} className={cn("relative flex items-center justify-center", insertLabel ? "py-2" : "h-8")} data-insert-index={index}>
       <span aria-hidden="true" className="absolute inset-x-0 top-1/2 border-t border-dashed border-stone-300" />
       <Button
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={`Добавить блок в позицию ${index + 1}`}
-        className="relative z-10 size-7 rounded-full bg-white"
+        aria-label={`${insertLabel ?? "Добавить блок"} в позицию ${index + 1}`}
+        className={cn("relative z-10", !insertLabel && "size-7 rounded-full bg-white")}
         onClick={toggleMenu}
-        size="icon"
+        size={insertLabel ? "default" : "icon"}
         type="button"
-        variant="outline"
+        variant={insertLabel ? "default" : "outline"}
       >
-        <Plus />
+        <Plus aria-hidden="true" />
+        {insertLabel}
       </Button>
 
       {open ? (
@@ -429,7 +438,9 @@ function InsertBlockControl({
 }
 
 export function EditorialDocumentEditor({
+  commentLabel = "Редакционный комментарий",
   blocks,
+  insertLabel,
   onChange,
   onRequestMediaInsert,
   onRequestGroupMediaInsert,
@@ -437,6 +448,34 @@ export function EditorialDocumentEditor({
   const dndId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const [openInsertIndex, setOpenInsertIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (openInsertIndex === null) return;
+
+    const control = rootRef.current?.querySelector(`[data-insert-index="${openInsertIndex}"]`);
+    const button = control?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+    const menu = control?.querySelector('[role="menu"]');
+
+    function handlePointerDown(event: PointerEvent) {
+      const path = event.composedPath();
+      if ((button && path.includes(button)) || (menu && path.includes(menu))) return;
+      setOpenInsertIndex(null);
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpenInsertIndex(null);
+      button?.focus();
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown, true);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown, true);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openInsertIndex]);
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -486,6 +525,7 @@ export function EditorialDocumentEditor({
           strategy={verticalListSortingStrategy}
         >
           <InsertBlockControl
+            insertLabel={insertLabel}
             index={0}
             onInsertContent={insertContentBlock}
             onRequestMediaInsert={onRequestMediaInsert}
@@ -496,6 +536,7 @@ export function EditorialDocumentEditor({
           {blocks.map((block, index) => (
             <div key={block.clientId}>
               <SortableBlock
+                commentLabel={commentLabel}
                 block={block}
                 index={index}
                 onChange={(nextBlock) => onChange(
@@ -511,6 +552,7 @@ export function EditorialDocumentEditor({
                 totalCount={blocks.length}
               />
               <InsertBlockControl
+                insertLabel={insertLabel}
                 index={index + 1}
                 onInsertContent={insertContentBlock}
                 onRequestMediaInsert={onRequestMediaInsert}

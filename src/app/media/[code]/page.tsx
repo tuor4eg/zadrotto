@@ -17,6 +17,7 @@ import { getAnimeCreatorDisplay } from "@/db/queries/anilist-creator-display";
 import { getSeriesCreatorDisplay } from "@/db/queries/tmdb-series-display";
 import { resolveMediaItemDisplayTitles } from "@/lib/media/display-titles";
 import type { Metadata } from "next";
+import { getPublicCollectionsForMedia } from "@/db/queries/collection-catalog";
 import Link from "next/link";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 
@@ -108,9 +109,10 @@ export default async function MediaItemPage({ params, searchParams }: MediaItemP
   if (item.code !== code) permanentRedirect(`/media/${encodeURIComponent(item.code)}`);
 
   const mayManageFranchises = canManageFranchises(currentAuthor);
-  const [visibleTags, quotes, friendRatings, friendsWanting] = await Promise.all([
+  const [visibleTags, quotes, collections, friendRatings, friendsWanting] = await Promise.all([
     getVisibleMediaItemTags(item.id, currentAuthor?.id),
     getMediaItemQuotes(item.id),
+    getPublicCollectionsForMedia(item.id),
     currentAuthor ? getFriendRatingsForMediaItem(item.id, currentAuthor.id) : Promise.resolve([]),
     currentAuthor ? getFriendsWantingMediaItem(item.id, currentAuthor.id) : Promise.resolve([]),
   ]);
@@ -183,8 +185,15 @@ export default async function MediaItemPage({ params, searchParams }: MediaItemP
         <PublicSiteHeader {...headerState.headerProps} />
         <div className="flex min-h-0 w-full flex-1 flex-col">
         <MediaItemDetails
-          entrySourcesSlot={entrySources.length || adaptations.length ? (
+          entrySourcesSlot={entrySources.length || adaptations.length || collections.length ? (
             <div className="grid min-w-0 gap-5">
+              {collections.length ? <section>
+                <h2 className="mb-2 text-lg font-semibold">В подборках</h2>
+                <ul className="grid gap-2 text-sm">{collections.map(collection => <li key={collection.id}>
+                  <Link className="underline underline-offset-4 hover:text-red-950" href={`/collections/${collection.slug}`}>{collection.title}</Link>
+                  <span className="text-stone-600"> · {collection.authorName ?? "Редакция"}</span>
+                </li>)}</ul>
+              </section> : null}
               <EntrySources
                 sources={entrySources}
                 cards={sourceCards}

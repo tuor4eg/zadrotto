@@ -63,27 +63,53 @@ describe("editorial collection persistence", () => {
 describe("collection surfaces", () => {
   it("keeps the public route published-only and uses a shared renderer", () => {
     assert.match(queries, /getPublishedEditorialCollectionBySlug/);
-    assert.match(queries, /eq\(editorialCollections\.publicationStatus, "published"\)/);
-    assert.match(publicPage, /EditorialCollectionView/);
+    const catalogQueries = readFileSync("src/db/queries/collection-catalog.ts", "utf8");
+    assert.match(queries, /eq\(editorialCollections\.slug, slug\), publicCollectionCondition/);
+    assert.match(catalogQueries, /publicationStatus\} = 'published'/);
+    assert.match(catalogQueries, /owner\.blocked_at is null/);
+    const preview = readFileSync("src/app/collections/[slug]/preview/page.tsx", "utf8");
+    const view = readFileSync("src/app/collections/[slug]/collection-page-view.tsx", "utf8");
+    assert.match(publicPage, /<CollectionPageView/);
+    assert.match(preview, /getOwnedCollection\(.*author\.id\)/);
+    assert.match(preview, /<CollectionPageView/);
+    assert.match(view, /<EditorialCollectionView/);
+    const collectionView = readFileSync("src/components/archive/editorial-collection-view.tsx", "utf8");
+    assert.match(collectionView, /<Avatar name=\{collection\.authorName\} objectKey=\{collection\.authorAvatarObjectKey\}/);
+    assert.match(collectionView, /href=\{`\/users\/\$\{collection\.authorId\}`\}/);
+    assert.match(queries, /authorAvatarObjectKey: collectionAuthors\.avatarObjectKey/);
     assert.match(publicPage, /dynamic = "force-dynamic"/);
     assert.match(publicCatalog, /dynamic = "force-dynamic"/);
+    assert.match(publicCatalog, /Редактировать подборку/);
+    assert.doesNotMatch(publicCatalog, /Снять с публикации/);
     assert.match(renderer, /flushMediaGroup/);
     assert.match(renderer, /whitespace-pre-wrap/);
     assert.match(renderer, /mediaNumber \+= 1/);
-    assert.match(renderer, /className="-mb-4 font-serif text-3xl/);
+    assert.match(renderer, /<EditorialCollectionHeading key=\{block\.id\} className="-mb-4">/);
+    const collectionHeading = readFileSync("src/components/archive/editorial-collection-heading.tsx", "utf8");
+    assert.match(collectionHeading, /media-carrier-font-pc-steam/);
+    assert.match(collectionView, /<EditorialCollectionHeading as="h1">/);
+    assert.match(collectionView, /<EditorialCollectionActions/);
+    const collectionActions = readFileSync("src/components/archive/editorial-collection-actions.tsx", "utf8");
+    assert.match(collectionActions, /Поделиться подборкой/);
+    assert.match(collectionActions, /Редактировать подборку/);
+    assert.match(collectionView, /<EditorialCollectionHeading>\{block\.title\}<\/EditorialCollectionHeading>/);
   });
 
   it("shows published collections as wide image cards on the home page", () => {
-    assert.match(homePage, /getPublishedEditorialCollections/);
+    const homeCollectionsRow = readFileSync("src/app/main/home-collections-row.tsx", "utf8");
+    assert.match(homePage, /getPublishedEditorialCollections\(5\)/);
     assert.match(homePage, /EditorialCollectionsStrip/);
     assert.match(homePage, /aspect-video/);
     assert.match(homePage, /bg-gradient-to-t from-black\/90/);
     assert.match(homePage, /collection\.itemsCount.*записей/);
+    assert.match(homeCollectionsRow, /MOBILE_COLLECTION_LIMIT = 5/);
+    assert.match(homeCollectionsRow, /catalogCollectionCardWidth/);
+    assert.match(homeCollectionsRow, /max-lg:hidden/);
   });
 
   it("uses the same image-card presentation in the collections catalog", () => {
     assert.match(publicCatalog, /max-w-\[1480px\]/);
-    assert.match(publicCatalog, /group relative aspect-video overflow-hidden rounded-lg/);
+    assert.match(publicCatalog, /group relative block aspect-video overflow-hidden rounded-lg/);
     assert.match(publicCatalog, /bg-gradient-to-t from-black\/90/);
     assert.match(publicCatalog, /item\.itemsCount.*записей/);
     assert.doesNotMatch(publicCatalog, /item\.description/);
@@ -100,9 +126,13 @@ describe("collection surfaces", () => {
   });
 
   it("supports bulk browsing and accessible ordering", () => {
-    assert.match(editor, /AdminMediaBrowser/);
-    assert.match(editor, /createPortal/);
-    assert.match(editor, /aria-modal="true"/);
+    const dialog = readFileSync("src/components/admin/media-browser-dialog.tsx", "utf8");
+    assert.match(editor, /<MediaBrowserDialog/);
+    assert.match(editor, /variant=\{archive \? "archive" : "admin"\}/);
+    assert.match(editor, /api\/tier-lists\/media-browser/);
+    assert.match(dialog, /<AdminMediaBrowser/);
+    assert.match(dialog, /createPortal/);
+    assert.match(dialog, /aria-modal="true"/);
     assert.match(editor, /Добавить записи/);
     assert.match(editor, /EditorialDocumentEditor/);
     assert.match(documentEditor, /DndContext/);

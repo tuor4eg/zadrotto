@@ -29,11 +29,11 @@ test("proposals contain records only", () => {
 });
 
 
-test("profile action block provides sharing, a disabled card and self logout", () => {
+test("profile action block provides sharing, a self-only card and self logout", () => {
   const header = read("src/app/users/[id]/public-user-header.tsx");
   assert.match(header, /aria-label="Действия профиля"/);
   assert.match(header, /<ProfileShareButton profileId=\{profile.id\}/);
-  assert.match(header, /disabled aria-label="Карточка профиля — скоро"/);
+  assert.match(header, /profile.relationState === "self" \? <ProfileCardButton \/> : null/);
   assert.match(header, /profile.relationState === "self"[\s\S]*action=\{logoutAuthor\}/);
   assert.match(header, /<FriendshipControls iconOnly/);
   const controls = read("src/app/users/friendship-controls.tsx");

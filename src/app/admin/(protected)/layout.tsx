@@ -1,3 +1,4 @@
+import { getPendingCollectionCount } from "@/db/queries/collection-review"
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -35,10 +36,11 @@ type AdminLayoutProps = {
 export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({ children }: AdminLayoutProps) {
-  const [adminUser, submittedMediaItemsCount, submittedReviewsCount, openBugReportsCount, pendingGenreRequestsCount, pendingPlatformRequestsCount, pendingCreatorRequestsCount] = await Promise.all([
+  const [adminUser, submittedMediaItemsCount, submittedReviewsCount, pendingCollectionsCount, openBugReportsCount, pendingGenreRequestsCount, pendingPlatformRequestsCount, pendingCreatorRequestsCount] = await Promise.all([
     requireAdminUser(),
     getSubmittedAuthorMediaItemsCountForAdmin(),
     getSubmittedContributionReviewCountForAdmin(),
+    getPendingCollectionCount(),
     getOpenBugReportCount(),
     getPendingGenreRequestCount(),
     getPendingPlatformRequestCount(),
@@ -67,6 +69,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
           <AdminMobileNavMenu
             submittedMediaItemsCount={submittedMediaItemsCount}
             submittedReviewsCount={submittedReviewsCount}
+            pendingCollectionsCount={pendingCollectionsCount}
             openBugReportsCount={openBugReportsCount}
             pendingGenreRequestsCount={pendingGenreRequestsCount}
             pendingPlatformRequestsCount={pendingPlatformRequestsCount}
@@ -101,6 +104,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
             <AdminRequestsMenu
               submittedMediaItemsCount={submittedMediaItemsCount}
               submittedReviewsCount={submittedReviewsCount}
+              pendingCollectionsCount={pendingCollectionsCount}
               openBugReportsCount={openBugReportsCount}
               pendingGenreRequestsCount={pendingGenreRequestsCount}
               pendingPlatformRequestsCount={pendingPlatformRequestsCount}

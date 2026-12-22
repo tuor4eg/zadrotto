@@ -11,6 +11,8 @@ type AccessProfileFormValues = {
   name?: string;
   canPublishMediaWithoutReview?: boolean;
   canPublishFranchisesWithoutReview?: boolean;
+  canPublishCollectionsWithoutReview?: boolean;
+  canPublishReviewsWithoutReview?: boolean;
   maxDraftMediaItems?: number | null;
   maxDraftMediaItemsPerDay?: number | null;
   maxUploadBytes?: number | null;
@@ -81,6 +83,28 @@ export function AccessProfileForm({
             className="size-4 rounded border-stone-300 text-stone-950"
           />
           Серии без проверки
+        </label>
+
+        <label className="flex items-center gap-2 text-sm font-medium text-stone-700">
+          <input
+            type="checkbox"
+            name="canPublishCollectionsWithoutReview"
+            value="1"
+            defaultChecked={values?.canPublishCollectionsWithoutReview ?? false}
+            className="size-4 rounded border-stone-300 text-stone-950"
+          />
+          Подборки без проверки
+        </label>
+
+        <label className="flex items-center gap-2 text-sm font-medium text-stone-700">
+          <input
+            type="checkbox"
+            name="canPublishReviewsWithoutReview"
+            value="1"
+            defaultChecked={values?.canPublishReviewsWithoutReview ?? false}
+            className="size-4 rounded border-stone-300 text-stone-950"
+          />
+          Рецензии без проверки
         </label>
 
         <section className="grid gap-3">

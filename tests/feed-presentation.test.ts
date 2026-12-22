@@ -22,7 +22,8 @@ test("feed descriptions use user-facing scores, authors and neutral editorial fa
   assert.equal(describeFeedEvent({ ...base, actorName: null, kind: "media" }), "В архив добавлена запись");
   assert.equal(describeFeedEvent({ ...base, actorName: null, kind: "series" }), "В архив добавлена новая серия");
   assert.equal(describeFeedEvent({ ...base, kind: "review" }), "Антон добавил рецензию");
-  assert.equal(describeFeedEvent({ ...base, kind: "collection" }), "Редакция добавила новую подборку");
+  assert.equal(describeFeedEvent({ ...base, kind: "collection" }), "Антон опубликовал подборку");
+  assert.equal(describeFeedEvent({ ...base, actorName: null, kind: "collection" }), "Редакция добавила новую подборку");
   assert.match(formatFeedEventDate("2026-11-07T23:00:00.000000Z"), /8 ноября/);
 });
 
@@ -159,6 +160,24 @@ test("wanted actions link to the event author's list, including grouped actions 
   }
   const anonymous = renderToStaticMarkup(createElement(FeedEventDescription, { item: { ...item, actorId: null } }));
   assert.doesNotMatch(anonymous, /\/wanted|mine=wanted/);
+});
+
+test("collection events use the same full-size cover card as other feed tiles", () => {
+  const item = {
+    key: "collection-1", kind: "collection", cursor: { at: "2026-12-20T00:00:00.000000Z", kind: 4, id: 1 },
+    href: "/collections/demo", title: "Тест подборка", imageUrl: "/collection-images/demo.webp",
+    actorName: "Антон", actorId: 42, actorIsFriend: false, score: null, partLabel: null, reviewTitle: null,
+  } as FeedItem;
+  for (const view of [
+    createElement(FeedDayGroups, { items: [item] }),
+    createElement(ArchiveFeed, { items: [item], tiles: [], currentAuthor: null }),
+  ]) {
+    const html = renderToStaticMarkup(view);
+    assert.ok(html.includes('href="/collections/demo"'));
+    assert.match(html, /aspect-\[2\/3\] overflow-hidden/);
+    assert.doesNotMatch(html, /w-\[calc\(var\(--feed-card-width,8rem\)\/2\)\]/);
+    assert.doesNotMatch(html, /col-span-2/);
+  }
 });
 
 test("review tiles link to the review in both the feed and the homepage widget", () => {

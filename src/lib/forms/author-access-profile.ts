@@ -4,6 +4,8 @@ export type AuthorAccessProfileFormInput = {
   name: string;
   canPublishMediaWithoutReview: boolean;
   canPublishFranchisesWithoutReview: boolean;
+  canPublishCollectionsWithoutReview: boolean;
+  canPublishReviewsWithoutReview: boolean;
   maxDraftMediaItems: number | null;
   maxDraftMediaItemsPerDay: number | null;
   maxUploadBytes: number | null;
@@ -35,6 +37,8 @@ export function parseAuthorAccessProfileFormInput(input: {
   name: string;
   canPublishMediaWithoutReview: string;
   canPublishFranchisesWithoutReview: string;
+  canPublishCollectionsWithoutReview: string;
+  canPublishReviewsWithoutReview: string;
   maxDraftMediaItems: string;
   maxDraftMediaItemsPerDay: string;
   maxUploadMegabytes: string;
@@ -83,6 +87,8 @@ export function parseAuthorAccessProfileFormInput(input: {
       name,
       canPublishMediaWithoutReview: input.canPublishMediaWithoutReview === "1",
       canPublishFranchisesWithoutReview: input.canPublishFranchisesWithoutReview === "1",
+      canPublishCollectionsWithoutReview: input.canPublishCollectionsWithoutReview === "1",
+      canPublishReviewsWithoutReview: input.canPublishReviewsWithoutReview === "1",
       maxDraftMediaItems: maxDraftMediaItems.value,
       maxDraftMediaItemsPerDay: maxDraftMediaItemsPerDay.value,
       maxUploadBytes,

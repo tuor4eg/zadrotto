@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { EditorialCollectionHeading } from "@/components/archive/editorial-collection-heading"
 import { cn } from "@/lib/common/utils";
 
 type EditorialDocumentContentBlock = {
@@ -62,7 +63,7 @@ export function EditorialDocumentRenderer<
     }
     flushMediaGroup(`media-before-${block.id}`);
     sections.push(block.type === "heading"
-      ? <h2 key={block.id} className="-mb-4 font-serif text-3xl leading-tight text-stone-950 sm:text-4xl">{block.content}</h2>
+      ? <EditorialCollectionHeading key={block.id} className="-mb-4">{block.content}</EditorialCollectionHeading>
       : <div key={block.id} className="whitespace-pre-wrap text-base leading-7 text-stone-700">{block.content}</div>);
   }
   flushMediaGroup("media-end");

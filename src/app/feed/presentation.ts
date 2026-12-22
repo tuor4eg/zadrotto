@@ -41,7 +41,7 @@ export function getFeedEventText(item: FeedItem) {
     case "media": suffix = actorName ? " добавил запись" : "В архив добавлена запись"; break;
     case "series": suffix = actorName ? " добавил новую серию" : "В архив добавлена новая серия"; break;
     case "review": suffix = actorName ? " добавил рецензию" : "Добавлена рецензия"; break;
-    case "collection": return { actorName: "Редакция", suffix: " добавила новую подборку" };
+    case "collection": return actorName ? { actorName, suffix: " опубликовал подборку" } : { actorName: "Редакция", suffix: " добавила новую подборку" };
     case "rating": suffix = actorName ? " поставил оценку" : "Поставлена оценка"; break;
     case "achievement": suffix = actorName ? " получил ачивку" : "Получена ачивка"; break;
     case "wanted": suffix = actorName ? " добавил в желаемое" : "Запись добавлена в желаемое"; break;

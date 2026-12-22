@@ -95,7 +95,7 @@ export default async function NewReviewPage({ searchParams }: NewReviewPageProps
                   Новая рецензия
                 </h1>
                 <p className="mt-2 text-sm text-stone-600">
-                  {author.canPublishMediaWithoutReview
+                  {author.canPublishReviewsWithoutReview
                     ? "Рецензия сразу появится в архиве."
                     : "Рецензия станет публичной после проверки."}
                 </p>
@@ -116,7 +116,7 @@ export default async function NewReviewPage({ searchParams }: NewReviewPageProps
               <PublicReviewForm
                 authorId={author.id}
                 partId={partId}
-                canPublishWithoutReview={author.canPublishMediaWithoutReview}
+                canPublishWithoutReview={author.canPublishReviewsWithoutReview}
                 mediaItem={initialMediaItem}
                 mediaItemLocked={false}
                 mediaTypes={mediaTypes}

@@ -4,7 +4,8 @@ import { CoverAttribution } from "@/components/ui/cover-attribution";
 import { BggAttribution } from "@/components/ui/bgg-attribution";
 import { RefreshCw, Trash2, Upload } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { BookOpen, Calendar, Clapperboard, Code2, Dices, Gamepad2, Link2, Tv, type LucideIcon } from "lucide-react";
+import { MEDIA_TYPE_ICONS } from "./media-type-icons";
+import { Calendar, Clapperboard, Link2 } from "lucide-react";
 
 import { CoverPreview } from "@/app/author/(protected)/media/cover-preview";
 import { MediaItemTile, type MediaItemTileItem } from "@/app/media-item-tile";
@@ -77,18 +78,6 @@ function parseCoverReleaseYear(value: string) {
   const year = Number(value);
   return Number.isInteger(year) && year > 0 ? year : null;
 }
-
-const MEDIA_TYPE_ICONS: Record<string, LucideIcon> = {
-  anime: Tv,
-  boardgame: Dices,
-  book: BookOpen,
-  comic: BookOpen,
-  film: Clapperboard,
-  game: Gamepad2,
-  manga: BookOpen,
-  roblox: Code2,
-  series: Tv,
-};
 
 function CoverSelectionDetails({
   description,

@@ -91,7 +91,7 @@ export async function savePublicReviewAction(
   const status =
     intent === "draft"
       ? "draft"
-      : author.canPublishMediaWithoutReview
+      : author.canPublishReviewsWithoutReview
         ? "published"
         : "submitted"
   const values = getFormValues(formData)

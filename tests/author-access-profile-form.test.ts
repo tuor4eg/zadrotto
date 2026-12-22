@@ -10,6 +10,9 @@ function profileInput(input: Partial<Parameters<typeof parseAuthorAccessProfileF
   return {
     name: "",
     canPublishMediaWithoutReview: "",
+    canPublishFranchisesWithoutReview: "",
+    canPublishCollectionsWithoutReview: "",
+    canPublishReviewsWithoutReview: "",
     maxDraftMediaItems: "",
     maxDraftMediaItemsPerDay: "",
     maxUploadMegabytes: "",
@@ -26,6 +29,8 @@ describe("author access profile form", () => {
     const result = parseAuthorAccessProfileFormInput(profileInput({
       name: "  Доверенный автор  ",
       canPublishMediaWithoutReview: "1",
+      canPublishCollectionsWithoutReview: "1",
+      canPublishReviewsWithoutReview: "1",
       maxDraftMediaItems: "10",
       maxDraftMediaItemsPerDay: "2",
       maxUploadMegabytes: "25",
@@ -40,6 +45,8 @@ describe("author access profile form", () => {
     if (result.ok) {
       assert.equal(result.value.name, "Доверенный автор");
       assert.equal(result.value.canPublishMediaWithoutReview, true);
+      assert.equal(result.value.canPublishCollectionsWithoutReview, true);
+      assert.equal(result.value.canPublishReviewsWithoutReview, true);
       assert.equal(result.value.maxDraftMediaItems, 10);
       assert.equal(result.value.maxDraftMediaItemsPerDay, 2);
       assert.equal(result.value.maxUploadBytes, 25 * 1024 * 1024);

@@ -1,3 +1,6 @@
+import { getRecentAuthorCollections } from "@/db/queries/collection-catalog";
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 import { getRecentAuthorWantedItems } from "@/db/queries/author-wanted";
 import { RecentWantedShowcase } from "@/components/author/recent-wanted-showcase";
 import { getAuthorWantedHref } from "@/lib/authors/wanted";
@@ -52,7 +55,7 @@ export default async function PublicUserPage({ params, searchParams }: PageProps
   const isAdmin = headerState.currentAdminUser;
   const profile = await getPublicUserProfile(id, current?.id, isAdmin);
   if (!profile) notFound();
-  const [achievementItems, level, journal, quizStatistics, levelProgress] = await Promise.all([
+  const [achievementItems, level, journal, quizStatistics, levelProgress, collections] = await Promise.all([
     profile.canViewJournal ? getRecentAwardedAchievements(profile.id) : Promise.resolve([]),
     getPublicAuthorLevel(profile.id),
     (async () => {
@@ -74,6 +77,7 @@ export default async function PublicUserPage({ params, searchParams }: PageProps
     })(),
     profile.canViewJournal ? getAuthorQuizStatistics(profile.id) : Promise.resolve(null),
     profile.relationState === "self" ? getAuthorLevelProgress(profile.id) : Promise.resolve(null),
+    profile.canViewJournal ? getRecentAuthorCollections(profile.id) : [],
   ]);
   const basePath = `/users/${profile.id}`;
   const { mediaTypes, statistics } = journal;
@@ -118,6 +122,13 @@ export default async function PublicUserPage({ params, searchParams }: PageProps
         ] : undefined}
       />
 
+      {collections.length ? <section className="archive-paper archive-panel grid gap-3 p-4">
+        <h2 className="text-xl font-semibold">Подборки автора</h2>
+        <ul className="grid gap-2">{collections.map(item => <li key={item.id}>
+          <Link className="break-words underline underline-offset-4 hover:text-red-950" href={`/collections/${item.slug}`}>{item.title}</Link>
+        </li>)}</ul>
+        <Link className={buttonVariants({ variant: "outline" })} href={`/collections?tab=users&author=${profile.id}`}>Все подборки автора</Link>
+      </section> : null}
       {profile.canViewJournal && statistics ? <section className="space-y-3">
           <AuthorStatistics
             interestsTitle="Интересы"

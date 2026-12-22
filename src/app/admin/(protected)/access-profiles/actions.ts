@@ -30,6 +30,8 @@ function getProfileInput(formData: FormData) {
     name: getFormString(formData, "name"),
     canPublishMediaWithoutReview: getFormString(formData, "canPublishMediaWithoutReview"),
     canPublishFranchisesWithoutReview: getFormString(formData, "canPublishFranchisesWithoutReview"),
+    canPublishCollectionsWithoutReview: getFormString(formData, "canPublishCollectionsWithoutReview"),
+    canPublishReviewsWithoutReview: getFormString(formData, "canPublishReviewsWithoutReview"),
     maxDraftMediaItems: getFormString(formData, "maxDraftMediaItems"),
     maxDraftMediaItemsPerDay: getFormString(formData, "maxDraftMediaItemsPerDay"),
     maxUploadMegabytes: getFormString(formData, "maxUploadMegabytes"),

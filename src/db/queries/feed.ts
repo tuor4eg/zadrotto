@@ -1,3 +1,4 @@
+import { publicCollectionCondition } from "./collection-catalog";
 import { resolveTierPreviewUrl } from '@/lib/tier-lists/preview';
 import "server-only";
 
@@ -116,13 +117,14 @@ export function buildFeedQuery(input: FeedInput): SQL {
       actorTop("media_items", 1, sql``, sql`${visibleMedia} ${groupAnchor}`, "created_by_author_id"),
       actorTop("franchises", 2, sql``, sql`franchises.publication_status='published'`, "created_by_author_id"),
       actorTop("contributions", 3, reviewJoins, visibleReview, "author_id"),
+      actorTop("editorial_collections", 4, sql``, publicCollectionCondition, "author_id"),
       actorTop("tier_lists", 8, tierListJoins, visibleTierList, "author_id", "first_published_at"),
     ] : [
       top("media_items", 1, sql``, sql`${visibleMedia} ${groupAnchor}`),
       top("franchises", 2, sql``, sql`franchises.publication_status='published'`),
       top("contributions", 3, reviewJoins, visibleReview),
       top("tier_lists", 8, tierListJoins, visibleTierList, "first_published_at"),
-      top("editorial_collections", 4, sql``, sql`editorial_collections.publication_status='published'`),
+      top("editorial_collections", 4, sql``, publicCollectionCondition),
     ]),
     ...(!input.publicOnly ? [personal("ratings", 5), personal("author_media_statuses", 6),
       actorTop("user_achievements", 7, sql``, sql`true`, "author_id", "awarded_at")] : []),
@@ -194,9 +196,10 @@ export function buildFeedQuery(input: FeedInput): SQL {
       order by mf.media_item_id desc limit 1
     ) cover on true
     union all
-    select null::integer,e.id,e.kind,e.occurred_at,c.title,null::text,c.slug,c.cover_object_key,null::text,null::text,null::int,null::text,
+    select null::integer,e.id,e.kind,e.occurred_at,c.title,null::text,c.slug,c.cover_object_key,null::text,a.name,${visibleActorId},${visibleActorAvatar},
       null::int,null::text,null::int,null::text,null::text,'[]'::jsonb,null::int,null::int,null::text
     from selected e join editorial_collections c on e.kind=4 and c.id=e.id
+    left join authors a on a.id=c.author_id
     union all
     select null::integer,e.id,e.kind,e.occurred_at,t.title,null::text,t.public_id::text,case when t.preview_version=t.version then t.preview_object_key else null end,null::text,a.name,${visibleActorId},${visibleActorAvatar},
       null::int,null::text,null::int,null::text,null::text,'[]'::jsonb,null::int,null::int,null::text

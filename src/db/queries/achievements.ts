@@ -712,3 +712,25 @@ export async function claimPendingAchievementAnnouncement(authorId: number) {
     };
   });
 }
+
+export async function getProfileCardAchievements(authorId: number) {
+  const seriesId = sql`${achievements.params}->>'seriesId'`;
+  // Rank all awarded levels within each series before applying the global limit.
+  const best = db.selectDistinctOn([seriesId], {
+    id: achievements.id,
+    level: achievementLevels.level,
+    awardedAt: userAchievements.awardedAt,
+    image: achievementLevels.imageObjectKey,
+    description: sql<string | null>`coalesce(${achievementLevels.description}, ${achievements.description})`.as("award_description"),
+    name: sql<string>`coalesce(${achievementLevels.name}, ${achievements.name})`.as("award_name"),
+  }).from(userAchievements)
+    .innerJoin(achievementLevels, eq(achievementLevels.id, userAchievements.achievementLevelId))
+    .innerJoin(achievements, eq(achievements.id, achievementLevels.achievementId))
+    .where(and(eq(userAchievements.authorId, authorId), isNotNull(seriesId)))
+    .orderBy(seriesId, desc(achievementLevels.level), desc(userAchievements.awardedAt), asc(achievements.id))
+    .as("best_per_series");
+
+  const rows = await db.select().from(best)
+    .orderBy(desc(best.level), desc(best.awardedAt), asc(best.id)).limit(3);
+  return rows.map(({ name, description, image }) => ({ name, description, imageUrl: resolveAchievementImageUrl(image) }));
+}

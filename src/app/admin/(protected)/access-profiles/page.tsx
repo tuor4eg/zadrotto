@@ -123,6 +123,12 @@ export default async function AccessProfilesPage({ searchParams }: AccessProfile
                       <Badge variant={profile.canPublishFranchisesWithoutReview ? "positive" : "outline"}>
                         Серии: {profile.canPublishFranchisesWithoutReview ? "без проверки" : "с проверкой"}
                       </Badge>
+                      <Badge variant={profile.canPublishCollectionsWithoutReview ? "positive" : "outline"}>
+                        Подборки: {profile.canPublishCollectionsWithoutReview ? "без проверки" : "с проверкой"}
+                      </Badge>
+                      <Badge variant={profile.canPublishReviewsWithoutReview ? "positive" : "outline"}>
+                        Рецензии: {profile.canPublishReviewsWithoutReview ? "без проверки" : "с проверкой"}
+                      </Badge>
                       <Badge variant="outline">{profile.authorsCount} авторов</Badge>
                     </div>
                   </div>
@@ -140,7 +146,7 @@ export default async function AccessProfilesPage({ searchParams }: AccessProfile
               <THead>
                 <tr>
                   <TH>Профиль</TH>
-                  <TH className="w-56">Публикация</TH>
+                  <TH className="w-80">Публикация</TH>
                   <TH className="w-28">Авторы</TH>
                   <TH className="w-28 px-2 text-right">Действия</TH>
                 </tr>
@@ -161,6 +167,12 @@ export default async function AccessProfilesPage({ searchParams }: AccessProfile
                           </Badge>
                           <Badge variant={profile.canPublishFranchisesWithoutReview ? "positive" : "outline"}>
                             Серии: {profile.canPublishFranchisesWithoutReview ? "без проверки" : "с проверкой"}
+                          </Badge>
+                          <Badge variant={profile.canPublishCollectionsWithoutReview ? "positive" : "outline"}>
+                            Подборки: {profile.canPublishCollectionsWithoutReview ? "без проверки" : "с проверкой"}
+                          </Badge>
+                          <Badge variant={profile.canPublishReviewsWithoutReview ? "positive" : "outline"}>
+                            Рецензии: {profile.canPublishReviewsWithoutReview ? "без проверки" : "с проверкой"}
                           </Badge>
                         </div>
                       </TD>

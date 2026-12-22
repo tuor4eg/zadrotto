@@ -63,6 +63,7 @@ function formatBadgeCount(count: number) {
 function getAdminNavGroups({
   submittedMediaItemsCount = 0,
   submittedReviewsCount = 0,
+  pendingCollectionsCount = 0,
   openBugReportsCount = 0,
   pendingGenreRequestsCount = 0,
   pendingPlatformRequestsCount = 0,
@@ -70,6 +71,7 @@ function getAdminNavGroups({
 }: {
   submittedMediaItemsCount?: number;
   submittedReviewsCount?: number;
+  pendingCollectionsCount?: number
   openBugReportsCount?: number;
   pendingGenreRequestsCount?: number;
   pendingPlatformRequestsCount?: number;
@@ -117,7 +119,7 @@ function getAdminNavGroups({
     },
     {
       key: "requests",
-      count: submittedMediaItemsCount + submittedReviewsCount + openBugReportsCount + (pendingGenreRequestsCount ?? 0) + (pendingPlatformRequestsCount ?? 0) + (pendingCreatorRequestsCount ?? 0),
+      count: submittedMediaItemsCount + submittedReviewsCount + pendingCollectionsCount + openBugReportsCount + (pendingGenreRequestsCount ?? 0) + (pendingPlatformRequestsCount ?? 0) + (pendingCreatorRequestsCount ?? 0),
       icon: FileClock,
       label: "Заявки",
       items: [
@@ -135,6 +137,12 @@ function getAdminNavGroups({
           icon: MessageSquareText,
           label: "Рецензии",
           count: submittedReviewsCount,
+        },
+        {
+          href: "/admin/collections/review",
+          icon: LibraryBig,
+          label: "Подборки",
+          count: pendingCollectionsCount,
         },
         {
           href: "/admin/bug-reports",
@@ -249,6 +257,7 @@ export function AdminMobileNavMenu({
   logoutSlot,
   submittedMediaItemsCount,
   submittedReviewsCount,
+  pendingCollectionsCount,
   openBugReportsCount,
   pendingGenreRequestsCount,
   pendingPlatformRequestsCount,
@@ -257,6 +266,7 @@ export function AdminMobileNavMenu({
   logoutSlot: React.ReactNode;
   submittedMediaItemsCount: number;
   submittedReviewsCount: number;
+  pendingCollectionsCount: number
   openBugReportsCount: number;
   pendingGenreRequestsCount?: number;
   pendingPlatformRequestsCount?: number;
@@ -265,10 +275,10 @@ export function AdminMobileNavMenu({
   const [isOpen, setIsOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     content: true,
-    requests: submittedMediaItemsCount + submittedReviewsCount + openBugReportsCount + (pendingGenreRequestsCount ?? 0) + (pendingPlatformRequestsCount ?? 0) + (pendingCreatorRequestsCount ?? 0) > 0,
+    requests: submittedMediaItemsCount + submittedReviewsCount + pendingCollectionsCount + openBugReportsCount + (pendingGenreRequestsCount ?? 0) + (pendingPlatformRequestsCount ?? 0) + (pendingCreatorRequestsCount ?? 0) > 0,
   });
   const rootRef = useRef<HTMLDivElement>(null);
-  const groups = getAdminNavGroups({ submittedMediaItemsCount, submittedReviewsCount, openBugReportsCount, pendingGenreRequestsCount, pendingPlatformRequestsCount, pendingCreatorRequestsCount });
+  const groups = getAdminNavGroups({ submittedMediaItemsCount, submittedReviewsCount, pendingCollectionsCount, openBugReportsCount, pendingGenreRequestsCount, pendingPlatformRequestsCount, pendingCreatorRequestsCount });
 
   useEffect(() => {
     if (!isOpen) {
@@ -414,6 +424,7 @@ export function AdminMobileNavMenu({
 export function AdminRequestsMenu({
   submittedMediaItemsCount,
   submittedReviewsCount,
+  pendingCollectionsCount,
   openBugReportsCount,
   pendingGenreRequestsCount,
   pendingPlatformRequestsCount,
@@ -421,12 +432,13 @@ export function AdminRequestsMenu({
 }: {
   submittedMediaItemsCount: number;
   submittedReviewsCount: number;
+  pendingCollectionsCount: number
   openBugReportsCount: number;
   pendingGenreRequestsCount?: number;
   pendingPlatformRequestsCount?: number;
   pendingCreatorRequestsCount?: number;
 }) {
-  const group = getAdminNavGroups({ submittedMediaItemsCount, submittedReviewsCount, openBugReportsCount, pendingGenreRequestsCount, pendingPlatformRequestsCount, pendingCreatorRequestsCount })
+  const group = getAdminNavGroups({ submittedMediaItemsCount, submittedReviewsCount, pendingCollectionsCount, openBugReportsCount, pendingGenreRequestsCount, pendingPlatformRequestsCount, pendingCreatorRequestsCount })
     .find((item) => item.key === "requests");
 
   return (

@@ -68,7 +68,7 @@ function EditorialCollectionsStrip({ collections }: { collections: PublishedColl
         <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
         <span className="absolute inset-x-0 bottom-0 p-3 text-white">
           <span className="block truncate text-lg font-semibold leading-tight drop-shadow">{collection.title}</span>
-          <span className="mt-1 block font-mono text-[10px] uppercase tracking-[0.1em] text-stone-300">{collection.itemsCount} записей</span>
+          <span className="mt-1 block truncate font-mono text-[10px] uppercase tracking-[0.1em] text-stone-300">{collection.itemsCount} записей · {collection.authorName ?? "Редакция"}</span>
         </span>
       </Link>)}
     </HomeCollectionsRow>
@@ -297,7 +297,7 @@ export default async function MainPage() {
     author ? Promise.resolve(headerState.headerProps.quiz?.quiz ?? headerState.activeQuiz) : getActiveQuiz(),
     getDailyDossier(author?.id),
     getEffectiveMediaTypeOptions(author?.id),
-    getPublishedEditorialCollections(),
+    getPublishedEditorialCollections(5),
   ]);
   const dailyDossierMediaTypeName = dailyDossier
     ? mediaTypes.find((mediaType) => mediaType.code === dailyDossier.mediaType)?.name ?? null

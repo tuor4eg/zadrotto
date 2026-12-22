@@ -330,6 +330,27 @@
       "when": 1797367173796,
       "tag": "0046_snowflake_effects",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797793000000,
+      "tag": "0047_user_collections",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797800100000,
+      "tag": "0048_collection_publication_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797800340000,
+      "tag": "0049_review_publication_review",
+      "breakpoints": true
     }
   ]
 }

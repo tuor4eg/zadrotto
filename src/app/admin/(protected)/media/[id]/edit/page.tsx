@@ -1,3 +1,4 @@
+import { detachCollectionEntryAction } from "../../../collections/actions";
 import { getMediaItemQuotes } from "@/db/queries/media-item-quotes";
 import { MediaQuotesTab } from "./media-quotes-tab";
 import { getAdminMediaItemTagGroups } from "@/db/queries/tags";
@@ -416,9 +417,18 @@ export default async function EditAdminMediaPage({
 
                 {collectionReferences.length > 0 ? (
                   <Alert variant="warning">
-                    Запись используется в подборках: {collectionReferences.map((collection, index) => (
-                      <span key={collection.id}>{index ? ", " : ""}<Link className="underline" href={`/admin/collections/${collection.id}/edit`}>{collection.title}</Link></span>
-                    ))}.
+                    Запись используется в подборках
+                    {collectionReferences.map(collection => <div key={collection.id} className="my-1 grid gap-1">
+                      {collection.authorId === null
+                        ? <Link className="underline" href={`/admin/collections/${collection.id}/edit`}>{collection.title}</Link>
+                        : <>
+                          <span className="break-words">{collection.title}</span>
+                          <ConfirmAction action={detachCollectionEntryAction} triggerLabel="Убрать запись из подборки"
+                            fields={[{ name: "collectionId", value: collection.id }, { name: "version", value: collection.version }, { name: "mediaItemId", value: item.id }]}
+                            title="Убрать запись из подборки?" confirmLabel="Убрать"
+                            description={`Подборка «${collection.title}» вернётся автору на доработку. Запись с комментарием или опустевший набор будут удалены из подборки.`} />
+                        </>}
+                    </div>)}
                   </Alert>
                 ) : null}
                 <PublicationStatusButton mediaItemId={item.id} published={isPublished} disabled={isPublished && collectionReferences.length > 0} />

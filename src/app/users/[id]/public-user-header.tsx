@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ChartNoAxesColumn, CircleHelp, CirclePlus, ContactRound, LogOut, PenLine, Star, UserPlus } from "lucide-react";
+import { ChartNoAxesColumn, CircleHelp, CirclePlus, LogOut, PenLine, Star, UserPlus } from "lucide-react";
 import { logoutAuthor } from "@/app/author/actions";
 import { ArchiveTooltip } from "@/components/ui/archive-tooltip";
 import { Button } from "@/components/ui/button";
+import { ProfileCardButton } from "@/components/profile-card/button";
 import { ProfileShareButton } from "./profile-share-button";
 
 import { AuthorLevelProgress } from "@/app/author/(protected)/author-level-progress";
@@ -97,9 +98,7 @@ export function PublicUserHeader({
         ) : null}
         <div aria-label="Действия профиля" className="col-start-2 row-start-1 flex shrink-0 flex-col items-center justify-center gap-2 self-stretch pl-3 lg:ml-auto lg:pl-7">
           <ProfileShareButton profileId={profile.id} name={profile.name} />
-          <ArchiveTooltip label="Карточка — скоро" portal>
-            <Button type="button" variant="outline" size="icon" disabled aria-label="Карточка профиля — скоро"><ContactRound /></Button>
-          </ArchiveTooltip>
+          {profile.relationState === "self" ? <ProfileCardButton /> : null}
           {profile.relationState === "self" ? (
             <ArchiveTooltip label="Выход" portal>
               <form action={logoutAuthor}><Button type="submit" variant="outline" size="icon" aria-label="Выход"><LogOut /></Button></form>

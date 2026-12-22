@@ -28,7 +28,6 @@ export function GuessAllAnswers({ quizId, points, total, reveal }: {
   total: number;
   reveal: boolean;
 }) {
-  const row = useRef<HTMLDivElement>(null);
   const lastPoints = useRef(points);
   const [slotLimit, setSlotLimit] = useState(PAGE_SIZE);
   const [offset, setOffset] = useState(0);
@@ -84,27 +83,23 @@ export function GuessAllAnswers({ quizId, points, total, reveal }: {
     }
     if (items.length < points) return;
     lastPoints.current = points;
-    row.current?.children[points - 1]?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [points, page, offset, items.length, reveal, error]);
   if (!points && !total && !reveal) return null;
   return <section aria-label="Ответы на вопрос" className="grid w-full min-w-0 gap-2">
     {pages[0]?.revealed && pages[0].comment ? <p className="whitespace-pre-wrap break-words text-sm text-stone-700">{pages[0].comment}</p> : null}
-    <div ref={row} data-quiz-scroll onScroll={({ currentTarget }) => {
-      if (currentTarget.scrollWidth - currentTarget.scrollLeft - currentTarget.clientWidth > 200) return;
-      if (page && more && !error) setOffset(offset + PAGE_SIZE);
-      else if (slots < empty) setSlotLimit(slots + PAGE_SIZE);
-    }} className="flex min-w-0 items-start justify-start gap-4 overflow-x-auto overscroll-x-contain px-1 py-3">
+    <div className="flex min-w-0 flex-wrap items-start justify-center gap-4 px-1 py-3">
       {items.map(({ entry, series, found }, index) => <div key={index} className="grid w-32 shrink-0 gap-2 sm:w-36">
         {reveal ? <p className="text-sm font-medium text-stone-700">{found ? "Угадано" : "Пропущено"}</p> : null}
         {series ? <Link href={series.href} className="grid aspect-[2/3] place-content-center break-words rounded-md border border-stone-400/50 bg-stone-900/5 p-2 text-sm hover:underline">
           Серия «{series.title}»
-        </Link> : entry ? <QuizEntryTile horizontalScroll preview={{ entry, ratingAuthor: pages[0].ratingAuthor }} />
+        </Link> : entry ? <QuizEntryTile preview={{ entry, ratingAuthor: pages[0].ratingAuthor }} />
           : <p className="text-sm text-stone-500">Запись недоступна</p>}
       </div>)}
-      {error ? <Button variant="outline" type="button" className="self-center" onClick={() => setRetry(value => value + 1)}>Повторить загрузку</Button>
-        : !page && (points > 0 || reveal) ? <p role="status" className="self-center text-sm text-stone-500">Загружаем ответы…</p>
-        : more ? <Button variant="outline" type="button" className="self-center" onClick={() => setOffset(offset + PAGE_SIZE)}>Ещё ответы</Button> : null}
       {Array.from({ length: slots }, (_, index) => <GuessAllSlot key={index} />)}
     </div>
+    {error ? <Button variant="outline" className="justify-self-center" onClick={() => setRetry(value => value + 1)}>Повторить загрузку</Button>
+      : !page && (points > 0 || reveal) ? <p role="status" className="text-center text-sm text-stone-500">Загружаем ответы…</p>
+      : more || slots < empty ? <Button variant="outline" className="justify-self-center"
+        onClick={() => more ? setOffset(offset + PAGE_SIZE) : setSlotLimit(slots + PAGE_SIZE)}>Ещё ответы</Button> : null}
   </section>;
 }
