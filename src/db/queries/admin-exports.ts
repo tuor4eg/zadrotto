@@ -10,6 +10,7 @@ export type AdminExportFilters = {
   mediaCarrierId?: number;
   mediaType?: string;
   metadata?: "missing" | "absent";
+  status?: "published" | "private";
   seriesBinding?: "missing";
 };
 

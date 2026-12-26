@@ -30,6 +30,16 @@ const excludedPages = [
 ];
 
 describe("public site header", () => {
+  it("keeps header typography consistent in the archive and on profiles", () => {
+    for (const source of [headerSource, read("src/app/catalog-header-controls.tsx")]) {
+      assert.match(source, /text-\[17px\] placeholder-shown:pr-1 lg:text-\[13px\]/);
+    }
+    assert.match(globalsSource, /\.public-site-header \{\s*font-family: Arial, Helvetica, sans-serif/);
+    assert.match(headerSource, /data-seasonal-brand="" className="font-mono text-\[13px\] font-semibold/);
+    assert.equal(headerSource.match(/text-\[11px\] (?:uppercase )?tracking-\[0.12em\]/g)?.length, 3);
+    assert.equal(headerSource.match(/text-\[13px\] (?:uppercase )?tracking-wide/g)?.length, 3);
+  });
+
   it("owns the common brand, navigation, search, and author actions", () => {
     assert.match(headerSource, /src="\/site-logo\.png"/);
     assert.match(headerSource, /width=\{60\}[\s\S]*height=\{60\}[\s\S]*className="size-\[60px\] object-contain"/);

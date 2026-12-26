@@ -85,7 +85,7 @@ function NavMenu({ label, items, mobile = false, onNavigate }: { label: string; 
         }
       }}
     >
-      <summary className={`flex cursor-pointer list-none items-center gap-1 font-mono uppercase [&::-webkit-details-marker]:hidden ${mobile ? "rounded-md px-3 py-2 text-xs tracking-wide text-stone-100 hover:bg-white/10" : "text-[10px] tracking-[0.12em] text-stone-300 hover:text-white"}`}>
+      <summary className={`flex cursor-pointer list-none items-center gap-1 font-mono uppercase [&::-webkit-details-marker]:hidden ${mobile ? "rounded-md px-3 py-2 text-[13px] tracking-wide text-stone-100 hover:bg-white/10" : "text-[11px] tracking-[0.12em] text-stone-300 hover:text-white"}`}>
         {label}
         {mobile ? <ChevronDown aria-hidden="true" className="size-3 transition-transform group-open:rotate-180" /> : null}
       </summary>
@@ -96,7 +96,7 @@ function NavMenu({ label, items, mobile = false, onNavigate }: { label: string; 
               key={item.href}
               href={item.href}
               onClick={onNavigate}
-              className={`rounded-md px-3 py-2 font-mono uppercase text-stone-100 hover:bg-white/10 ${mobile ? "text-xs tracking-wide" : "text-[10px] tracking-[0.12em]"}`}
+              className={`rounded-md px-3 py-2 font-mono uppercase text-stone-100 hover:bg-white/10 ${mobile ? "text-[13px] tracking-wide" : "text-[11px] tracking-[0.12em]"}`}
             >
               {item.label}
             </Link>
@@ -205,7 +205,7 @@ export function PublicSiteHeader({
               className="size-[60px] object-contain"
               priority
             />
-            <span data-seasonal-brand="" className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-stone-100">
+            <span data-seasonal-brand="" className="font-mono text-[13px] font-semibold uppercase tracking-[0.16em] text-stone-100">
               Гикотека
             </span>
           </Link>
@@ -236,7 +236,7 @@ export function PublicSiteHeader({
                 ) : (
                   <Link
                     href={item.href}
-                    className="font-mono text-[10px] uppercase tracking-[0.12em] text-stone-300 transition-colors hover:text-white"
+                    className="font-mono text-[11px] uppercase tracking-[0.12em] text-stone-300 transition-colors hover:text-white"
                   >
                     {item.label}
                   </Link>
@@ -278,7 +278,7 @@ export function PublicSiteHeader({
                   key={item.href}
                   href={item.href}
                   onClick={() => setIsMenuOpen(false)}
-                  className="rounded-md px-3 py-2 font-mono text-xs uppercase tracking-wide text-stone-100 hover:bg-white/10"
+                  className="rounded-md px-3 py-2 font-mono text-[13px] uppercase tracking-wide text-stone-100 hover:bg-white/10"
                 >
                   {item.label}
                 </Link>
@@ -312,7 +312,7 @@ export function PublicSiteHeader({
                     name="q"
                     type="search"
                     autoComplete="off"
-                    className="archive-control-surface h-9 w-full appearance-none rounded-lg border-0 pl-7 pr-3 lg:pl-8 text-base placeholder-shown:pr-1 lg:text-xs text-stone-950 shadow-none outline-none placeholder:text-stone-500 focus:ring-2 focus:ring-stone-400/40"
+                    className="archive-control-surface h-9 w-full appearance-none rounded-lg border-0 pl-7 pr-3 lg:pl-8 text-[17px] placeholder-shown:pr-1 lg:text-[13px] text-stone-950 shadow-none outline-none placeholder:text-stone-500 focus:ring-2 focus:ring-stone-400/40"
                     placeholder="Поиск по архиву"
                   />
                 </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { PUBLICATION_STATUS_LABELS } from "@/lib/media/publication-status";
 import { SearchInput } from "@/components/ui/search-input";
 
 import { useCallback, useTransition } from "react";
@@ -35,6 +36,7 @@ type AdminMediaFiltersFormProps = {
   metadataFilter: "absent" | "missing" | null;
   mediaTypes: MediaTypeOption[];
   searchQuery: string;
+  status?: "published" | "private";
   seriesBinding: "missing" | null;
   sort: AdminMediaSort;
   totalCount: number;
@@ -75,6 +77,7 @@ export function AdminMediaFiltersForm({
   metadataFilter,
   mediaTypes,
   searchQuery,
+  status,
   seriesBinding,
   sort,
   totalCount,
@@ -90,6 +93,7 @@ export function AdminMediaFiltersForm({
       carrier?: number | null;
       metadataFilter?: "absent" | "missing" | null;
       q?: string;
+      status?: string;
       seriesBinding?: "missing" | null;
       sort?: AdminMediaSort;
       type?: MediaTypeFilter;
@@ -126,6 +130,10 @@ export function AdminMediaFiltersForm({
           nextFilters.carrier ? String(nextFilters.carrier) : "",
           "",
         );
+      }
+
+      if (nextFilters.status !== undefined) {
+        updateFilterParam(nextSearchParams, "status", nextFilters.status, "all");
       }
 
       if (nextFilters.sort !== undefined) {
@@ -182,7 +190,7 @@ export function AdminMediaFiltersForm({
         aria-label="Поиск записей"
       />
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <Select
           value={mediaTypeFilter}
           onChange={(event) => replaceFilters({ type: event.target.value as MediaTypeFilter })}
@@ -235,6 +243,16 @@ export function AdminMediaFiltersForm({
               {author.name}
             </option>
           ))}
+        </Select>
+
+        <Select
+          value={status ?? "all"}
+          onChange={(event) => replaceFilters({ status: event.target.value })}
+          aria-label="Фильтр по статусу публикации"
+        >
+          <option value="all">Все статусы</option>
+          <option value="published">{PUBLICATION_STATUS_LABELS.published}</option>
+          <option value="private">{PUBLICATION_STATUS_LABELS.private}</option>
         </Select>
 
         <Select

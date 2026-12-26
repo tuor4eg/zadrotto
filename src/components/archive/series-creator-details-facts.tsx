@@ -11,8 +11,7 @@ export function SeriesCreatorDetailsFacts({ creators, facts }: {
   const sections = [
     { label: "Производство", rows: creators?.productionCompanies ?? fallback("productionCompanies") },
     { label: "Вещатели", rows: creators?.networks ?? fallback("networks") },
-    { label: "Создатели", rows: creators?.creators ?? [] },
-    { label: "Шоураннеры", rows: creators?.showrunners ?? [] },
+    { label: "Шоураннеры", rows: creators?.showrunners.length ? creators.showrunners : creators?.creators ?? [] },
   ];
   return <>{sections.filter(section => section.rows.length).map(section => <Fragment key={section.label}>
     <span className="mx-1.5" aria-hidden="true">•</span><span className="break-words"><span className="text-stone-500">{section.label}: </span>

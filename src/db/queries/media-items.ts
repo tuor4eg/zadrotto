@@ -861,6 +861,7 @@ function adminMediaFilterConditions(input: {
   authorId?: number;
   mediaCarrierId?: number;
   metadataFilter?: "absent" | "missing";
+  status?: "published" | "private";
   seriesBinding?: "missing";
   mediaTypeFilter: MediaTypeFilter;
   searchQuery: string;
@@ -884,6 +885,7 @@ function adminMediaFilterConditions(input: {
     conditions.push(eq(mediaItems.createdByAuthorId, input.authorId));
   }
 
+  if (input.status) conditions.push(eq(mediaItems.publicationStatus, input.status));
   if (input.seriesBinding === "missing") conditions.push(missingGenreSeriesBindingSql());
 
   if (input.metadataFilter) {
@@ -904,6 +906,7 @@ export async function getAdminMediaItems(input: {
   authorId?: number;
   mediaCarrierId?: number;
   metadataFilter?: "absent" | "missing";
+  status?: "published" | "private";
   seriesBinding?: "missing";
   mediaTypeFilter: MediaTypeFilter;
   page: number;
@@ -978,14 +981,17 @@ export async function getAdminMediaItems(input: {
   };
 }
 
-export async function getAdminMediaTypeCounts(input?: { authorId?: number }) {
+export async function getAdminMediaTypeCounts(input?: { authorId?: number; status?: "published" | "private" }) {
   return db
     .select({
       mediaType: mediaItems.mediaType,
       count: sql<number>`count(*)::int`,
     })
     .from(mediaItems)
-    .where(input?.authorId ? eq(mediaItems.createdByAuthorId, input.authorId) : undefined)
+    .where(and(
+      input?.authorId ? eq(mediaItems.createdByAuthorId, input.authorId) : undefined,
+      input?.status ? eq(mediaItems.publicationStatus, input.status) : undefined,
+    ))
     .groupBy(mediaItems.mediaType);
 }
 

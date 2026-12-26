@@ -17,7 +17,7 @@ import {
   getLatestPublishedReviewCard,
 } from "@/db/queries/contribution-reviews";
 import { getFeedPage, getFeedMediaTiles } from "@/db/queries/feed";
-import { getRandomPublishedFranchisePreview } from "@/db/queries/franchises";
+import { getRandomPublishedGroupPreview } from "@/db/queries/franchises";
 import { getEffectiveMediaTypeOptions } from "@/db/queries/media-types";
 import { getPublishedEditorialCollections } from "@/db/queries/editorial-collections";
 import { getMediaItemTilesByIds } from "@/db/queries/media-item-tiles";
@@ -305,7 +305,7 @@ export default async function MainPage() {
   const enabledMediaTypeCodes = mediaTypes
     .filter((mediaType) => mediaType.isEnabled)
     .map((mediaType) => mediaType.code);
-  const randomFranchisePromise = getRandomPublishedFranchisePreview({
+  const randomGroupPromise = getRandomPublishedGroupPreview({
     currentAuthorId: author?.id,
     enabledMediaTypeCodes,
   });
@@ -538,7 +538,7 @@ export default async function MainPage() {
         <ArchiveFeed items={archiveFeed} tiles={archiveFeedTiles} currentAuthor={author ? { id: author.id, name: author.name, code: author.code } : null} />
 
         <Suspense fallback={<RandomFranchiseSectionFallback />}>
-          <RandomFranchiseSection promise={randomFranchisePromise} mediaTypes={mediaTypes} />
+          <RandomFranchiseSection promise={randomGroupPromise} mediaTypes={mediaTypes} />
         </Suspense>
       </div>
     </main>

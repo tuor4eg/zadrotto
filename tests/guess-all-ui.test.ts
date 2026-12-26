@@ -25,3 +25,14 @@ test("guess-all rules explain scoring, the cooldown and reveal", () => {
   assert.match(rules, /30 секунд/);
   assert.match(rules, /откроются пропущенные ответы/);
 });
+
+test("quiz rules show the available controls and starting limit without seasonal spoilers", () => {
+  for (const type of ["classic", "mosaic", "guess-all"] as const) {
+    const rules = renderToStaticMarkup(createElement(QuizRules, { type, budget: 7 }));
+    assert.match(rules, /disabled[^>]*>Начать игру</);
+    assert.match(rules, /disabled[^>]*>Продолжить поиск в архиве</);
+    assert.match(rules, /disabled[^>]*>Проверить догадку/);
+    assert.doesNotMatch(rules, /снежин|❄|Искать ответ в архиве/i);
+    if (type !== "guess-all") assert.match(rules, /× 7</);
+  }
+});

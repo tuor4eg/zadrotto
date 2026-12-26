@@ -41,6 +41,7 @@ function mediaConditions(filters: Record<string, unknown>, afterId: number): SQL
   if (filters.mediaCarrierId) conditions.push(eq(mediaItems.mediaCarrierId, Number(filters.mediaCarrierId)));
   if (filters.mediaType && filters.mediaType !== "all") conditions.push(eq(mediaItems.mediaType, String(filters.mediaType)));
   if (filters.metadata === "missing") conditions.push(isNotNull(mediaItems.metadataAttemptedAt));
+  if (filters.status === "published" || filters.status === "private") conditions.push(eq(mediaItems.publicationStatus, filters.status));
   if (filters.seriesBinding === "missing") conditions.push(missingGenreSeriesBindingSql());
   if (filters.metadata === "missing" || filters.metadata === "absent") conditions.push(sql`not exists (select 1 from ${mediaItemMetadata} where ${mediaItemMetadata.mediaItemId} = ${mediaItems.id} and ${mediaMetadataFactsSql()} <> '{}'::jsonb)`);
   return conditions;

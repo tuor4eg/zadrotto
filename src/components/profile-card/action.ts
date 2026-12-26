@@ -1,6 +1,6 @@
 "use server";
 
-import { getProfileCardAchievements } from "@/db/queries/achievements";
+import { getRecentAwardedAchievements } from "@/db/queries/achievements";
 import { getPublicAuthorStatistics } from "@/db/queries/friends";
 import { getEffectiveMediaTypeOptions } from "@/db/queries/media-types";
 import { requireAuthor } from "@/lib/auth/author-auth";
@@ -12,10 +12,11 @@ export async function loadProfileCard(): Promise<ProfileCardData> {
   const types = (await getEffectiveMediaTypeOptions(id)).filter(type => type.isEnabled);
   const [stats, achievements] = await Promise.all([
     getPublicAuthorStatistics(id, types.map(type => type.code)),
-    getProfileCardAchievements(id),
+    getRecentAwardedAchievements(id),
   ]);
   return {
-    name, avatarObjectKey, achievements,
+    name, avatarObjectKey,
+    achievements: achievements.slice(0, 3).map(({ name, description, imageUrl }) => ({ name, description, imageUrl })),
     site: getSiteOrigin().host,
     media: topRatedTypes(types, stats.ratingSummary.distribution),
     averageScore: stats.ratingSummary.averageScore,

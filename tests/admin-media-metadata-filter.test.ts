@@ -26,3 +26,17 @@ test("catalog preserves the metadata filter through other filters, pagination, a
   assert.match(migration, /metadata_issue_code/);
   assert.match(metadataQuery, /Object\.keys\(input\.facts\)\.length > 0[\s\S]*metadataIssueCode: null/);
 });
+
+test("publication status filters the admin list, counts, pagination and export", () => {
+  assert.match(filters, /updateFilterParam\(nextSearchParams, "status", nextFilters.status, "all"\)/);
+  for (const status of ["published", "private"]) {
+    assert.ok(filters.includes(`<option value="${status}">{PUBLICATION_STATUS_LABELS.${status}}</option>`));
+  }
+  assert.match(page, /getAdminMediaItems\(\{\s*status,/);
+  assert.match(page, /getAdminMediaTypeCounts\(\{ status,/);
+  assert.match(page, /const paginationSearchParams = \{\s*status,/);
+  assert.match(query, /if \(input.status\) conditions.push\(eq\(mediaItems.publicationStatus, input.status\)\)/);
+  assert.match(page, /status \? \{ status \} : \{\}/);
+  assert.match(readFileSync("src/lib/admin-exports/create.ts", "utf8"), /status: value.status/);
+  assert.match(readFileSync("src/lib/admin-exports/generate.ts", "utf8"), /eq\(mediaItems.publicationStatus, filters.status\)/);
+});

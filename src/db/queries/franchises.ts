@@ -4,6 +4,7 @@ import { mediaMetadataFactsSql } from "@/db/queries/book-metadata";
 import { ARCHIVE_SEARCH_MATCH_LIMIT } from "@/lib/archive/search-matches";
 import { and, asc, desc, eq, exists, inArray, isNull, ne, notExists, or, sql } from "drizzle-orm";
 
+import { publicTagPairsSql, publicTagMediaItemIdsSql } from "./tag-membership";
 import { db } from "@/db";
 import { publishedSeriesBranchSql, publishedSeriesMembershipSql } from "@/db/queries/series-membership";
 import { mediaItemDisplayAliasesSql } from "@/db/queries/media-item-display-titles";
@@ -11,7 +12,7 @@ import { mediaItemTitleSearchCondition } from "@/db/queries/media-item-search";
 import { getMediaTypeCodeFilterSql } from "@/db/queries/media-types";
 import { mediaItemAverageScoreSql, mediaItemRatingsCountSql } from "@/db/queries/media-item-rating-stats";
 import { containsNormalizedSearchSql, normalizeSearchSql } from "@/db/search";
-import { authors, entrySources, franchises, mediaCarriers, mediaItemFranchiseRemovalRequests, mediaItemFranchises, mediaItemMetadata, mediaItemRatingStats, mediaItemTitleAliases, mediaItems, mediaTypes, ratings } from "@/db/schema";
+import { authors, entrySources, franchises, mediaCarriers, mediaItemFranchiseRemovalRequests, mediaItemFranchises, mediaItemMetadata, mediaItemRatingStats, mediaItemTitleAliases, mediaItems, mediaTypes, ratings, tags } from "@/db/schema";
 import type { MainPageMediaItem } from "@/db/queries/main-page";
 import { clampPage, getOffset, getTotalPages } from "@/lib/common/pagination";
 import { PUBLICATION_STATUS_VALUE_LABELS, PUBLISHED_PUBLICATION_STATUS } from "@/lib/media/publication-status";
@@ -342,19 +343,20 @@ export async function getPublishedFranchiseOptions() {
     .orderBy(asc(franchises.title));
 }
 
-export async function getRandomPublishedFranchisePreview(input: {
+export async function getRandomPublishedGroupPreview(input: {
   currentAuthorId?: number
   enabledMediaTypeCodes: readonly string[]
 }): Promise<{
-  franchise: { code: string; title: string }
+  group: { kind: "series" | "tag"; code: string; title: string }
   items: MainPageMediaItem[]
 } | null> {
   if (input.enabledMediaTypeCodes.length === 0) {
     return null
   }
 
-  const [franchise] = await db
+  const pickSeries = () => db
     .select({
+      kind: sql<"series">`'series'`,
       code: franchises.code,
       id: franchises.id,
       title: franchises.title,
@@ -373,9 +375,32 @@ export async function getRandomPublishedFranchisePreview(input: {
     .orderBy(sql`random()`)
     .limit(1)
 
-  if (!franchise) {
-    return null
-  }
+  const pickTag = () => db
+    .select({ kind: sql<"tag">`'tag'`, id: tags.id, code: tags.code, title: tags.title })
+    .from(tags)
+    .innerJoin(sql`(${publicTagPairsSql()}) public_pair`, sql`public_pair.tag_id = ${tags.id}`)
+    .innerJoin(mediaItems, sql`${mediaItems.id} = public_pair.media_item_id`)
+    .where(and(
+      publishedMediaItemCondition,
+      getMediaTypeCodeFilterSql(mediaItems.mediaType, input.enabledMediaTypeCodes),
+    ))
+    .groupBy(tags.id)
+    .having(sql`count(*) >= 5`)
+    .orderBy(sql`random()`)
+    .limit(1)
+
+  const [first, fallback] = Math.random() < 0.5 ? [pickSeries, pickTag] : [pickTag, pickSeries]
+  const group = (await first())[0] ?? (await fallback())[0]
+  if (!group) return null
+
+  const memberIds = group.kind === "tag"
+    ? sql`(${publicTagMediaItemIdsSql(sql`${group.id}`)})`
+    : db.select({ id: mediaItemFranchises.mediaItemId })
+        .from(mediaItemFranchises)
+        .where(and(
+          eq(mediaItemFranchises.franchiseId, group.id),
+          eq(mediaItemFranchises.publicationStatus, PUBLISHED_PUBLICATION_STATUS),
+        ))
 
   const rows = await db
     .select({
@@ -395,14 +420,12 @@ export async function getRandomPublishedFranchisePreview(input: {
       originalTitle: mediaItems.originalTitle,
       aliases: mediaItemDisplayAliasesSql(),
     })
-    .from(mediaItemFranchises)
-    .innerJoin(mediaItems, eq(mediaItems.id, mediaItemFranchises.mediaItemId))
+    .from(mediaItems)
     .leftJoin(mediaCarriers, eq(mediaCarriers.id, mediaItems.mediaCarrierId))
     .leftJoin(mediaItemMetadata, eq(mediaItemMetadata.mediaItemId, mediaItems.id))
     .leftJoin(mediaItemRatingStats, eq(mediaItemRatingStats.mediaItemId, mediaItems.id))
     .where(and(
-      eq(mediaItemFranchises.franchiseId, franchise.id),
-      eq(mediaItemFranchises.publicationStatus, PUBLISHED_PUBLICATION_STATUS),
+      inArray(mediaItems.id, memberIds),
       publishedMediaItemCondition,
       getMediaTypeCodeFilterSql(mediaItems.mediaType, input.enabledMediaTypeCodes),
     ))
@@ -422,7 +445,7 @@ export async function getRandomPublishedFranchisePreview(input: {
     .limit(12)
 
   return {
-    franchise,
+    group,
     items: rows.map((item) => ({
       ...item,
       coverThumbUrl: resolveCoverUrl(item.coverThumbUrl),

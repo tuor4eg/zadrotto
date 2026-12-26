@@ -36,6 +36,7 @@ type AdminMediaPageProps = {
     error?: string;
     author?: string;
     metadata?: string;
+    status?: string;
     seriesBinding?: string;
     carrier?: string;
     page?: string;
@@ -227,6 +228,7 @@ export default async function AdminMediaPage({ searchParams }: AdminMediaPagePro
   ]);
   const searchQuery = params.q?.trim() ?? "";
   const metadataFilter = params.metadata === "missing" || params.metadata === "absent" ? params.metadata : null;
+  const status = params.status === "published" || params.status === "private" ? params.status : undefined;
   const seriesBinding = params.seriesBinding === "missing" ? "missing" : null;
   const authorFilter = parseAuthorFilter(params.author);
   const mediaTypeFilter = parseMediaTypeFilter(params.type ?? null, mediaTypes);
@@ -238,6 +240,7 @@ export default async function AdminMediaPage({ searchParams }: AdminMediaPagePro
   const sort = parsedSort === "editorial_attempted_at" ? parsedSort : isAuthorOnlyCatalogSort(parsedSort) ? "title" : parsedSort;
   const [mediaResult, mediaTypeCounts, authors, editorialJob] = await Promise.all([
     getAdminMediaItems({
+      status,
       authorId: authorFilter ?? undefined,
       mediaCarrierId: mediaCarrierFilter ?? undefined,
       metadataFilter: metadataFilter ?? undefined,
@@ -248,7 +251,7 @@ export default async function AdminMediaPage({ searchParams }: AdminMediaPagePro
       searchQuery,
       sort,
     }),
-    getAdminMediaTypeCounts({ authorId: authorFilter ?? undefined }),
+    getAdminMediaTypeCounts({ status, authorId: authorFilter ?? undefined }),
     getAuthorOptions(),
     getEditorialSummaryJob(),
   ]);
@@ -273,16 +276,18 @@ export default async function AdminMediaPage({ searchParams }: AdminMediaPagePro
       mediaType: mediaType.code,
       count: mediaTypeCounts.find((item) => item.mediaType === mediaType.code)?.count ?? 0,
     }))
-    .filter((item) => item.count > 0);
+    .filter((item) => item.count > 0 || item.mediaType === mediaTypeFilter);
   const hasActiveFilters =
     Boolean(searchQuery) ||
     Boolean(authorFilter) ||
     Boolean(mediaCarrierFilter) ||
     Boolean(metadataFilter) ||
+    Boolean(status) ||
     Boolean(seriesBinding) ||
     mediaTypeFilter !== "all" ||
     sort !== "title";
   const paginationSearchParams = {
+    status,
     author: authorFilter ? String(authorFilter) : undefined,
     carrier: mediaCarrierFilter ? String(mediaCarrierFilter) : undefined,
     metadata: metadataFilter ?? undefined,
@@ -310,6 +315,7 @@ export default async function AdminMediaPage({ searchParams }: AdminMediaPagePro
                 ...(authorFilter ? { authorId: authorFilter } : {}),
                 ...(mediaCarrierFilter ? { mediaCarrierId: mediaCarrierFilter } : {}),
                 ...(metadataFilter ? { metadata: metadataFilter } : {}),
+                ...(status ? { status } : {}),
                 ...(seriesBinding ? { seriesBinding } : {}),
                 ...(searchQuery ? { q: searchQuery } : {}),
                 ...(mediaTypeFilter !== "all" ? { mediaType: mediaTypeFilter } : {}),
@@ -339,6 +345,7 @@ export default async function AdminMediaPage({ searchParams }: AdminMediaPagePro
           mediaTypeFilter={mediaTypeFilter}
           mediaTypes={mediaTypes}
           searchQuery={searchQuery}
+          status={status}
           seriesBinding={seriesBinding}
           sort={sort}
           totalCount={totalItemsCount}

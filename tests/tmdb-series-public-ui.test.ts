@@ -5,16 +5,25 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { SeriesCreatorDetailsFacts } from "../src/components/archive/series-creator-details-facts";
 
 const person = { name: "Русское Имя", creatorId: 1, slug: "person" };
-test("series facts show four roles, repeated participation, series links and pending names", () => {
+test("series facts prefer explicit showrunners, series links and pending names", () => {
   const html = renderToStaticMarkup(createElement(SeriesCreatorDetailsFacts, { creators: {
     productionCompanies: [{ name: "Студия", creatorId: 2, slug: "studio" }],
     networks: [{ name: "Вещатель", creatorId: null, slug: null }],
     creators: [person], showrunners: [person],
   } }));
-  for (const label of ["Производство", "Вещатели", "Создатели", "Шоураннеры"]) assert.match(html, new RegExp(label));
-  assert.equal((html.match(/Русское Имя/g) ?? []).length, 2);
-  assert.equal((html.match(/creator=person&amp;type=series/g) ?? []).length, 2);
+  for (const label of ["Производство", "Вещатели", "Шоураннеры"]) assert.match(html, new RegExp(label));
+  assert.equal((html.match(/Русское Имя/g) ?? []).length, 1);
+  assert.equal((html.match(/creator=person&amp;type=series/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /Создатели/);
   assert.match(html, /Вещатель/);
+});
+
+test("series facts use creators when showrunners are missing", () => {
+  const html = renderToStaticMarkup(createElement(SeriesCreatorDetailsFacts, { creators: {
+    productionCompanies: [], networks: [], creators: [person], showrunners: [],
+  } }));
+  assert.match(html, /Шоураннеры: .*Русское Имя/);
+  assert.doesNotMatch(html, /Создатели/);
 });
 
 test("series legacy facts are fallbacks until an authoritative empty roster exists", () => {

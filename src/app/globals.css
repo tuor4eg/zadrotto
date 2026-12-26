@@ -312,6 +312,10 @@ body:has(.public-site-footer-layer) {
   }
 }
 
+.public-site-header {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
 .archive-page:not(.archive-catalog-page):has(.public-site-header) {
   padding-top: 0.75rem;
   padding-bottom: 0.75rem;

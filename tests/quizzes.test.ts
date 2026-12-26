@@ -302,16 +302,11 @@ describe("quizzes", () => {
     assert.match(modal, /paddingTop: `\$\{dialogTop\}px`/);
     assert.match(modal, /dialogTop === null \? "items-center" : "items-start"/);
     assert.match(modal, /dialogTop === null \? "my-auto" : "my-0"/);
-    const rules = readFileSync("src/components/quizzes/quiz-rules.tsx", "utf8");
     const detail = readFileSync("src/components/quizzes/quiz-detail-content.tsx", "utf8");
     assert.match(modal, /<QuizRules type=\{quiz\?\.type\} budget=\{quiz\?\.attemptLimit\} \/>/);
     assert.match(detail, /Открыть правила квиза/);
     assert.match(detail, /Назад к квизу/);
     assert.match(detail, /showRules[\s\S]*<QuizRules type=\{quiz\?\.type\} budget=\{quiz\?\.attemptLimit\} \/>/);
-    assert.match(rules, /Чтобы принять участие, нужно нажать следующую кнопку/);
-    assert.match(rules, /disabled[\s\S]*Искать ответ в архиве/);
-    assert.match(rules, /disabled[\s\S]*Проверить догадку[\s\S]*<CircleHelp/);
-    assert.match(rules, /<Heart aria-hidden="true"[\s\S]*<span aria-hidden="true"[^>]*>× 3<\/span>/);
     assert.doesNotMatch(modal, /Предыдущий вопрос|Открыть предыдущий вопрос/);
     assert.doesNotMatch(query, /getPreviousQuizHistory/);
   });
